@@ -97,7 +97,7 @@ export default function AdminSidebar({
   } else if (buildInfo.data?.available) {
     const buildNumber = buildInfo.data.build_number ?? 0;
     buildDisplay =
-      buildNumber > 0 ? `${buildNumber} · ${buildInfo.data.display}` : buildInfo.data.display;
+      buildNumber > 0 ? `#${buildNumber} (${buildInfo.data.display})` : buildInfo.data.display;
   }
 
   const activityBadge =
