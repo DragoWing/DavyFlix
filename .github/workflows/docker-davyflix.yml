@@ -1,9 +1,10 @@
 # DavyFlix image: builds the Dockerfile on every push to main and publishes
-# ghcr.io/<owner>/davyflix:latest (plus :sha-<short> and :build-<run>) for linux/amd64 and
+# ghcr.io/<owner>/davyflix:latest (plus :sha-<short> and :build-<number>) for linux/amd64 and
 # linux/arm64. Each architecture builds natively on its own GitHub-hosted
 # runner (no QEMU), then a merge job joins both digests into one multi-arch tag.
-# BUILD_NUMBER is this workflow's run number; the admin sidebar shows it as
-# "#<run> (<commit>)".
+# BUILD_NUMBER is this workflow's run number plus BUILD_NUMBER_OFFSET, so DavyFlix
+# builds continue above the last Vio build (1505) that ran before the switch. The
+# admin sidebar shows it as "<build> · <commit>".
 # Fork-only file: upstream never touches it, so upstream syncs merge cleanly.
 name: DavyFlix Docker image
 
@@ -22,6 +23,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
+  BUILD_NUMBER_OFFSET: 1505
 
 jobs:
   build:
@@ -47,6 +49,7 @@ jobs:
           echo "IMAGE=${REGISTRY}/${OWNER,,}/davyflix" >> "$GITHUB_ENV"
           echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
           echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$(( ${{ github.run_number }} + BUILD_NUMBER_OFFSET ))" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -69,7 +72,7 @@ jobs:
           build-args: |
             BUILD_REVISION=${{ github.sha }}
             BUILD_DIRTY=false
-            BUILD_NUMBER=${{ github.run_number }}
+            BUILD_NUMBER=${{ env.BUILD_NUMBER }}
             BUILD_DATE=${{ env.BUILD_DATE }}
           labels: |
             org.opencontainers.image.title=DavyFlix
@@ -124,9 +127,10 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           image="${REGISTRY}/${OWNER,,}/davyflix"
+          build_number=$(( RUN_NUMBER + BUILD_NUMBER_OFFSET ))
           docker buildx imagetools create \
             -t "${image}:latest" \
             -t "${image}:sha-${SHA::7}" \
-            -t "${image}:build-${RUN_NUMBER}" \
+            -t "${image}:build-${build_number}" \
             $(printf "${image}@sha256:%s " *)
           docker buildx imagetools inspect "${image}:latest"

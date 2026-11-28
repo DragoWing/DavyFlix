@@ -54,7 +54,7 @@ Nooit hernoemen:
 ## Docker-build
 
 - `.github/workflows/docker-davyflix.yml` bouwt bij elke push op `main` (of handmatig)
-  de root-`Dockerfile` en pusht `ghcr.io/<owner>/davyflix:latest` en `:sha-<kort>`.
+  de root-`Dockerfile` en pusht `ghcr.io/<owner>/davyflix:latest`, `:sha-<kort>` en `:build-<nummer>`. Het buildnummer is het runnummer + 1505 (de laatste Vio-build), en staat in de admin-sidebar als `<nummer> · <hash>`.
 - Architecturen: `linux/amd64` en `linux/arm64`, elk native op een eigen GitHub-runner
   (`ubuntu-24.04` / `ubuntu-24.04-arm`), samengevoegd tot één multi-arch tag.
 - De upstream-workflow `docker.yml` pusht naar dezelfde image-naam; zet die in GitHub
