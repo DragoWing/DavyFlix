@@ -117,7 +117,7 @@ export function StreamingStep() {
   return (
     <StepFrame
       title="Streaming"
-      lede="Vio streams from a Stremio addon provider. Paste your provider's manifest URL and Vio registers its catalog as virtual libraries — no files needed."
+      lede="DavyFlix streams from a Stremio addon provider. Paste your provider's manifest URL and DavyFlix registers its catalog as virtual libraries — no files needed."
       onSubmit={handleSubmit}
       busy={busy}
       onSkip={skip}
@@ -226,7 +226,7 @@ export function StreamingStep() {
                   <p className="font-medium text-amber-500">Private network access</p>
                   <p className="text-muted-foreground mt-1">
                     When enabled, virtual-stream playback may contact non-public addresses including
-                    localhost and link-local services. A compromised provider can cause Silo to
+                    localhost and link-local services. A compromised provider can cause DavyFlix to
                     request internal services. TLS certificate checks remain enabled.
                   </p>
                 </div>

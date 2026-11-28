@@ -1482,7 +1482,7 @@ function WatchPagePlayer({
               {session.errorTitle ?? session.connectionErrorTitle ?? "Playback unavailable"}
             </p>
             <p className="text-sm text-white/60">
-              {session.error ?? session.connectionError ?? "Vio could not start playback."}
+              {session.error ?? session.connectionError ?? "DavyFlix could not start playback."}
             </p>
           </div>
           <div className="flex flex-col items-center gap-2">
@@ -1621,10 +1621,10 @@ function WatchPagePlayer({
   const reasonPhrase = substitutionReasonPhrase(plan?.substitution_reason);
   const substitutionCopy = reasonPhrase
     ? playingLabel
-      ? `${reasonPhrase}, so Vio is playing ${playingLabel} instead.`
+      ? `${reasonPhrase}, so DavyFlix is playing ${playingLabel} instead.`
       : `${reasonPhrase} — playing a different version.`
     : playingLabel
-      ? `The selected version wasn't available, so Vio is playing ${playingLabel} instead.`
+      ? `The selected version wasn't available, so DavyFlix is playing ${playingLabel} instead.`
       : "Playing a different version than selected — the requested version isn't playable on this device.";
   const versionSwapNotice =
     versionWasSubstituted && !sameKnownRelease && !versionSwapNoticeDismissed ? (

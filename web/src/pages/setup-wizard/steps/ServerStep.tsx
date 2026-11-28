@@ -57,7 +57,7 @@ export function ServerStep() {
           label={t("web.setup.server.nameLabel")}
           description={t("web.setup.server.nameDescription")}
           // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- an example value, not text
-          hint="Silo"
+          hint="DavyFlix"
           value={serverName}
           onChange={(v) => form.setValue("branding.server_name", v)}
           managedByEnv={form.envVar("branding.server_name")}

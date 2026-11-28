@@ -13791,7 +13791,7 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     // copy names the connection instead of the fetch's own TypeError text.
     await waitFor(() =>
       expect(result.current.error).toBe(
-        "Vio couldn't reach the server to update playback. Check your connection, then try again.",
+        "DavyFlix couldn't reach the server to update playback. Check your connection, then try again.",
       ),
     );
     expect(result.current.errorRetryable).toBe(true);

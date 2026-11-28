@@ -20,6 +20,8 @@ Wel DavyFlix:
   `web/src/pages/admin-settings/GeneralSettings.tsx`, `PRODUCT_NAME` in
   `web/src/lib/documentTitle.ts`, en de defaults `branding.server_name`,
   `jellyfin_compat.server_name` en `email.from_name` in `internal/config/`.
+- Vaste Engelse teksten in de web-UI en serverteksten die gebruikers zien (e-mail,
+  Discord-meldingen, onboarding) noemen DavyFlix.
 - Standaard afzender of productnaam in mail, uitnodigingen, wachtwoordreset en
   Discord-meldingen (`internal/mail`, `internal/invitations`, `internal/passwordreset`,
   `internal/notifications`).
@@ -35,7 +37,9 @@ Nooit hernoemen:
 - API-routes (`/api/v2`, jellycompat) en gegenereerde contracten.
 - Client-ID's richting Plex, Jellyfin en Emby (`internal/historyimport`).
 - Vertaalbestanden in `web/src/locales/`: die worden gegenereerd en bij elke sync
-  overschreven, dus "Silo" in hulpteksten blijft staan.
+  overschreven. `web/src/i18n/rebrand.ts` vervangt "Silo"/"Vio" daarin bij het laden door
+  DavyFlix (alle talen), behalve waar het echt over Silo gaat (Silo-apps, pushrelay,
+  marker service, pluginreview). Pas uitzonderingen daar aan, niet in de JSON.
 
 ## Upstream bijhouden
 

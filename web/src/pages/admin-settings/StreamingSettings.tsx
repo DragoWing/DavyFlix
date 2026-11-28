@@ -299,7 +299,7 @@ export default function StreamingSettings() {
                 <p className="font-medium text-amber-500">Private network access</p>
                 <p className="text-muted-foreground mt-1">
                   When enabled, virtual-stream playback may contact non-public addresses including
-                  localhost and link-local services. A compromised provider can cause Silo to
+                  localhost and link-local services. A compromised provider can cause DavyFlix to
                   request internal services. TLS certificate checks remain enabled.
                 </p>
               </div>

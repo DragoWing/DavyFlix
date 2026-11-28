@@ -214,7 +214,7 @@ export const BUFFERED_SAVE_LIMIT_BYTES = API_BLOB_MAX_BYTES;
 
 /** The user-facing reason a buffered save is refused for being too large. */
 export const BUFFERED_SAVE_TOO_LARGE_MESSAGE =
-  "This file is too large to save in this browser. Open Silo in Chrome or Edge to stream large downloads, or use the Silo app.";
+  "This file is too large to save in this browser. Open DavyFlix in Chrome or Edge to stream large downloads, or use the Silo app.";
 
 /**
  * Whether this browser can save a prepared file of the given size. A browser

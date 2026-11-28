@@ -198,7 +198,7 @@ describe("StorageStep", () => {
     expect(screen.getByLabelText("Folder inside the bucket")).toBeDisabled();
     expect(screen.getByLabelText("Access key")).toBeEnabled();
     expect(
-      screen.getByText(/Silo records a configured private bucket at startup/),
+      screen.getByText(/DavyFlix records a configured private bucket at startup/),
     ).toBeInTheDocument();
   });
 
@@ -363,7 +363,7 @@ describe("StorageStep", () => {
       restart_required_reasons: ["setting:s3.public_bucket"],
     };
 
-    it("restarts Silo and continues once the new process answers", async () => {
+    it("restarts DavyFlix and continues once the new process answers", async () => {
       fetchStatusMock
         .mockResolvedValueOnce(pendingStorage)
         .mockResolvedValueOnce(pendingStorage)
@@ -416,7 +416,7 @@ describe("StorageStep", () => {
       await waitFor(() => expect(markDone).toHaveBeenCalledWith("storage"));
     });
 
-    it("keeps the storage choice locked while Silo restarts", async () => {
+    it("keeps the storage choice locked while DavyFlix restarts", async () => {
       fetchStatusMock.mockResolvedValue(pendingStorage);
       const { setValue } = setup({ dirtyKeys: ["s3.public_bucket"] });
       render(<StorageStep />);
@@ -478,7 +478,7 @@ describe("StorageStep", () => {
       expect(restartMock).not.toHaveBeenCalled();
     });
 
-    it("asks for a manual restart when Silo does not come back, and continues once it does", async () => {
+    it("asks for a manual restart when DavyFlix does not come back, and continues once it does", async () => {
       let back = false;
       fetchStatusMock.mockImplementation(async () =>
         back ? { started_at: REBOOT, restart_required: false } : pendingStorage,
@@ -489,7 +489,7 @@ describe("StorageStep", () => {
 
       await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("Silo hasn’t restarted yet");
+      expect(await screen.findByRole("alert")).toHaveTextContent("DavyFlix hasn’t restarted yet");
       expect(markDone).not.toHaveBeenCalled();
 
       back = true;

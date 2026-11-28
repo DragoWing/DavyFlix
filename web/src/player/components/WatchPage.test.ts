@@ -424,7 +424,7 @@ describe("WatchPage playback errors", () => {
         sessionId: null,
         mediaFileId: null,
         errorTitle: "No playable version found",
-        error: "Vio couldn't find a way to play this file on this device.",
+        error: "DavyFlix couldn't find a way to play this file on this device.",
         errorReason: "adaptation_unavailable",
         errorRetryable: false,
         retryStart,
@@ -495,7 +495,7 @@ describe("WatchPage playback errors", () => {
         mediaFileId: null,
         errorTitle: "Playback unavailable",
         // Copy the server's 503 answer carries; it already says to try again.
-        error: "Vio could not start playback right now. Please try again.",
+        error: "DavyFlix could not start playback right now. Please try again.",
         errorReason: null,
         errorRetryable: true,
         retryStart,
@@ -1310,7 +1310,7 @@ describe("WatchPage virtual version substitution notice", () => {
   const genericNotice =
     "Playing a different version than selected — the requested version isn't playable on this device.";
   const labeledNotice =
-    "The selected version wasn't available, so Vio is playing 1080p H264 instead.";
+    "The selected version wasn't available, so DavyFlix is playing 1080p H264 instead.";
   const virtualRow: PlayerFileVersion = {
     ...version,
     file_id: 100,
@@ -1478,7 +1478,7 @@ describe("WatchPage virtual version substitution notice", () => {
     // would not say which release replaced theirs.
     expect(
       screen.getByText(
-        "The selected version wasn't available, so Vio is playing Example.2024.2160p.WEB-DL-OTHER instead.",
+        "The selected version wasn't available, so DavyFlix is playing Example.2024.2160p.WEB-DL-OTHER instead.",
       ),
     ).toBeInTheDocument();
   });
@@ -1525,7 +1525,7 @@ describe("WatchPage virtual version substitution notice", () => {
 
     expect(
       screen.getByText(
-        "The selected version wouldn't start, so Vio is playing 1080p H264 instead.",
+        "The selected version wouldn't start, so DavyFlix is playing 1080p H264 instead.",
       ),
     ).toBeInTheDocument();
   });
@@ -1533,13 +1533,14 @@ describe("WatchPage virtual version substitution notice", () => {
   it.each([
     {
       reason: "version_not_playable",
-      expected: "The chosen version could not be played, so Vio is playing 1080p H264 instead.",
+      expected:
+        "The chosen version could not be played, so DavyFlix is playing 1080p H264 instead.",
     },
     {
       // A reason this build does not know must keep the generic copy rather
       // than render a cause the server never named.
       reason: "some_future_reason",
-      expected: "The selected version wasn't available, so Vio is playing 1080p H264 instead.",
+      expected: "The selected version wasn't available, so DavyFlix is playing 1080p H264 instead.",
     },
   ])("renders the substitution notice for reason $reason", ({ reason, expected }) => {
     playbackSessionMock.mockReturnValue(
@@ -1597,11 +1598,11 @@ describe("WatchPage substitution notice names the release", () => {
 
     expect(
       screen.getByText(
-        "The selected version wouldn't start, so Vio is playing Example.2024.2160p.UHD.BluRay.x265-OTHER instead.",
+        "The selected version wouldn't start, so DavyFlix is playing Example.2024.2160p.UHD.BluRay.x265-OTHER instead.",
       ),
     ).toBeInTheDocument();
     // The format cannot tell the viewer which release took over.
-    expect(screen.queryByText(/Vio is playing 2160p HEVC HDR/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/DavyFlix is playing 2160p HEVC HDR/)).not.toBeInTheDocument();
   });
 
   it("uses the provider's label when the row carries no release name", () => {
@@ -1612,7 +1613,7 @@ describe("WatchPage substitution notice names the release", () => {
 
     expect(
       screen.getByText(
-        "The selected version wasn't available, so Vio is playing 2160p UHD remux instead.",
+        "The selected version wasn't available, so DavyFlix is playing 2160p UHD remux instead.",
       ),
     ).toBeInTheDocument();
   });
@@ -1621,7 +1622,7 @@ describe("WatchPage substitution notice names the release", () => {
     // A sibling mirror row is the same release playing, not a downgrade.
     substitute([requestedRow, { ...effectiveRow, release_name: requestedRow.release_name }]);
 
-    expect(screen.queryByText(/so Vio is playing/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/so DavyFlix is playing/)).not.toBeInTheDocument();
     expect(
       screen.queryByText(
         "Playing a different version than selected — the requested version isn't playable on this device.",

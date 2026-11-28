@@ -96,7 +96,7 @@ export function MetadataProvidersSection() {
   return (
     <StepSection
       title="Metadata providers"
-      caption="TMDB and TVDB identify your movies and shows. Vio installs them automatically; a failure here never blocks setup and can be retried from Admin › Plugins."
+      caption="TMDB and TVDB identify your movies and shows. DavyFlix installs them automatically; a failure here never blocks setup and can be retried from Admin › Plugins."
     >
       <ul className="space-y-2">
         {DEFAULT_METADATA_PLUGINS.map(({ plugin_id, label, blurb }) => {

@@ -283,7 +283,7 @@ describe("StorageSettings", () => {
     expect(screen.getByRole("dialog", { name: "Change artwork storage" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Target" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Target" })).toHaveTextContent(
-      "Local disk (default Silo behavior)",
+      "Local disk (default DavyFlix behavior)",
     );
     expect(screen.queryByText("Configured S3 location")).not.toBeInTheDocument();
     serverStatus.current = undefined;
@@ -1147,7 +1147,7 @@ describe("StorageSettings", () => {
           id: "manual-restart",
           status: "completed",
           message:
-            "Storage transition committed; automatic restart unavailable — restart Silo manually",
+            "Storage transition committed; automatic restart unavailable — restart DavyFlix manually",
           result_payload: { manual_restart_required: true },
         },
       ],
@@ -1170,7 +1170,7 @@ describe("StorageSettings", () => {
         {
           id: "restarted",
           status: "completed",
-          message: "restart Silo manually",
+          message: "restart DavyFlix manually",
           result_payload: { manual_restart_required: false },
         },
       ],

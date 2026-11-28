@@ -104,7 +104,7 @@ describe("describePlanTerminal", () => {
     ).toEqual({
       title: "No playable version found",
       message:
-        "Vio couldn't find a way to play this file on this device. Try another version if one is available.",
+        "DavyFlix couldn't find a way to play this file on this device. Try another version if one is available.",
       reason: "adaptation_exhausted",
       retryable: false,
     });
@@ -162,7 +162,7 @@ describe("describePlanTerminal", () => {
       describePlanTerminal({ reason: "some_future_reason", message: "", retryable: false }),
     ).toEqual({
       title: "Playback unavailable",
-      message: "Vio could not start playback.",
+      message: "DavyFlix could not start playback.",
       reason: "some_future_reason",
       retryable: false,
     });
@@ -215,10 +215,10 @@ describe("describePlaybackTransportError", () => {
     const error = new PlayerFetchError(502, "Bad Gateway");
 
     expect(describePlaybackTransportError(error)?.message).toBe(
-      "Vio could not start playback right now. Please try again.",
+      "DavyFlix could not start playback right now. Please try again.",
     );
     expect(describePlaybackTransportError(error, "update")?.message).toBe(
-      "Vio could not update playback right now. Please try again.",
+      "DavyFlix could not update playback right now. Please try again.",
     );
   });
 

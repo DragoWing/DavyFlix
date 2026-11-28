@@ -186,11 +186,11 @@ func BuildServerChannelDiscordContent(groups []ContentGroup, test bool) ([]byte,
 	now := time.Now().UTC().Format(time.RFC3339)
 	entries := make([]discordDigestEntry, 0, len(groups))
 	for _, group := range groups {
-		author := "New episodes available on Vio"
+		author := "New episodes available on DavyFlix"
 		if flat, ok := flatKindByString(group.Kind); ok {
-			author = "New " + flat.ItemType + " available on Vio"
+			author = "New " + flat.ItemType + " available on DavyFlix"
 		} else if len(group.Episodes) == 1 {
-			author = "New episode available on Vio"
+			author = "New episode available on DavyFlix"
 		}
 		ids := group.Meta.providerIDs()
 		fields := make([]discordEmbedField, 0, 3)
@@ -225,7 +225,7 @@ func BuildServerChannelDiscordContent(groups []ContentGroup, test bool) ([]byte,
 	overflow += dropped
 	body := discordWebhookBody{Embeds: embeds, Username: siloSenderName}
 	if overflow > 0 {
-		body.Content = fmt.Sprintf("…and %d more new items on Vio", overflow)
+		body.Content = fmt.Sprintf("…and %d more new items on DavyFlix", overflow)
 	}
 	return json.Marshal(body)
 }
@@ -311,13 +311,13 @@ func BuildServerChannelGenericContent(groups []ContentGroup, channelID string, t
 func requestEventDescription(event string) string {
 	switch event {
 	case ServerChannelEventRequestSubmitted:
-		return "New media request on Vio"
+		return "New media request on DavyFlix"
 	case ServerChannelEventRequestApproved:
 		return "Media request approved"
 	case ServerChannelEventRequestDeclined:
 		return "Media request declined"
 	case ServerChannelEventRequestFulfilled:
-		return "Requested media is now available on Vio"
+		return "Requested media is now available on DavyFlix"
 	default:
 		return genericNotificationTitle
 	}
