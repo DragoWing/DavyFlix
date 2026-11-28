@@ -110,7 +110,7 @@ function CustomFormatModalBody({ isOpen, onClose, onSave, editingFormat }: Custo
             </div>
             <div>
               <DialogTitle>
-                {editingFormat ? "Edit Custom Format" : "Add VIO Custom Format"}
+                {editingFormat ? "Edit Custom Format" : "Add DavyFlix Custom Format"}
               </DialogTitle>
               <DialogDescription>
                 Define custom regex or keyword pattern rules for stream ranking.

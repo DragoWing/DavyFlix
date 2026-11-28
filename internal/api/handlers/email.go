@@ -74,14 +74,14 @@ func (h *EmailHandler) sendTestEmail(ctx context.Context, to string) (int64, err
 	brand := h.brand.Load(ctx)
 	err := h.sender.Send(ctx, silomail.Message{
 		To:      []string{to},
-		Subject: "Vio test email",
-		TextBody: "This is a test email from your Vio server.\n\n" +
+		Subject: "DavyFlix test email",
+		TextBody: "This is a test email from your DavyFlix server.\n\n" +
 			"If you received it, outbound email is configured correctly.",
 		HTMLBody: silomail.RenderLayout(silomail.LayoutOptions{
 			Brand:     brand,
-			Preheader: "Outbound email from your Vio server is configured correctly.",
+			Preheader: "Outbound email from your DavyFlix server is configured correctly.",
 			Title:     "Outbound email is working",
-			BodyHTML: silomail.EmailParagraph("This is a test email from your Vio server.") +
+			BodyHTML: silomail.EmailParagraph("This is a test email from your DavyFlix server.") +
 				silomail.EmailParagraph("If you're reading it, the SMTP settings are correct and "+
 					"notification emails will look like this one."),
 		}),

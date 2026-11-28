@@ -86,7 +86,7 @@ export default function EmailSettings() {
             label={t("web.admin.settings.email.fromName")}
             dirty={form.isDirty("email.from_name")}
             // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- an example value, not text
-            hint="Silo"
+            hint="DavyFlix"
             value={form.getValue("email.from_name")}
             onChange={(v) => form.setValue("email.from_name", v)}
             restartRequired={restartKeys.has("email.from_name")}

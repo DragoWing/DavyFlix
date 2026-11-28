@@ -61,13 +61,13 @@ function describeTerminalCopy(terminal: TerminalV3): { title: string; message: s
       return {
         title: "This file can't be played",
         message:
-          "Silo couldn't read this file. It appears to be empty or damaged. Replace the file, then rescan the library.",
+          "DavyFlix couldn't read this file. It appears to be empty or damaged. Replace the file, then rescan the library.",
       };
     case "source_metadata_incomplete":
       return {
         title: "This file hasn't finished scanning",
         message:
-          "Vio doesn't know enough about this file yet to plan playback. Try again once the scan finishes.",
+          "DavyFlix doesn't know enough about this file yet to plan playback. Try again once the scan finishes.",
       };
     case "client_hls_unsupported":
       return {
@@ -80,7 +80,7 @@ function describeTerminalCopy(terminal: TerminalV3): { title: string; message: s
       return {
         title: "No playable version found",
         message:
-          "Vio couldn't find a way to play this file on this device. Try another version if one is available.",
+          "DavyFlix couldn't find a way to play this file on this device. Try another version if one is available.",
       };
     case "no_alternate_version":
       return {
@@ -90,7 +90,7 @@ function describeTerminalCopy(terminal: TerminalV3): { title: string; message: s
         // missing message.
         message:
           terminal.message?.trim() ||
-          "Vio couldn't find a way to play this file on this device. Try another version if one is available.",
+          "DavyFlix couldn't find a way to play this file on this device. Try another version if one is available.",
       };
     case "hdr_transcode_unsupported":
     case "dv_conversion_unsupported":
@@ -103,7 +103,7 @@ function describeTerminalCopy(terminal: TerminalV3): { title: string; message: s
     case "audio_conversion_unsupported":
       return {
         title: "This file can't be converted",
-        message: "Vio can't convert this file into something this device can play.",
+        message: "DavyFlix can't convert this file into something this device can play.",
       };
     case "conversion_tool_unavailable":
     case "transcode_node_unavailable":
@@ -163,7 +163,7 @@ function describeTerminalCopy(terminal: TerminalV3): { title: string; message: s
         // unsupported); the generic sentence only covers a missing message.
         message:
           terminal.message?.trim() ||
-          "Vio couldn't prepare the selected subtitles for this device. Try a different track.",
+          "DavyFlix couldn't prepare the selected subtitles for this device. Try a different track.",
       };
     case "source_mismatch":
       return {
@@ -187,7 +187,7 @@ function describeTerminalCopy(terminal: TerminalV3): { title: string; message: s
     default:
       return {
         title: "Playback unavailable",
-        message: terminal.message?.trim() || "Vio could not start playback.",
+        message: terminal.message?.trim() || "DavyFlix could not start playback.",
       };
   }
 }
@@ -365,7 +365,7 @@ export const PLAYBACK_SESSION_GONE_ERROR: PlaybackPolicyErrorDescription = {
 export const CONNECTION_LOST_ERROR: PlaybackPolicyErrorDescription = {
   title: "Connection lost",
   message:
-    "Silo lost its connection to the server and couldn't reconnect. Check your connection, then try again to continue where you left off.",
+    "DavyFlix lost its connection to the server and couldn't reconnect. Check your connection, then try again to continue where you left off.",
 };
 
 /**
@@ -403,8 +403,8 @@ export function describePlaybackTransportError(
         title: "Connection problem",
         message:
           phase === "start"
-            ? "Vio couldn't reach the server to start playback. Check your connection, then try again."
-            : "Vio couldn't reach the server to update playback. Check your connection, then try again.",
+            ? "DavyFlix couldn't reach the server to start playback. Check your connection, then try again."
+            : "DavyFlix couldn't reach the server to update playback. Check your connection, then try again.",
         retryable: true,
       };
     }
@@ -458,8 +458,8 @@ export function describePlaybackTransportError(
       title: "Playback unavailable",
       message:
         phase === "start"
-          ? "Vio could not start playback right now. Please try again."
-          : "Vio could not update playback right now. Please try again.",
+          ? "DavyFlix could not start playback right now. Please try again."
+          : "DavyFlix could not update playback right now. Please try again.",
       retryable: true,
     };
   }

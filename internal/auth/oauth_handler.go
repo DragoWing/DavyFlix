@@ -239,7 +239,7 @@ func (h *OAuthHandler) CallbackURL(prefix string, installID int, mode string) st
 // and the v2 handshake both call it; a failure is an *OAuthHandshakeError.
 func (h *OAuthHandler) Init(ctx context.Context, installID int, next, redirectURI string) (string, error) {
 	if h.currentHostBaseURL() == "" {
-		return "", &OAuthHandshakeError{Status: http.StatusConflict, Message: "Vio public URL is not configured"}
+		return "", &OAuthHandshakeError{Status: http.StatusConflict, Message: "DavyFlix public URL is not configured"}
 	}
 	next = normalizeOAuthNext(next)
 
@@ -561,7 +561,7 @@ func (h *OAuthHandler) consumeLinkTicket(ctx context.Context, value string, inst
 // written or the browser is bounced.
 func (h *OAuthHandler) checkStart(ctx context.Context, req OAuthStartRequest) error {
 	if h.currentHostBaseURL() == "" {
-		return &OAuthHandshakeError{Status: http.StatusConflict, Message: "Vio public URL is not configured"}
+		return &OAuthHandshakeError{Status: http.StatusConflict, Message: "DavyFlix public URL is not configured"}
 	}
 	if req.LinkTicket != "" && !req.Native {
 		return &OAuthHandshakeError{Status: http.StatusBadRequest, Message: "link_ticket is accepted by the native start only; web linking starts with startAccountIdentityLink"}

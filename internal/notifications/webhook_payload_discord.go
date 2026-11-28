@@ -121,7 +121,7 @@ func BuildDiscordDMPayload(rows []DeliveryRow) ([]byte, error) {
 	overflow += dropped
 	body := discordDMBody{Embeds: embeds}
 	if overflow > 0 {
-		body.Content = fmt.Sprintf("…and %d more in your Vio inbox", overflow)
+		body.Content = fmt.Sprintf("…and %d more in your DavyFlix inbox", overflow)
 	}
 	return json.Marshal(body)
 }
@@ -131,20 +131,20 @@ func BuildDiscordDMPayload(rows []DeliveryRow) ([]byte, error) {
 func discordEmbedAuthorLine(row DeliveryRow) string {
 	switch row.Type {
 	case DeliveryTypeEpisodeAvailable:
-		return "New episode on Vio"
+		return "New episode on DavyFlix"
 	case DeliveryTypeRequestFulfilled:
 		if parseRequestFlags(row.ReasonFlags).Follower {
-			return "Now available on Vio"
+			return "Now available on DavyFlix"
 		}
-		return "Your request is now available on Vio"
+		return "Your request is now available on DavyFlix"
 	case DeliveryTypeWatchlistAvailable:
-		return "Now available on Vio"
+		return "Now available on DavyFlix"
 	case DeliveryTypeRequestApproved:
-		return "Your request was approved on Vio"
+		return "Your request was approved on DavyFlix"
 	case DeliveryTypeRequestDeclined:
-		return "Your request was declined on Vio"
+		return "Your request was declined on DavyFlix"
 	case DeliveryTypeRatingSet:
-		return "New rating on Vio"
+		return "New rating on DavyFlix"
 	default:
 		return genericNotificationTitle
 	}
@@ -154,7 +154,7 @@ func discordEmbedAuthorLine(row DeliveryRow) string {
 // content rating when known so the advisory rides along unobtrusively.
 func discordEmbedFooterText(contentRating string, test bool) string {
 	if test {
-		return "Vio test notification"
+		return "DavyFlix test notification"
 	}
 	if contentRating != "" {
 		return siloSenderName + " • " + truncateWithEllipsis(contentRating, 32)

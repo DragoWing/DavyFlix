@@ -2,6 +2,8 @@ import type { MessageFormatElement } from "react-intl";
 
 import type { MessageKey } from "@/locales/keys";
 
+import { rebrandMessages } from "./rebrand";
+
 /** A generated catalog: message id → precompiled ICU AST. */
 export type Messages = Partial<Record<string, MessageFormatElement[]>>;
 
@@ -21,11 +23,13 @@ type Loaders = Record<string, () => Promise<Messages>>;
 // English is the source and every message's fallback, so its app part ships in
 // the main bundle. The admin part of every catalog, English included, and each
 // other language are lazy chunks.
-const english = import.meta.glob<Messages>("../locales/en.json", {
-  eager: true,
-  query: "?part=app",
-  import: "default",
-})["../locales/en.json"]!;
+const english = rebrandMessages(
+  import.meta.glob<Messages>("../locales/en.json", {
+    eager: true,
+    query: "?part=app",
+    import: "default",
+  })["../locales/en.json"]!,
+);
 const englishAdmin = import.meta.glob<Messages>("../locales/en.json", {
   query: "?part=admin",
   import: "default",
@@ -61,7 +65,7 @@ let adminEnglishLoad: Promise<void> | undefined;
 function loadAdminEnglish(): Promise<void> {
   adminEnglishLoad ??= englishAdmin().then(
     (messages) => {
-      adminEnglish = messages;
+      adminEnglish = rebrandMessages(messages);
     },
     (error: unknown) => {
       // A failed chunk load (a new release replaced it) may succeed on retry.
@@ -131,7 +135,7 @@ function loadPart(tag: string, part: "app" | "admin"): Promise<Messages> {
   if (tag === "en") return Promise.resolve({});
   const path = `../locales/${tag}.json`;
   const load = translations[part][path] ?? pseudoTranslations[part][path];
-  return load ? load() : Promise.resolve({});
+  return load ? load().then(rebrandMessages) : Promise.resolve({});
 }
 
 /**

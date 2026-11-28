@@ -210,7 +210,7 @@ export function VioScoringProfilesCard({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base font-bold tracking-tight">
-                VIO Format Scoring & Quality Profiles
+                DavyFlix Format Scoring & Quality Profiles
               </h3>
               <Badge
                 variant={enableProfiles ? "default" : "outline"}
@@ -283,7 +283,7 @@ export function VioScoringProfilesCard({
         <Tabs defaultValue="scoring" className="mt-5">
           <TabsList className="bg-muted/60 mb-5">
             <TabsTrigger value="scoring" className="text-xs">
-              Format Scoring (VIO Engine)
+              Format Scoring (DavyFlix Engine)
             </TabsTrigger>
             <TabsTrigger value="profiles" className="text-xs">
               Quality Profiles & Resolution
