@@ -1,15 +1,17 @@
 <p align="center">
-  <img src="assets/icon.png" alt="Vio logo" width="112" height="112">
+  <img src="assets/icon.png" alt="DavyFlix logo" width="112" height="112">
 </p>
+
+<h1 align="center">DavyFlix</h1>
 
 <p align="center">
   A self-hosted media server for films, series, audiobooks, ebooks, podcasts, and manga.
 </p>
 
 <p align="center">
-  <a href="https://github.com/kipsilabs/Vio/releases"><img alt="Latest GitHub release" src="https://img.shields.io/github/v/release/kipsilabs/Vio?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat-square&amp;label=release"></a>
-  <a href="https://github.com/kipsilabs/Vio/pkgs/container/vio"><img alt="Container image on GHCR" src="https://img.shields.io/badge/container-GHCR-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white"></a>
-  <a href="https://github.com/kipsilabs/Vio/actions/workflows/ci.yml"><img alt="Continuous integration" src="https://img.shields.io/github/actions/workflow/status/kipsilabs/Vio/ci.yml?branch=main&amp;style=flat-square&amp;label=CI"></a>
+  <a href="https://github.com/DragoWing/DavyFlix/releases"><img alt="Latest GitHub release" src="https://img.shields.io/github/v/release/DragoWing/DavyFlix?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat-square&amp;label=release"></a>
+  <a href="https://github.com/DragoWing/DavyFlix/pkgs/container/davyflix"><img alt="Container image on GHCR" src="https://img.shields.io/badge/container-GHCR-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white"></a>
+  <a href="https://github.com/DragoWing/DavyFlix/actions/workflows/docker-davyflix.yml"><img alt="Docker image build" src="https://img.shields.io/github/actions/workflow/status/DragoWing/DavyFlix/docker-davyflix.yml?branch=main&amp;style=flat-square&amp;label=docker"></a>
   <img alt="Go 1.26" src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&amp;logo=react&amp;logoColor=white">
   <a href="LICENSE"><img alt="AGPL-3.0-or-later license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-555555?style=flat-square"></a>
@@ -25,8 +27,17 @@
 
 ---
 
+> [!NOTE]
+> **DavyFlix**
+> - Server: <https://davyflix.dragowing.eu>
+> - Docker image: `ghcr.io/dragowing/davyflix:latest` (linux/amd64 and linux/arm64)
+>
+> DavyFlix is a fork of [kipsilabs/vio](https://github.com/kipsilabs/vio), which is itself
+> a fork of [Silo](https://github.com/Silo-Server/silo-server). Everything below is the
+> original documentation with the name updated.
+
 > [!WARNING]
-> Vio is pre-release. APIs, configuration, and database migrations may change
+> DavyFlix is pre-release. APIs, configuration, and database migrations may change
 > before the first stable release. Back up your deployment before updating.
 
 ## 1.0 release scope
@@ -39,7 +50,7 @@ release date. The broader capabilities below include those beta
 implementations, not a promise that every media type is supported in 1.0.
 Existing library data is preserved when upgrading.
 
-## What Vio does
+## What DavyFlix does
 
 <table>
   <tr>
@@ -84,7 +95,7 @@ Existing library data is preserved when upgrading.
 
 - **Stremio & Virtual Library (core streaming)** — paste a Stremio addon
   manifest URL (for example Torrentio with Real-Debrid, AllDebrid,
-  Premiumize, or Torbox) in **Admin › Settings › Streaming** and Vio resolves
+  Premiumize, or Torbox) in **Admin › Settings › Streaming** and DavyFlix resolves
   direct debrid HTTP streams into native playback — no local files needed.
   See the [Stremio integration guide](docs/wiki/admin/stremio-integration.md).
 - **Built-in media requests** — household members request missing movies and
@@ -102,18 +113,19 @@ Existing library data is preserved when upgrading.
 ## Quick start
 
 Requires Docker Compose 2.24 or newer. The default Compose file runs the
-omnibus image: Silo with a bundled PostgreSQL (with pgvector) and Redis, plus
+omnibus image: DavyFlix with a bundled PostgreSQL (with pgvector) and Redis, plus
 Meilisearch when you turn it on.
 
 ```sh
-git clone https://github.com/kipsilabs/Vio.git
-cd Vio
+git clone https://github.com/DragoWing/DavyFlix.git
+cd DavyFlix
 cp .env.example .env
 chmod 600 .env
 key="$(openssl rand -base64 48)" && printf '\nSECRET_KEY=%s\n' "$key" >> .env
 ```
 
-Set `MEDIA_ROOT` in `.env` to the absolute path of your media, then:
+Set `MEDIA_ROOT` in `.env` to the absolute path of your media (and
+`VIO_IMAGE=ghcr.io/dragowing/davyflix:latest` to run the DavyFlix image), then:
 
 ```sh
 docker compose up -d
@@ -127,7 +139,7 @@ lines you need.
 
 ### Updating an install from before the omnibus image
 
-An install that runs Silo, PostgreSQL, and Redis in separate containers keeps
+An install that runs DavyFlix, PostgreSQL, and Redis in separate containers keeps
 that layout when its `.env` sets `COMPOSE_FILE=docker-compose.advanced.yml`; set
 it before updating. `docker-compose.yml` is an example of a new install and
 does not look for an earlier one: started on that data folder, it replaces
@@ -165,9 +177,10 @@ defines each tag and the SemVer contract.
 
 ## Community and contributions
 
-Vio is an independent fork with its own builds. Please file issues and pull
-requests against this repository (`kipsilabs/Vio`); upstream Silo
-does not take Vio patches.
+DavyFlix is a personal fork of [kipsilabs/vio](https://github.com/kipsilabs/vio)
+with its own builds. Issues and pull requests for DavyFlix go to this repository
+(`DragoWing/DavyFlix`); changes that belong upstream go to `kipsilabs/vio`.
+Upstream Silo does not take Vio or DavyFlix patches.
 
 Right now, the most helpful way to contribute is a clear, accurate issue. We
 implement and review changes through our own workflow, and pull request volume
@@ -216,15 +229,16 @@ without spending anything:
 
 ## License and trademarks
 
-Silo's source code is licensed under the
+DavyFlix's source code, like Silo's, is licensed under the
 **GNU Affero General Public License v3.0 or later** (`AGPL-3.0-or-later`), with
 an additional permission to combine it with platform SDKs such as the Windows
 App SDK. See [LICENSE](LICENSE) and [PLATFORM-EXCEPTION.md](PLATFORM-EXCEPTION.md).
 
-Vio is based on Silo (© Silo Media L.L.C., AGPL-3.0-or-later). Silo is a trademark of Silo Media L.L.C.; Vio is an unofficial fork, not affiliated with or endorsed by Silo Media.
+DavyFlix is a fork of [Vio](https://github.com/kipsilabs/vio) by kipsilabs, which is based on Silo (© Silo Media L.L.C., AGPL-3.0-or-later). Silo is a trademark of Silo Media L.L.C.; Vio and DavyFlix are unofficial forks, not affiliated with or endorsed by Silo Media.
 
-The **Vio name, logo, and wordmark belong to this fork** and are not covered
+The **Vio name, logo, and wordmark belong to the Vio fork** and are not covered
 by the AGPL. Forks and redistributions may use the code but must not use the
-Vio brand as their identity and must remove or replace the brand assets. The
+Vio brand as their identity and must remove or replace the brand assets;
+DavyFlix uses its own name and logo for that reason. The
 Silo marks remain the property of Silo Media L.L.C. and are used here only
 referentially. See [TRADEMARK.md](TRADEMARK.md).
