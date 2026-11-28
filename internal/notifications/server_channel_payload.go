@@ -8,7 +8,7 @@ import (
 )
 
 // siloSenderName labels Discord posts and embed footers.
-const siloSenderName = "Vio"
+const siloSenderName = "DavyFlix"
 
 // Server-channel embed accent colors (decimal RGB).
 const (

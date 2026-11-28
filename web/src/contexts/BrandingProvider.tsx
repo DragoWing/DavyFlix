@@ -7,7 +7,7 @@ import { themeKeys } from "@/hooks/queries/keys";
 import { accentDeclarations } from "@/lib/accentColor";
 import { setAppDocumentTitle } from "@/lib/documentTitle";
 
-const DEFAULT_SERVER_NAME = "Silo";
+const DEFAULT_SERVER_NAME = "DavyFlix";
 
 /**
  * The subtitle the server sends when no administrator set one
