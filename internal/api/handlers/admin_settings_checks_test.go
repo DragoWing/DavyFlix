@@ -630,14 +630,14 @@ func TestAdminUpdateSettingsReturnsEffectiveDefaultAfterClear(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
-	if response.Values["branding.server_name"] != "Vio" {
+	if response.Values["branding.server_name"] != "DavyFlix" {
 		t.Fatalf("response values = %#v, want effective default", response.Values)
 	}
 	if settings.values["branding.server_name"] != "" {
 		t.Fatalf("stored value = %q, want cleared override", settings.values["branding.server_name"])
 	}
-	if callbackValue != "Vio" {
-		t.Fatalf("callback value = %q, want effective default Vio", callbackValue)
+	if callbackValue != "DavyFlix" {
+		t.Fatalf("callback value = %q, want effective default DavyFlix", callbackValue)
 	}
 }
 
@@ -667,7 +667,7 @@ func TestAdminUpdateSettingPersistsClearWhenOverrideEqualsDefault(t *testing.T) 
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if response.Value != "Vio" || response.RestartRequired {
+	if response.Value != "DavyFlix" || response.RestartRequired {
 		t.Fatalf("response = %#v, want unchanged effective default without restart", response)
 	}
 }

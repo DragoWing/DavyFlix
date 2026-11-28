@@ -323,7 +323,7 @@ export function VioScoringProfilesCard({
                 <SelectContent>
                   <SelectItem value="server-order">Trust server order</SelectItem>
                   <SelectItem value="altmount-recommended">
-                    🏆 Vio Recommended (Remux & HDR Priority)
+                    🏆 DavyFlix Recommended (Remux & HDR Priority)
                   </SelectItem>
                   <SelectItem value="altmount-remux">
                     💎 4K Remux Enthusiast (Disc Focus)

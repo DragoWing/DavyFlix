@@ -42,7 +42,7 @@ const DATABASE_KEYS = ["database.max_connections"];
 const KEYS = [...NETWORK_KEYS, ...IDENTITY_KEYS, ...DATABASE_KEYS, ...REDIS_KEYS];
 
 // The placeholder is the name a server without one shows: the product name.
-const DEFAULT_SERVER_NAME = "Silo";
+const DEFAULT_SERVER_NAME = "DavyFlix";
 
 export default function GeneralSettings() {
   const t = useT();
