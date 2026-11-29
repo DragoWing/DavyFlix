@@ -50,6 +50,11 @@ records the invariants a change must keep.
   to fetch it again; players would otherwise treat it as a finished video of
   about a minute. Such a playlist is not pinned, since its own address is the
   one to reload.
+- The web player prefers the MPEG-TS form (mpegts.js): one continuous
+  provider connection, as IPTV boxes use. HLS opens a provider connection per
+  segment plus playlist reloads, which some panels answer by ending the
+  session. HLS is the fallback for browsers without MSE and providers without
+  TS.
 - Clients re-tune by themselves when a stream drops (provider closed the TS
   body, an HLS network error that in-place recovery could not fix, or a frozen clock), with a fresh
   `/channels/{id}/stream` call, backoff and a capped retry count. The web
