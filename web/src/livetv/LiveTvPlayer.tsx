@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Hls, { type HlsConfig } from "hls.js";
-import { ExternalLink, Loader2, RotateCcw, X } from "lucide-react";
+import { Captions, ExternalLink, Loader2, Maximize, Minimize, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
+import { useAppLanguage } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { cn } from "@/lib/utils";
+import { SubtitleAppearancePanel } from "@/player/components/SubtitleAppearancePanel";
 
 import { fetchIptvStream, type IptvChannel, type IptvStream } from "./api";
+import { CaptionOverlay, CaptionsMenu } from "./LiveTvCaptions";
+import {
+  readCaptionChoice,
+  readLiveCaptionLanguage,
+  storeCaptionChoice,
+  storeLiveCaptionLanguage,
+  useActiveCueText,
+  useCaptionTracks,
+  useLiveCaptions,
+  type CaptionChoice,
+} from "./captions";
 import { useLiveTvText } from "./messages";
 import { formatTime } from "./time";
 
@@ -56,6 +71,16 @@ const LIVE_HLS_CONFIG: Partial<HlsConfig> = {
   },
 };
 
+const PREFER_HLS_STORAGE_KEY = "davyflix.livetv.preferHls";
+
+function readPreferHls(): boolean {
+  try {
+    return window.localStorage.getItem(PREFER_HLS_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function absolute(path: string): string {
   return new URL(path, window.location.origin).toString();
 }
@@ -71,6 +96,12 @@ function backoff(n: number): number {
  * first; when it cannot play here and the provider also offers HLS, the
  * player falls back, and the other way round.
  *
+ * Subtitles: hls.js exposes embedded CEA-608/708 captions and WebVTT
+ * renditions as text tracks, which the CC menu lists. mpegts.js exposes none,
+ * so a viewer who wants embedded subtitles can switch this browser to the
+ * HLS form from that menu (remembered per browser); everyone else keeps the
+ * steadier TS connection. Live Captions transcribe the audio as a fallback.
+ *
  * A live stream drops now and then: the provider closes the connection, a
  * session expires, or the picture silently freezes. Any of those re-tunes the
  * channel with a fresh stream link, with backoff, instead of leaving a frozen
@@ -83,6 +114,21 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
   const [status, setStatus] = useState<"loading" | "reconnecting" | "playing" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const reconnects = useRef(0);
+  const sectionRef = useRef<HTMLElement>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const [preferHls, setPreferHls] = useState(readPreferHls);
+  const [usingTs, setUsingTs] = useState(true);
+  const [captionChoice, setCaptionChoice] = useState<CaptionChoice>(readCaptionChoice);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const language = useAppLanguage();
+  const [liveLanguage, setLiveLanguage] = useState(() => readLiveCaptionLanguage(language));
+  const { appearance } = useSubtitleAppearanceSetting();
+  const playKey = `${channel.id}:${attempt}:${preferHls ? "hls" : "ts"}`;
+  const tracks = useCaptionTracks(videoRef, playKey);
+  const cueText = useActiveCueText(videoRef, captionChoice, tracks);
+  const live = useLiveCaptions(videoRef, captionChoice.kind === "live", liveLanguage, playKey);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -154,6 +200,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
         else fail();
         return;
       }
+      setUsingTs(true);
       ts = mpegts.createPlayer(
         { type: "mpegts", isLive: true, url: absolute(url) },
         {
@@ -201,12 +248,16 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       if (Hls.isSupported()) {
         let mediaRecoveries = 0;
         let networkRecoveries = 0;
+        setUsingTs(false);
         hls = new Hls({
           ...LIVE_HLS_CONFIG,
           // Never an end time: the bar shows a live stream, not a video
           // that runs out.
           liveDurationInfinity: true,
         });
+        // Subtitle tracks run "hidden": the caption overlay draws them in
+        // the profile's colours instead of the browser's white default.
+        hls.subtitleDisplay = false;
         // A segment arriving means the network is fine again.
         hls.on(Hls.Events.FRAG_LOADED, () => {
           networkRecoveries = 0;
@@ -237,6 +288,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
         return;
       }
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        setUsingTs(false);
         video.src = url;
         video.addEventListener("error", broken, { once: true });
         void video.play().catch(() => undefined);
@@ -258,7 +310,10 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
         // provider connection per segment, which some panels answer by
         // ending the session. HLS stays for browsers without MSE (iPhone)
         // and providers without TS.
-        if (tuned.ts_url) {
+        if (preferHls && tuned.hls_url) {
+          // Chosen from the CC menu, for the subtitles only HLS exposes.
+          playHls(tuned.hls_url, tuned.ts_url);
+        } else if (tuned.ts_url) {
           void playTs(tuned.ts_url, tuned.hls_url);
         } else if (tuned.hls_url) {
           playHls(tuned.hls_url, undefined);
@@ -290,7 +345,47 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       video.removeAttribute("src");
       video.load();
     };
-  }, [channel.id, attempt]);
+  }, [channel.id, attempt, preferHls]);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === sectionRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    } else {
+      void sectionRef.current?.requestFullscreen().catch(() => undefined);
+    }
+  }, []);
+
+  const chooseCaptions = useCallback((next: CaptionChoice) => {
+    setCaptionChoice(next);
+    storeCaptionChoice(next);
+    if (next.kind !== "live") setMenuOpen(false);
+  }, []);
+
+  const switchForm = useCallback((hls: boolean) => {
+    try {
+      window.localStorage.setItem(PREFER_HLS_STORAGE_KEY, hls ? "1" : "0");
+    } catch {
+      // Applies to this session only.
+    }
+    reconnects.current = 0;
+    setStatus("loading");
+    setPreferHls(hls);
+    setMenuOpen(false);
+  }, []);
+
+  const changeLiveLanguage = useCallback((lang: string) => {
+    setLiveLanguage(lang);
+    storeLiveCaptionLanguage(lang);
+  }, []);
+
+  const captionText =
+    captionChoice.kind === "live" ? live.text : captionChoice.kind === "track" ? cueText : "";
 
   const retry = useCallback(() => {
     reconnects.current = 0;
@@ -309,17 +404,33 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
 
   return (
     <section
+      ref={sectionRef}
       aria-label={channel.name}
-      className="surface-panel overflow-hidden rounded-2xl border shadow-lg"
+      className={cn(
+        "surface-panel overflow-hidden rounded-2xl border shadow-lg",
+        fullscreen && "flex flex-col rounded-none border-0",
+      )}
     >
-      <div className="relative aspect-video w-full bg-black">
+      <div
+        ref={screenRef}
+        className={cn("relative w-full bg-black", fullscreen ? "min-h-0 flex-1" : "aspect-video")}
+      >
         <video
           ref={videoRef}
           className="h-full w-full"
           controls
+          // Our own button fullscreens the whole player, so captions and the
+          // menu stay visible; the native one would show the bare video.
+          controlsList="nofullscreen"
           autoPlay
           playsInline
           aria-label={channel.name}
+        />
+        <CaptionOverlay
+          text={captionText}
+          appearance={appearance}
+          containerRef={screenRef}
+          videoRef={videoRef}
         />
         {status === "loading" || status === "reconnecting" ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-white/90">
@@ -337,7 +448,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
           </div>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
+      <div className="relative flex flex-wrap items-center gap-3 p-3 sm:p-4">
         {channel.logo_url ? (
           <img
             src={channel.logo_url}
@@ -354,6 +465,50 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
             </p>
           ) : null}
         </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setMenuOpen((o) => !o)}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          title={text("captions.button")}
+          aria-label={text("captions.button")}
+          className={cn(captionChoice.kind !== "off" && "text-primary")}
+        >
+          <Captions className="h-4 w-4" aria-hidden="true" />
+        </Button>
+        <CaptionsMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          choice={captionChoice}
+          onChoose={chooseCaptions}
+          tracks={tracks}
+          usingTs={usingTs}
+          canUseHls={!!stream?.hls_url}
+          onUseHls={() => switchForm(true)}
+          canUseTs={preferHls && !!stream?.ts_url}
+          onUseTs={() => switchForm(false)}
+          liveState={live.state}
+          liveLanguage={liveLanguage}
+          onLiveLanguage={changeLiveLanguage}
+          onStyle={() => {
+            setMenuOpen(false);
+            setStyleOpen(true);
+          }}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={toggleFullscreen}
+          title={text(fullscreen ? "player.exitFullscreen" : "player.fullscreen")}
+          aria-label={text(fullscreen ? "player.exitFullscreen" : "player.fullscreen")}
+        >
+          {fullscreen ? (
+            <Minimize className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Maximize className="h-4 w-4" aria-hidden="true" />
+          )}
+        </Button>
         <Button
           size="sm"
           variant="ghost"
@@ -374,6 +529,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
           <X className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
+      <SubtitleAppearancePanel open={styleOpen} onClose={() => setStyleOpen(false)} />
     </section>
   );
 }
