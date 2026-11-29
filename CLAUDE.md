@@ -58,6 +58,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 
 ## Upstream bijhouden
 
+- Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar
+  DragoWing/DavyFlix.
 - Sync met kipsilabs/vio via GitHub "Sync fork" of een merge commit; nooit rebasen.
 - Conflict op een van de bestanden hierboven: houd de DavyFlix-waarde en neem de rest
   van upstream over. Bij de PNG/ICO-bestanden houd je gewoon onze versie.
