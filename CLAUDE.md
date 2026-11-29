@@ -54,7 +54,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `docs/architecture/live-tv.md`; houd die lijst bij en los conflicten daar op na een sync.
 - Invarianten (isolatie per profiel, versleuteling, stream-tokens, SSRF-bescherming) staan in
   `docs/architecture/live-tv.md`.
-- Alleen web-UI en API; de Silo/Vio-apps tonen het niet. Tuners, DVR en `.strm` blijven buiten scope.
+- Clients: de web-UI en de Android-apps van DavyFlix (telefoon en TV, in
+  [DragoWing/DavyFlix-Android](https://github.com/DragoWing/DavyFlix-Android), map
+  `davyflix/kotlin/eu/dragowing/davyflix/livetv/`). Die gebruiken alleen `/api/v2/iptv/*`; verander
+  je die API, werk dan ook de app bij. De officiële Silo/Vio-apps tonen het niet. Tuners, DVR en
+  `.strm` blijven buiten scope.
 
 ## Upstream bijhouden
 
