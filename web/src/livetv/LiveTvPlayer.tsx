@@ -188,7 +188,9 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       void Promise.resolve(ts.play()).catch(() => undefined);
     };
 
-    function playHls(url: string, fallbackTs: string | undefined) {
+    // An arrow, not a function declaration, so `video` stays narrowed to
+    // non-null; playTs only calls it after both are defined.
+    const playHls = (url: string, fallbackTs: string | undefined) => {
       const broken = () => {
         if (!everPlayed && fallbackTs) {
           void playTs(fallbackTs);
@@ -245,7 +247,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       } else {
         fail();
       }
-    }
+    };
 
     fetchIptvStream(channel.id, abort.signal)
       .then((tuned) => {
