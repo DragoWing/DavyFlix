@@ -113,3 +113,66 @@ func (s *Store) Delete(ctx context.Context, o Owner) error {
 	}
 	return nil
 }
+
+// Favorites returns the profile's favourite channel ids, oldest first.
+func (s *Store) Favorites(ctx context.Context, o Owner) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT channel_id FROM iptv_favorites
+		WHERE user_id = $1 AND profile_id = $2
+		ORDER BY created_at, channel_id`, o.UserID, o.ProfileID)
+	if err != nil {
+		return nil, fmt.Errorf("iptv: read favorites: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("iptv: read favorites: %w", err)
+	}
+	return ids, nil
+}
+
+// AddFavorite marks a channel as a favourite; adding one twice is not an
+// error. It fails with ErrTooManyFavorites once the profile has MaxFavorites.
+func (s *Store) AddFavorite(ctx context.Context, o Owner, channelID string) error {
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO iptv_favorites (user_id, profile_id, channel_id)
+		SELECT $1, $2, $3
+		WHERE (SELECT count(*) FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2) < $4
+		ON CONFLICT (user_id, profile_id, channel_id) DO NOTHING`,
+		o.UserID, o.ProfileID, channelID, MaxFavorites)
+	if err != nil {
+		return fmt.Errorf("iptv: save favorite: %w", err)
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	// Either it already was a favourite, or the cap stopped it.
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2 AND channel_id = $3)`,
+		o.UserID, o.ProfileID, channelID).Scan(&exists); err != nil {
+		return fmt.Errorf("iptv: save favorite: %w", err)
+	}
+	if !exists {
+		return ErrTooManyFavorites
+	}
+	return nil
+}
+
+// RemoveFavorite unmarks a channel; removing one that is not a favourite is
+// not an error.
+func (s *Store) RemoveFavorite(ctx context.Context, o Owner, channelID string) error {
+	if _, err := s.pool.Exec(ctx, `
+		DELETE FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2 AND channel_id = $3`,
+		o.UserID, o.ProfileID, channelID); err != nil {
+		return fmt.Errorf("iptv: delete favorite: %w", err)
+	}
+	return nil
+}
+
+// ClearFavorites forgets all of the profile's favourites.
+func (s *Store) ClearFavorites(ctx context.Context, o Owner) error {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2`, o.UserID, o.ProfileID); err != nil {
+		return fmt.Errorf("iptv: delete favorites: %w", err)
+	}
+	return nil
+}
