@@ -108,8 +108,14 @@ func (s *Service) servePlaylist(w http.ResponseWriter, r *http.Request, claims p
 		http.Error(w, "the IPTV provider did not deliver the playlist", http.StatusBadGateway)
 		return
 	}
+	// Some panels serve a live channel as a short fixed playlist (a handful
+	// of segments plus #EXT-X-ENDLIST) and expect the player to fetch it
+	// again. Players read that as a finished video of about a minute, so
+	// the end markers are dropped and the player keeps reloading. Such a
+	// playlist is never pinned: its address is the one to reload.
+	finite := isFinitePlaylist(raw)
 	var out []byte
-	if claims.Entry && base.String() != claims.URL && !isMasterPlaylist(raw) {
+	if claims.Entry && !finite && base.String() != claims.URL && !isMasterPlaylist(raw) {
 		out, err = s.pinRedirect(base, claims)
 	} else {
 		out, err = s.rewritePlaylist(raw, base, claims)
@@ -130,6 +136,13 @@ func (s *Service) servePlaylist(w http.ResponseWriter, r *http.Request, claims p
 // than segments.
 func isMasterPlaylist(raw []byte) bool {
 	return bytes.Contains(raw, []byte("#EXT-X-STREAM-INF"))
+}
+
+// isFinitePlaylist reports whether a media playlist declares itself
+// complete, which a live channel never is.
+func isFinitePlaylist(raw []byte) bool {
+	upper := bytes.ToUpper(raw)
+	return bytes.Contains(upper, []byte("#EXT-X-ENDLIST")) || bytes.Contains(upper, []byte("#EXT-X-PLAYLIST-TYPE:VOD"))
 }
 
 // pinRedirect answers a tune-in whose media playlist the provider served
@@ -189,6 +202,11 @@ func (s *Service) rewritePlaylist(raw []byte, base *url.URL, parent playClaims) 
 		case trimmed == "":
 		case strings.HasPrefix(trimmed, "#"):
 			upper := strings.ToUpper(trimmed)
+			// Every play-route stream is a live channel: drop the markers
+			// that would make a player treat it as a finished video.
+			if upper == "#EXT-X-ENDLIST" || strings.HasPrefix(upper, "#EXT-X-PLAYLIST-TYPE:") {
+				continue
+			}
 			if strings.HasPrefix(upper, "#EXT-X-STREAM-INF") {
 				nextIsChild = true
 			}

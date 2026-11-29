@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import Hls from "hls.js";
+import Hls, { type HlsConfig } from "hls.js";
 import { ExternalLink, Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -23,7 +23,38 @@ const MAX_RECONNECTS = 6;
 /** Playback this long without trouble resets the reconnect budget. */
 const STABLE_MS = 30_000;
 /** A playing stream whose clock stands still this long is re-tuned. */
-const STALL_MS = 15_000;
+const STALL_MS = 25_000;
+
+/**
+ * hls.js tuned for live channels: keep a few segments behind the live edge,
+ * reload the playlist in the background, and retry slow or failed loads
+ * several times before an error becomes fatal.
+ */
+const LIVE_RETRY = { maxNumRetry: 6, retryDelayMs: 1_000, maxRetryDelayMs: 8_000 };
+const LIVE_HLS_CONFIG: Partial<HlsConfig> = {
+  enableWorker: true,
+  lowLatencyMode: false,
+  liveSyncDurationCount: 3,
+  liveMaxLatencyDurationCount: 10,
+  maxBufferLength: 30,
+  backBufferLength: 30,
+  playlistLoadPolicy: {
+    default: {
+      maxTimeToFirstByteMs: 10_000,
+      maxLoadTimeMs: 20_000,
+      timeoutRetry: LIVE_RETRY,
+      errorRetry: LIVE_RETRY,
+    },
+  },
+  fragLoadPolicy: {
+    default: {
+      maxTimeToFirstByteMs: 10_000,
+      maxLoadTimeMs: 30_000,
+      timeoutRetry: LIVE_RETRY,
+      errorRetry: LIVE_RETRY,
+    },
+  },
+};
 
 function absolute(path: string): string {
   return new URL(path, window.location.origin).toString();
@@ -151,12 +182,29 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       };
       if (Hls.isSupported()) {
         let mediaRecoveries = 0;
-        hls = new Hls({ lowLatencyMode: false, liveSyncDurationCount: 3, enableWorker: true });
+        let networkRecoveries = 0;
+        hls = new Hls({
+          ...LIVE_HLS_CONFIG,
+          // Never an end time: the bar shows a live stream, not a video
+          // that runs out.
+          liveDurationInfinity: true,
+        });
+        // A segment arriving means the network is fine again.
+        hls.on(Hls.Events.FRAG_LOADED, () => {
+          networkRecoveries = 0;
+        });
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (!data.fatal || disposed) return;
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
             mediaRecoveries += 1;
             hls?.recoverMediaError();
+            return;
+          }
+          // A hiccup after playback started: resume loading in place, so
+          // the buffer refills without tearing the stream down.
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && everPlayed && networkRecoveries < 3) {
+            networkRecoveries += 1;
+            hls?.startLoad();
             return;
           }
           hls?.destroy();
