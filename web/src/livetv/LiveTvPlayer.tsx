@@ -67,9 +67,9 @@ function backoff(n: number): number {
 /**
  * The built-in Live TV player. Streams come from the server's own play route
  * (same origin, so http:// providers never trip mixed-content blocking): HLS
- * through hls.js (or natively on Safari), MPEG-TS through mpegts.js. When the
- * HLS form fails before it ever played and the provider also offers TS, the
- * player falls back.
+ * through hls.js (or natively on Safari), MPEG-TS through mpegts.js. TS comes
+ * first; when it cannot play here and the provider also offers HLS, the
+ * player falls back, and the other way round.
  *
  * A live stream drops now and then: the provider closes the connection, a
  * session expires, or the picture silently freezes. Any of those re-tunes the
@@ -146,11 +146,12 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       }
     }, 2_000);
 
-    const playTs = async (url: string) => {
+    const playTs = async (url: string, fallbackHls?: string) => {
       const mpegts = (await import("mpegts.js")).default;
       if (disposed) return;
       if (!mpegts.getFeatureList().mseLivePlayback) {
-        fail();
+        if (fallbackHls) playHls(fallbackHls, undefined);
+        else fail();
         return;
       }
       ts = mpegts.createPlayer(
@@ -161,9 +162,24 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
           liveBufferLatencyChasing: true,
           liveBufferLatencyMaxLatency: 8,
           liveBufferLatencyMinRemain: 2,
+          // An endless stream would otherwise fill the source buffer until
+          // the browser refuses more data.
+          autoCleanupSourceBuffer: true,
+          autoCleanupMaxBackwardDuration: 60,
+          autoCleanupMinBackwardDuration: 30,
         },
       );
-      ts.on(mpegts.Events.ERROR, reconnect);
+      const player = ts;
+      ts.on(mpegts.Events.ERROR, () => {
+        if (!everPlayed && fallbackHls && !disposed) {
+          // TS never got going here: try the HLS form instead.
+          player.destroy();
+          if (ts === player) ts = null;
+          playHls(fallbackHls, undefined);
+          return;
+        }
+        reconnect();
+      });
       // A live TS body never ends on its own; when it does, the provider
       // closed the connection.
       ts.on(mpegts.Events.LOADING_COMPLETE, reconnect);
@@ -172,7 +188,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       void Promise.resolve(ts.play()).catch(() => undefined);
     };
 
-    const playHls = (url: string, fallbackTs: string | undefined) => {
+    function playHls(url: string, fallbackTs: string | undefined) {
       const broken = () => {
         if (!everPlayed && fallbackTs) {
           void playTs(fallbackTs);
@@ -229,16 +245,21 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       } else {
         fail();
       }
-    };
+    }
 
     fetchIptvStream(channel.id, abort.signal)
       .then((tuned) => {
         if (disposed) return;
         setStream(tuned);
-        if (tuned.hls_url) {
-          playHls(tuned.hls_url, tuned.ts_url);
-        } else if (tuned.ts_url) {
-          void playTs(tuned.ts_url);
+        // MPEG-TS first: one continuous connection to the provider, the
+        // way IPTV boxes play it. HLS reloads a playlist and opens a new
+        // provider connection per segment, which some panels answer by
+        // ending the session. HLS stays for browsers without MSE (iPhone)
+        // and providers without TS.
+        if (tuned.ts_url) {
+          void playTs(tuned.ts_url, tuned.hls_url);
+        } else if (tuned.hls_url) {
+          playHls(tuned.hls_url, undefined);
         } else {
           fail();
         }
