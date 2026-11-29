@@ -44,8 +44,14 @@ records the invariants a change must keep.
   connection limit and then ends the earlier one, so playback stops after
   about a minute. Only entry tokens (the `n` claim) are pinned, so a pinned
   variant is never pinned again.
+- Every play-route stream is a live channel, so rewritten playlists drop
+  `#EXT-X-ENDLIST` and `#EXT-X-PLAYLIST-TYPE`. Some panels serve a live
+  channel as a short fixed playlist with an end marker and expect the player
+  to fetch it again; players would otherwise treat it as a finished video of
+  about a minute. Such a playlist is not pinned, since its own address is the
+  one to reload.
 - Clients re-tune by themselves when a stream drops (provider closed the TS
-  body, fatal HLS network error, or a frozen clock), with a fresh
+  body, an HLS network error that in-place recovery could not fix, or a frozen clock), with a fresh
   `/channels/{id}/stream` call, backoff and a capped retry count. The web
   player does this in `web/src/livetv/LiveTvPlayer.tsx`; the Android apps do
   the same.

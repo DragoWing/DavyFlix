@@ -191,3 +191,28 @@ func TestEntryPlaylistPinsTheProviderRedirect(t *testing.T) {
 		t.Fatalf("variant playlist = %q", media)
 	}
 }
+
+func TestFiniteLivePlaylistKeepsReloading(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/live/u/p/7.m3u8", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/hls/chunk/index.m3u8", http.StatusFound)
+	})
+	mux.HandleFunc("/hls/chunk/index.m3u8", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		fmt.Fprint(w, "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,\nseg1.ts\n#EXT-X-ENDLIST\n")
+	})
+	upstream := httptest.NewServer(mux)
+	t.Cleanup(upstream.Close)
+	svc := NewService(Config{Store: &memStore{rows: map[Owner]Source{}}, Tokens: testCipher(t), LogoKey: []byte("k"), Client: upstream.Client()})
+	tok, err := svc.tokens.mintPlay(playClaims{UserID: 1, ProfileID: "p", URL: upstream.URL + "/live/u/p/7.m3u8", Kind: "m3u8", Expires: time.Now().Add(time.Hour).Unix(), Entry: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	svc.ServePlay(rec, httptest.NewRequest(http.MethodGet, "/", nil), tok+".m3u8")
+	body := rec.Body.String()
+	// Not pinned (the entry address is the one to reload), and no end markers.
+	if strings.Contains(body, "#EXT-X-STREAM-INF") || strings.Contains(body, "ENDLIST") || strings.Contains(body, "PLAYLIST-TYPE") || !strings.Contains(body, "#EXTINF") {
+		t.Fatalf("playlist = %q", body)
+	}
+}
