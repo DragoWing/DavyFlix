@@ -149,3 +149,45 @@ func TestServiceKeepsProfilesApartAndProxiesHLS(t *testing.T) {
 		t.Fatalf("garbage token: %d", resp.StatusCode)
 	}
 }
+
+// A live MPEG-TS relay must outlive the server's ReadTimeout: net/http
+// cancels the request context when that deadline fires in its background
+// read, which used to end every stream about 30 seconds in.
+func TestEntryPlaylistPinsTheProviderRedirect(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/live/u/p/7.m3u8", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/hls/session-1/index.m3u8", http.StatusFound)
+	})
+	mux.HandleFunc("/hls/session-1/index.m3u8", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		fmt.Fprint(w, "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg1.ts\n")
+	})
+	upstream := httptest.NewServer(mux)
+	t.Cleanup(upstream.Close)
+	svc := NewService(Config{Store: &memStore{rows: map[Owner]Source{}}, Tokens: testCipher(t), LogoKey: []byte("k"), Client: upstream.Client()})
+	entry := playClaims{UserID: 1, ProfileID: "p", URL: upstream.URL + "/live/u/p/7.m3u8", Kind: "m3u8", Expires: time.Now().Add(time.Hour).Unix(), Entry: true}
+	play := func(c playClaims) string {
+		tok, err := svc.tokens.mintPlay(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		svc.ServePlay(rec, httptest.NewRequest(http.MethodGet, "/", nil), tok+".m3u8")
+		return rec.Body.String()
+	}
+	master := play(entry)
+	lines := strings.Split(strings.TrimSpace(master), "\n")
+	if len(lines) != 3 || !strings.HasPrefix(lines[1], "#EXT-X-STREAM-INF") {
+		t.Fatalf("entry playlist = %q", master)
+	}
+	tok, _, _ := strings.Cut(lines[2], ".")
+	variant, err := svc.tokens.openPlay(tok, time.Now())
+	if err != nil || variant.URL != upstream.URL+"/hls/session-1/index.m3u8" || variant.Entry {
+		t.Fatalf("variant = %+v, %v", variant, err)
+	}
+	// Reloads of the pinned variant are rewritten media playlists, not
+	// wrapped again.
+	if media := play(variant); !strings.Contains(media, "#EXTINF") {
+		t.Fatalf("variant playlist = %q", media)
+	}
+}

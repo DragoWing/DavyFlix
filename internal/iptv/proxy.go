@@ -108,7 +108,12 @@ func (s *Service) servePlaylist(w http.ResponseWriter, r *http.Request, claims p
 		http.Error(w, "the IPTV provider did not deliver the playlist", http.StatusBadGateway)
 		return
 	}
-	out, err := s.rewritePlaylist(raw, base, claims)
+	var out []byte
+	if claims.Entry && base.String() != claims.URL && !isMasterPlaylist(raw) {
+		out, err = s.pinRedirect(base, claims)
+	} else {
+		out, err = s.rewritePlaylist(raw, base, claims)
+	}
 	if err != nil {
 		http.Error(w, "could not prepare the stream", http.StatusInternalServerError)
 		return
@@ -119,6 +124,30 @@ func (s *Service) servePlaylist(w http.ResponseWriter, r *http.Request, claims p
 		return
 	}
 	_, _ = w.Write(out)
+}
+
+// isMasterPlaylist reports whether an HLS playlist lists variants rather
+// than segments.
+func isMasterPlaylist(raw []byte) bool {
+	return bytes.Contains(raw, []byte("#EXT-X-STREAM-INF"))
+}
+
+// pinRedirect answers a tune-in whose media playlist the provider served
+// from a redirect. Xtream panels redirect /live/<user>/<pass>/<id>.m3u8 to a
+// per-session address; a player reloading the original address every few
+// seconds opens a new provider session each time, which the panel counts
+// against the connection limit and ends the earlier one after a while. A
+// one-variant master playlist pointing at the redirected address makes every
+// reload hit that session instead.
+func (s *Service) pinRedirect(target *url.URL, parent playClaims) ([]byte, error) {
+	tok, err := s.tokens.mintPlay(playClaims{
+		UserID: parent.UserID, ProfileID: parent.ProfileID,
+		URL: target.String(), Kind: "m3u8", Expires: parent.Expires,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return []byte("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\n" + tok + ".m3u8\n"), nil
 }
 
 // rewritePlaylist points every URI of an HLS playlist at the play route.

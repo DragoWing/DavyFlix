@@ -34,6 +34,9 @@ type playClaims struct {
 	// Kind is "m3u8" for a playlist, otherwise the media container.
 	Kind    string `json:"k,omitempty"`
 	Expires int64  `json:"e"`
+	// Entry marks the token a tune-in hands out, as opposed to the child
+	// tokens a rewritten playlist carries.
+	Entry bool `json:"n,omitempty"`
 }
 
 type tokenCodec struct {

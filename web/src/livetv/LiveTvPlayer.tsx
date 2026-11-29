@@ -18,22 +18,40 @@ interface LiveTvPlayerProps {
   onClose: () => void;
 }
 
+/** Automatic re-tunes in a row before the player gives up and shows Retry. */
+const MAX_RECONNECTS = 6;
+/** Playback this long without trouble resets the reconnect budget. */
+const STABLE_MS = 30_000;
+/** A playing stream whose clock stands still this long is re-tuned. */
+const STALL_MS = 15_000;
+
 function absolute(path: string): string {
   return new URL(path, window.location.origin).toString();
+}
+
+function backoff(n: number): number {
+  return Math.min(1000 * 2 ** n, 15_000);
 }
 
 /**
  * The built-in Live TV player. Streams come from the server's own play route
  * (same origin, so http:// providers never trip mixed-content blocking): HLS
  * through hls.js (or natively on Safari), MPEG-TS through mpegts.js. When the
- * HLS form fails and the provider also offers TS, the player falls back.
+ * HLS form fails before it ever played and the provider also offers TS, the
+ * player falls back.
+ *
+ * A live stream drops now and then: the provider closes the connection, a
+ * session expires, or the picture silently freezes. Any of those re-tunes the
+ * channel with a fresh stream link, with backoff, instead of leaving a frozen
+ * frame behind.
  */
 export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
   const text = useLiveTvText();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<IptvStream | null>(null);
-  const [status, setStatus] = useState<"loading" | "playing" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "reconnecting" | "playing" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
+  const reconnects = useRef(0);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -42,14 +60,60 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
     let hls: Hls | null = null;
     let ts: MpegtsPlayer | null = null;
     let disposed = false;
+    let retrying = false;
+    let everPlayed = false;
+    let retryTimer: number | undefined;
+    let stableTimer: number | undefined;
+    let lastTime = -1;
+    let lastProgress = Date.now();
 
     const fail = () => {
       if (!disposed) setStatus("error");
     };
+    // Re-tune with a fresh stream link. The effect reruns on the new attempt,
+    // which tears this player down first.
+    const reconnect = () => {
+      if (disposed || retrying) return;
+      retrying = true;
+      window.clearTimeout(stableTimer);
+      if (reconnects.current >= MAX_RECONNECTS) {
+        fail();
+        return;
+      }
+      const delay = backoff(reconnects.current);
+      reconnects.current += 1;
+      setStatus("reconnecting");
+      retryTimer = window.setTimeout(() => {
+        if (!disposed) setAttempt((n) => n + 1);
+      }, delay);
+    };
     const playing = () => {
-      if (!disposed) setStatus("playing");
+      if (disposed || retrying) return;
+      everPlayed = true;
+      lastProgress = Date.now();
+      setStatus("playing");
+      window.clearTimeout(stableTimer);
+      stableTimer = window.setTimeout(() => {
+        reconnects.current = 0;
+      }, STABLE_MS);
     };
     video.addEventListener("playing", playing);
+    video.addEventListener("ended", reconnect);
+
+    // Catches the hangs no library reports: the stream stays "open" but no
+    // new frames arrive, so the clock stops.
+    const watchdog = window.setInterval(() => {
+      if (!everPlayed || retrying || video.paused) {
+        lastProgress = Date.now();
+        return;
+      }
+      if (video.currentTime !== lastTime) {
+        lastTime = video.currentTime;
+        lastProgress = Date.now();
+      } else if (Date.now() - lastProgress > STALL_MS) {
+        reconnect();
+      }
+    }, 2_000);
 
     const playTs = async (url: string) => {
       const mpegts = (await import("mpegts.js")).default;
@@ -68,28 +132,36 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
           liveBufferLatencyMinRemain: 2,
         },
       );
-      ts.on(mpegts.Events.ERROR, fail);
+      ts.on(mpegts.Events.ERROR, reconnect);
+      // A live TS body never ends on its own; when it does, the provider
+      // closed the connection.
+      ts.on(mpegts.Events.LOADING_COMPLETE, reconnect);
       ts.attachMediaElement(video);
       ts.load();
       void Promise.resolve(ts.play()).catch(() => undefined);
     };
 
     const playHls = (url: string, fallbackTs: string | undefined) => {
+      const broken = () => {
+        if (!everPlayed && fallbackTs) {
+          void playTs(fallbackTs);
+        } else {
+          reconnect();
+        }
+      };
       if (Hls.isSupported()) {
+        let mediaRecoveries = 0;
         hls = new Hls({ lowLatencyMode: false, liveSyncDurationCount: 3, enableWorker: true });
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (!data.fatal || disposed) return;
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+            mediaRecoveries += 1;
             hls?.recoverMediaError();
             return;
           }
           hls?.destroy();
           hls = null;
-          if (fallbackTs) {
-            void playTs(fallbackTs);
-          } else {
-            fail();
-          }
+          broken();
         });
         hls.loadSource(url);
         hls.attachMedia(video);
@@ -100,9 +172,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       }
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = url;
-        video.addEventListener("error", () => (fallbackTs ? void playTs(fallbackTs) : fail()), {
-          once: true,
-        });
+        video.addEventListener("error", broken, { once: true });
         void video.play().catch(() => undefined);
         return;
       }
@@ -113,7 +183,6 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       }
     };
 
-    setStatus("loading");
     fetchIptvStream(channel.id, abort.signal)
       .then((tuned) => {
         if (disposed) return;
@@ -127,13 +196,17 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
         }
       })
       .catch(() => {
-        if (!abort.signal.aborted) fail();
+        if (!abort.signal.aborted) reconnect();
       });
 
     return () => {
       disposed = true;
       abort.abort();
+      window.clearTimeout(retryTimer);
+      window.clearTimeout(stableTimer);
+      window.clearInterval(watchdog);
       video.removeEventListener("playing", playing);
+      video.removeEventListener("ended", reconnect);
       hls?.destroy();
       if (ts) {
         ts.pause();
@@ -147,6 +220,12 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       video.load();
     };
   }, [channel.id, attempt]);
+
+  const retry = useCallback(() => {
+    reconnects.current = 0;
+    setStatus("loading");
+    setAttempt((n) => n + 1);
+  }, []);
 
   const copyExternal = useCallback(async () => {
     const url = stream?.ts_url ?? stream?.hls_url;
@@ -171,16 +250,16 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
           playsInline
           aria-label={channel.name}
         />
-        {status === "loading" ? (
+        {status === "loading" || status === "reconnecting" ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-white/90">
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-            {text("player.loading")}
+            {text(status === "loading" ? "player.loading" : "player.reconnecting")}
           </div>
         ) : null}
         {status === "error" ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 p-4 text-center text-sm text-white">
             <p>{text("player.error")}</p>
-            <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+            <Button size="sm" variant="secondary" onClick={retry}>
               <RotateCcw className="me-1.5 h-4 w-4" aria-hidden="true" />
               {text("player.retry")}
             </Button>

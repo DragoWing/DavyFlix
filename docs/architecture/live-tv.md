@@ -36,6 +36,19 @@ records the invariants a change must keep.
   relative play token inheriting the parent's expiry; media bytes stream
   through with a per-write deadline. The client only talks to the server's own
   origin, which avoids mixed-content blocking for `http://` providers.
+- A tune-in's own (entry) playlist that the provider served from a redirect is
+  answered with a one-variant master playlist pointing at the redirected
+  address. Xtream panels redirect `/live/<user>/<pass>/<id>.m3u8` to a
+  per-session URL; reloading the original address every few seconds would open
+  a new provider session each time, which the panel counts against the
+  connection limit and then ends the earlier one, so playback stops after
+  about a minute. Only entry tokens (the `n` claim) are pinned, so a pinned
+  variant is never pinned again.
+- Clients re-tune by themselves when a stream drops (provider closed the TS
+  body, fatal HLS network error, or a frozen clock), with a fresh
+  `/channels/{id}/stream` call, backoff and a capped retry count. The web
+  player does this in `web/src/livetv/LiveTvPlayer.tsx`; the Android apps do
+  the same.
 - All provider traffic (lineups, guides, streams, logos) goes through
   `remotestream.NewSafeClient`: public addresses only, validated redirects,
   pinned DNS. Logos use a deterministic HMAC token (`/api/v2/iptv/logos/{token}`)

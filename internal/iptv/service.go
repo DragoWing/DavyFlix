@@ -340,7 +340,7 @@ func (s *Service) Tune(ctx context.Context, o Owner, channelID string) (Stream, 
 		if rawURL == "" {
 			return "", nil
 		}
-		tok, err := s.tokens.mintPlay(playClaims{UserID: o.UserID, ProfileID: o.ProfileID, URL: rawURL, Kind: kind, Expires: expires.Unix()})
+		tok, err := s.tokens.mintPlay(playClaims{UserID: o.UserID, ProfileID: o.ProfileID, URL: rawURL, Kind: kind, Expires: expires.Unix(), Entry: true})
 		if err != nil {
 			return "", err
 		}
