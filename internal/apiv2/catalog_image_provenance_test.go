@@ -21,28 +21,32 @@ func TestV2EpisodeDetailPosterStaysAStillWithoutURL(t *testing.T) {
 	}
 }
 
-// Episode cards in Continue Watching and Next Up rows show the season
-// backdrop, then the series backdrop, and the episode still only when neither
-// exists. Other rows keep the backdrop the section chose.
+// Episode cards in Continue Watching and Next Up rows keep the episode still,
+// and fall back to the season backdrop, then the series backdrop, only when
+// the episode has no still. Other rows keep the backdrop the section chose.
 func TestV2ContinueWatchingEpisodeCardBackdrop(t *testing.T) {
 	still := handlers.SectionItemView{ContentID: "episode:1", Type: "episode", BackdropURL: "/still", BackdropThumbhash: "still-hash", BackdropIsEpisodeStill: new(true)}
 	season := handlers.EpisodeParentArtworkView{SeasonBackdropURL: "/season", SeasonBackdropThumbhash: "season-hash"}
 	series := handlers.EpisodeParentArtworkView{SeriesBackdropURL: "/series", SeriesBackdropThumbhash: "series-hash"}
+	noStill := handlers.SectionItemView{ContentID: "episode:1", Type: "episode", BackdropURL: "/series-raw", BackdropThumbhash: "series-raw-hash", BackdropIsEpisodeStill: new(false)}
 	both := season
 	both.SeriesBackdropURL, both.SeriesBackdropThumbhash = series.SeriesBackdropURL, series.SeriesBackdropThumbhash
 	for _, tc := range []struct {
 		name, sectionType string
+		card              handlers.SectionItemView
 		parents           handlers.EpisodeParentArtworkView
 		wantURL, wantHash string
 		wantStill         bool
 	}{
-		{"continue watching with season art", "continue_watching", both, "/season", "season-hash", false},
-		{"next up with series art only", "next_up", series, "/series", "series-hash", false},
-		{"continue watching without parent art", "continue_watching", handlers.EpisodeParentArtworkView{}, "/still", "still-hash", true},
-		{"recently added", "recently_added", both, "/still", "still-hash", true},
+		{"continue watching keeps the still over season art", "continue_watching", still, both, "/still", "still-hash", true},
+		{"next up keeps the still over series art", "next_up", still, series, "/still", "still-hash", true},
+		{"continue watching without a still uses season art", "continue_watching", noStill, both, "/season", "season-hash", false},
+		{"next up without a still uses series art", "next_up", noStill, series, "/series", "series-hash", false},
+		{"no still and no parent art keeps the section's backdrop", "continue_watching", noStill, handlers.EpisodeParentArtworkView{}, "/series-raw", "series-raw-hash", false},
+		{"recently added", "recently_added", still, both, "/still", "still-hash", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			card := still
+			card := tc.card
 			card.ParentArtwork = tc.parents
 			out := sectionOf(handlers.SectionView{SectionType: tc.sectionType, Items: []handlers.SectionItemView{card}}, ratingsources.Selection{}).Items[0]
 			if out.BackdropURL != tc.wantURL || out.BackdropThumbhash != tc.wantHash {
