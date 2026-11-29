@@ -22,6 +22,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import { appIntl, englishText, t, type MessageKey } from "@/i18n";
+import { forkSettingsItems } from "@/livetv/settingsNav";
 
 export interface UserSettingsNavItem {
   path: string;
@@ -676,13 +677,17 @@ export function visibleUserSettingsGroups({
 }: UserSettingsNavAccess): UserSettingsNavGroup[] {
   return USER_SETTINGS_GROUPS.map((group) => ({
     label: t(group.label),
-    items: group.items
-      .filter(
-        (item) =>
-          (!item.primaryOrAdmin || canManageProfiles) &&
-          (!item.requiresRequests || requestsEnabled),
-      )
-      .map((item) => navItem(group.label, item)),
+    items: [
+      ...group.items
+        .filter(
+          (item) =>
+            (!item.primaryOrAdmin || canManageProfiles) &&
+            (!item.requiresRequests || requestsEnabled),
+        )
+        .map((item) => navItem(group.label, item)),
+      // DavyFlix fork: Live TV settings.
+      ...forkSettingsItems(group.label),
+    ],
   })).filter((group) => group.items.length > 0);
 }
 
