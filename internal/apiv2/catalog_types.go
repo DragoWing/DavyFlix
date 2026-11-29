@@ -77,7 +77,7 @@ type CatalogItem struct {
 	// An episode card's parent artwork, so a client can draw a hero from the
 	// series backdrop without fetching the episode's detail. There is no
 	// season backdrop member; Continue Watching and Next Up rows carry it as
-	// backdrop_url (withResumeEpisodeBackdrop).
+	// backdrop_url when the episode has no still (withResumeEpisodeBackdrop).
 	SeriesPosterURL         string `json:"series_poster_url,omitempty" format:"uri-reference" doc:"On an episode card: the series poster, at poster_url's size. Presigned, short-lived; absent when the series has none or the surface does not load it"`
 	SeriesPosterThumbhash   string `json:"series_poster_thumbhash,omitempty" doc:"On an episode card: the series poster's ThumbHash"`
 	SeriesBackdropURL       string `json:"series_backdrop_url,omitempty" format:"uri-reference" doc:"On an episode card: the series backdrop, at backdrop_url's size. Unlike backdrop_url it is never the episode still. Presigned, short-lived; absent when the series has none or the surface does not load it"`
@@ -224,12 +224,16 @@ func catalogItemOfSection(v handlers.SectionItemView, sel ratingsources.Selectio
 	return withShownRatings(item, sel)
 }
 
-// withResumeEpisodeBackdrop gives an episode card in a Continue Watching or
-// Next Up row the season backdrop, else the series backdrop, in place of the
-// episode still. A card with neither keeps the backdrop its section chose.
-// Frozen /api/v1 keeps the still.
+// withResumeEpisodeBackdrop keeps an episode card's own still as backdrop_url
+// in a Continue Watching or Next Up row. Only a card without a still gets the
+// season backdrop, else the series backdrop; with neither it keeps what its
+// section chose. DavyFlix divergence: upstream prefers the season backdrop
+// over the still here.
 func withResumeEpisodeBackdrop(item *CatalogItem, v handlers.SectionItemView) {
 	if v.Type != themeOwnerEpisode {
+		return
+	}
+	if v.BackdropIsEpisodeStill != nil && *v.BackdropIsEpisodeStill && v.BackdropURL != "" {
 		return
 	}
 	p := v.ParentArtwork

@@ -282,7 +282,9 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
               </div>
             )}
 
-            {"sectionItem" in props && props.sectionItem && props.overlayPrefs && (
+            {/* DavyFlix: the wide 16:9 card shows only the still; its title
+                and episode line sit below the image, so no badges on top. */}
+            {isPoster && "sectionItem" in props && props.sectionItem && props.overlayPrefs && (
               <CardOverlays
                 data={overlayDataFromSectionItem(props.sectionItem)}
                 prefs={props.overlayPrefs}
