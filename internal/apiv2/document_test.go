@@ -453,6 +453,7 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 	for _, id := range []string{
 		"getIPTVSource", "updateIPTVSource", "deleteIPTVSource", "testIPTVSource",
 		"listIPTVCategories", "listIPTVChannels", "getIPTVGuide", "getIPTVChannelStream",
+		"listIPTVFavorites", "addIPTVFavorite", "deleteIPTVFavorite",
 	} {
 		profileToken[id] = true
 	}

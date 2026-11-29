@@ -27,9 +27,22 @@ type SourceStore interface {
 	Delete(ctx context.Context, o Owner) error
 }
 
+// FavoriteStore keeps each profile's favourite channels; *Store implements it.
+type FavoriteStore interface {
+	Favorites(ctx context.Context, o Owner) ([]string, error)
+	AddFavorite(ctx context.Context, o Owner, channelID string) error
+	RemoveFavorite(ctx context.Context, o Owner, channelID string) error
+	ClearFavorites(ctx context.Context, o Owner) error
+}
+
+// MaxFavorites caps a profile's favourite channels, so one profile cannot
+// grow the table without bound.
+const MaxFavorites = 1000
+
 // Service is DavyFlix's Live TV backend for one server.
 type Service struct {
 	store  SourceStore
+	favs   FavoriteStore
 	cache  Cache
 	fetch  *fetcher
 	tokens tokenCodec
@@ -40,7 +53,9 @@ type Service struct {
 // Config wires a Service.
 type Config struct {
 	Store SourceStore
-	Cache Cache
+	// Favorites keeps favourite channels; nil turns favourites off.
+	Favorites FavoriteStore
+	Cache     Cache
 	// Tokens seals play tokens; required.
 	Tokens Sealer
 	// LogoKey signs logo URLs; required, and the same on every API node.
@@ -58,6 +73,7 @@ func NewService(cfg Config) *Service {
 	}
 	return &Service{
 		store:  cfg.Store,
+		favs:   cfg.Favorites,
 		cache:  cache,
 		fetch:  newFetcher(cfg.Client),
 		tokens: tokenCodec{cipher: cfg.Tokens, logoKey: cfg.LogoKey},
@@ -116,7 +132,55 @@ func (s *Service) DeleteSource(ctx context.Context, o Owner) error {
 	if !o.valid() {
 		return ErrNotConfigured
 	}
-	return s.store.Delete(ctx, o)
+	if err := s.store.Delete(ctx, o); err != nil {
+		return err
+	}
+	// Channel ids belong to the provider: another source would reuse them
+	// for other channels.
+	if s.favs != nil {
+		return s.favs.ClearFavorites(ctx, o)
+	}
+	return nil
+}
+
+// Favorites returns the profile's favourite channel ids, oldest first. Ids
+// that are no longer in the lineup stay until removed, so a provider that
+// briefly drops a channel does not lose the mark.
+func (s *Service) Favorites(ctx context.Context, o Owner) ([]string, error) {
+	if !o.valid() {
+		return nil, ErrNotConfigured
+	}
+	if s.favs == nil {
+		return []string{}, nil
+	}
+	ids, err := s.favs.Favorites(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		ids = []string{}
+	}
+	return ids, nil
+}
+
+// SetFavorite marks or unmarks a channel of the profile's lineup. Marking
+// checks the channel is in the lineup; unmarking does not, so a channel the
+// provider removed can still be cleared.
+func (s *Service) SetFavorite(ctx context.Context, o Owner, channelID string, favorite bool) error {
+	if !o.valid() || s.favs == nil {
+		return ErrNotConfigured
+	}
+	if !favorite {
+		return s.favs.RemoveFavorite(ctx, o, channelID)
+	}
+	lineup, err := s.Lineup(ctx, o)
+	if err != nil {
+		return err
+	}
+	if _, ok := lineup.Find(channelID); !ok {
+		return ErrChannelNotFound
+	}
+	return s.favs.AddFavorite(ctx, o, channelID)
 }
 
 // TestResult reports whether a source works.

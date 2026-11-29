@@ -104,6 +104,9 @@ var ErrNotConfigured = errors.New("iptv: no source configured")
 // ErrChannelNotFound reports a channel id that is not in the profile's lineup.
 var ErrChannelNotFound = errors.New("iptv: channel not found")
 
+// ErrTooManyFavorites reports a profile that already has MaxFavorites.
+var ErrTooManyFavorites = errors.New("iptv: too many favorite channels")
+
 // ErrUpstream reports a provider that could not be reached or answered badly.
 var ErrUpstream = errors.New("iptv: provider unavailable")
 

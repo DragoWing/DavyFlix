@@ -28,6 +28,8 @@ const (
 	pathIPTVChannels     = Prefix + "/iptv/channels"
 	pathIPTVChannelTune  = Prefix + "/iptv/channels/{channel_id}/stream"
 	pathIPTVGuide        = Prefix + "/iptv/guide"
+	pathIPTVFavorites    = Prefix + "/iptv/favorites"
+	pathIPTVFavorite     = Prefix + "/iptv/favorites/{channel_id}"
 	pathIPTVPlay         = Prefix + "/iptv/play/{token}"
 	pathIPTVLogo         = Prefix + "/iptv/logos/{token}"
 	iptvPlayPrefix       = Prefix + "/iptv/play/"
@@ -44,6 +46,8 @@ type IPTVService interface {
 	Lineup(ctx context.Context, o iptv.Owner) (*iptv.Lineup, error)
 	Guide(ctx context.Context, o iptv.Owner) (iptv.Guide, error)
 	Tune(ctx context.Context, o iptv.Owner, channelID string) (iptv.Stream, error)
+	Favorites(ctx context.Context, o iptv.Owner) ([]string, error)
+	SetFavorite(ctx context.Context, o iptv.Owner, channelID string, favorite bool) error
 	LogoToken(logoURL string) string
 	ServePlay(w http.ResponseWriter, r *http.Request, token string)
 	ServeLogo(w http.ResponseWriter, r *http.Request, token string)
@@ -155,6 +159,7 @@ type IPTVChannel struct {
 	LogoURL    string         `json:"logo_url,omitempty" format:"uri-reference" doc:"Same-origin path of the channel logo" example:"/api/v2/iptv/logos/aHR0cHM6Ly9leGFtcGxlLm9yZy9sb2dvLnBuZw.c2ln"`
 	CategoryID string         `json:"category_id" example:"x12"`
 	HasGuide   bool           `json:"has_guide" doc:"Whether the guide lists programmes for the channel" example:"true"`
+	IsFavorite bool           `json:"is_favorite" doc:"Whether the acting profile marked the channel as a favorite" example:"false"`
 	Now        *IPTVProgramme `json:"now,omitempty" doc:"The programme airing now"`
 	Next       *IPTVProgramme `json:"next,omitempty" doc:"The programme after it"`
 }
@@ -169,6 +174,7 @@ type IPTVChannelListInput struct {
 	CategoryID string `query:"category_id" maxLength:"128" doc:"Only channels of this category" example:"x12"`
 	Region     string `query:"region" maxLength:"8" doc:"Only channels of categories with this region tag" example:"NL"`
 	Query      string `query:"q" maxLength:"200" doc:"Case-insensitive match on channel name or current programme title" example:"npo"`
+	Favorites  bool   `query:"favorites" doc:"Only the acting profile's favorite channels" example:"false"`
 }
 
 // IPTVChannelCollectionOutput is the listIPTVChannels response.
@@ -218,6 +224,22 @@ type IPTVStream struct {
 // IPTVStreamOutput is the getIPTVChannelStream response.
 type IPTVStreamOutput struct {
 	Body IPTVStream
+}
+
+// IPTVFavorite is one of the acting profile's favorite channels.
+type IPTVFavorite struct {
+	ChannelID string `json:"channel_id" doc:"Channel id from listIPTVChannels" example:"x1042"`
+}
+
+// IPTVFavoriteCollection lists the profile's favorite channels, oldest
+// first. It can name channels the provider no longer lists.
+type IPTVFavoriteCollection struct {
+	Collection[IPTVFavorite]
+}
+
+// IPTVFavoriteCollectionOutput is the listIPTVFavorites response.
+type IPTVFavoriteCollectionOutput struct {
+	Body IPTVFavoriteCollection
 }
 
 func registerIPTV(reg *Registry) {
@@ -277,6 +299,19 @@ func registerIPTV(reg *Registry) {
 	}
 	tune.Errors = []int{http.StatusNotFound, http.StatusConflict}
 	Register(reg, tune, reg.getIPTVChannelStream)
+
+	Register(reg, Operation{
+		Operation: humaOp(http.MethodGet, pathIPTVFavorites, "listIPTVFavorites", tagIPTV,
+			"List the acting profile's favorite Live TV channels, oldest first. Web and Android read the same list, so a favorite set on one shows on the other."),
+		Class: ClassProfileScoped, ServiceBacked: true,
+	}, reg.listIPTVFavorites)
+	addFav := viewerNoContentMutation(humaOp(http.MethodPut, pathIPTVFavorite, "addIPTVFavorite", tagIPTV,
+		"Mark a channel of the acting profile's lineup as a favorite. Marking one twice changes nothing."))
+	addFav.Errors = []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity}
+	Register(reg, addFav, reg.addIPTVFavorite)
+	Register(reg, viewerNoContentMutation(humaOp(http.MethodDelete, pathIPTVFavorite, "deleteIPTVFavorite", tagIPTV,
+		"Unmark a favorite channel. Unmarking one that is not a favorite changes nothing.")),
+		reg.deleteIPTVFavorite)
 
 	registerIPTVRaw(reg)
 }
@@ -363,6 +398,8 @@ func iptvProblem(err error) *Problem {
 		return NewProblem(TypeCapabilityNotConfigured, "No Live TV provider is set up for this profile.")
 	case errors.Is(err, iptv.ErrChannelNotFound):
 		return NewProblem(TypeNotFound, "Channel not found.")
+	case errors.Is(err, iptv.ErrTooManyFavorites):
+		return NewProblem(TypeValidationFailed, "This profile already has the maximum number of favorite channels.")
 	case errors.Is(err, iptv.ErrInvalidSource):
 		return NewProblem(TypeValidationFailed, strings.TrimPrefix(err.Error(), "iptv: "))
 	case errors.Is(err, iptv.ErrUpstream):
@@ -505,6 +542,14 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 			}
 		}
 	}
+	favIDs, err := reg.deps.IPTV.Favorites(ctx, owner)
+	if err != nil {
+		return nil, iptvProblem(err)
+	}
+	favorite := make(map[string]bool, len(favIDs))
+	for _, id := range favIDs {
+		favorite[id] = true
+	}
 	query := strings.ToLower(strings.TrimSpace(in.Query))
 	now := time.Now()
 	items := make([]IPTVChannel, 0, len(lineup.Channels))
@@ -515,6 +560,9 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 		if in.Region != "" && !inRegion[ch.CategoryID] {
 			continue
 		}
+		if in.Favorites && !favorite[ch.ID] {
+			continue
+		}
 		progs := guide[ch.ID]
 		cur, next := iptv.NowNext(progs, now)
 		if query != "" && !strings.Contains(strings.ToLower(ch.Name), query) &&
@@ -523,7 +571,7 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 		}
 		items = append(items, IPTVChannel{
 			ID: ch.ID, Number: ch.Number, Name: ch.Name, LogoURL: reg.iptvLogoPath(ch.LogoURL),
-			CategoryID: ch.CategoryID, HasGuide: len(progs) > 0,
+			CategoryID: ch.CategoryID, HasGuide: len(progs) > 0, IsFavorite: favorite[ch.ID],
 			Now: iptvProgramme(cur), Next: iptvProgramme(next),
 		})
 	}
@@ -584,4 +632,39 @@ func (reg *Registry) getIPTVChannelStream(ctx context.Context, in *IPTVChannelIn
 		body.TSURL = iptvPlayPrefix + stream.TSToken
 	}
 	return &IPTVStreamOutput{Body: body}, nil
+}
+
+func (reg *Registry) listIPTVFavorites(ctx context.Context, _ *struct{}) (*IPTVFavoriteCollectionOutput, error) {
+	owner, p := reg.iptvOwner(ctx)
+	if p != nil {
+		return nil, p
+	}
+	ids, err := reg.deps.IPTV.Favorites(ctx, owner)
+	if err != nil {
+		return nil, iptvProblem(err)
+	}
+	items := make([]IPTVFavorite, 0, len(ids))
+	for _, id := range ids {
+		items = append(items, IPTVFavorite{ChannelID: id})
+	}
+	return &IPTVFavoriteCollectionOutput{Body: IPTVFavoriteCollection{Collection: NewCollection(items)}}, nil
+}
+
+func (reg *Registry) addIPTVFavorite(ctx context.Context, in *IPTVChannelInput) (*struct{}, error) {
+	return reg.setIPTVFavorite(ctx, in.ChannelID, true)
+}
+
+func (reg *Registry) deleteIPTVFavorite(ctx context.Context, in *IPTVChannelInput) (*struct{}, error) {
+	return reg.setIPTVFavorite(ctx, in.ChannelID, false)
+}
+
+func (reg *Registry) setIPTVFavorite(ctx context.Context, channelID string, favorite bool) (*struct{}, error) {
+	owner, p := reg.iptvOwner(ctx)
+	if p != nil {
+		return nil, p
+	}
+	if err := reg.deps.IPTV.SetFavorite(ctx, owner, channelID, favorite); err != nil {
+		return nil, iptvProblem(err)
+	}
+	return nil, nil
 }

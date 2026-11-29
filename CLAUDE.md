@@ -48,8 +48,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 
 - Elke profiel heeft een eigen IPTV-bron (Xtream Codes of M3U + XMLTV), versleuteld opgeslagen
   met `SECRET_KEY`. Profielen zien nooit elkaars zenders, streams of inloggegevens.
-- Code staat in eigen bestanden: `internal/iptv/`, `internal/apiv2/iptv*.go`, een eigen
-  migratie, en `web/src/livetv/` (met eigen NL/EN-teksten, want `web/src/locales/` wordt
+- Code staat in eigen bestanden: `internal/iptv/`, `internal/apiv2/iptv*.go`, eigen
+  migraties, en `web/src/livetv/` (met eigen NL/EN-teksten, want `web/src/locales/` wordt
   overschreven). Op gedeelde code alleen bedrading: zie de lijst onderaan
   `docs/architecture/live-tv.md`; houd die lijst bij en los conflicten daar op na een sync.
 - Invarianten (isolatie per profiel, versleuteling, stream-tokens, SSRF-bescherming) staan in

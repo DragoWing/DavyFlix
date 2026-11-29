@@ -216,3 +216,95 @@ func TestFiniteLivePlaylistKeepsReloading(t *testing.T) {
 		t.Fatalf("playlist = %q", body)
 	}
 }
+
+type memFavorites struct {
+	mu   sync.Mutex
+	rows map[Owner][]string
+}
+
+func (m *memFavorites) Favorites(_ context.Context, o Owner) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.rows[o]...), nil
+}
+
+func (m *memFavorites) AddFavorite(_ context.Context, o Owner, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, have := range m.rows[o] {
+		if have == id {
+			return nil
+		}
+	}
+	m.rows[o] = append(m.rows[o], id)
+	return nil
+}
+
+func (m *memFavorites) RemoveFavorite(_ context.Context, o Owner, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	kept := m.rows[o][:0]
+	for _, have := range m.rows[o] {
+		if have != id {
+			kept = append(kept, have)
+		}
+	}
+	m.rows[o] = kept
+	return nil
+}
+
+func (m *memFavorites) ClearFavorites(_ context.Context, o Owner) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.rows, o)
+	return nil
+}
+
+// Favourites are per profile, only name channels of the profile's own
+// lineup, and go away with the source whose channel ids they name.
+func TestServiceFavorites(t *testing.T) {
+	panel := fakePanel(t)
+	favs := &memFavorites{rows: map[Owner][]string{}}
+	svc := NewService(Config{
+		Store:     &memStore{rows: map[Owner]Source{}},
+		Favorites: favs,
+		Tokens:    testCipher(t),
+		LogoKey:   []byte("logo"),
+		Client:    panel.Client(),
+	})
+	ctx := context.Background()
+	alice, bob := Owner{UserID: 1, ProfileID: "alice"}, Owner{UserID: 1, ProfileID: "bob"}
+	pw := "pw-alice"
+	if _, err := svc.SaveSource(ctx, alice, SourceInput{Kind: KindXtream, ServerURL: panel.URL, Username: "alice", Password: &pw}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.SetFavorite(ctx, alice, "x8", true); err != ErrChannelNotFound {
+		t.Fatalf("favorite of a channel outside the lineup: %v", err)
+	}
+	if err := svc.SetFavorite(ctx, bob, "x7", true); err != ErrNotConfigured {
+		t.Fatalf("favorite without a source: %v", err)
+	}
+	for range 2 {
+		if err := svc.SetFavorite(ctx, alice, "x7", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := svc.Favorites(ctx, alice); len(got) != 1 || got[0] != "x7" {
+		t.Fatalf("alice favorites = %v", got)
+	}
+	if got, _ := svc.Favorites(ctx, bob); len(got) != 0 {
+		t.Fatalf("bob sees favorites: %v", got)
+	}
+	// Unmarking needs no lineup, so a channel the provider dropped can go.
+	if err := svc.SetFavorite(ctx, bob, "gone", false); err != nil {
+		t.Fatalf("unmark without a source: %v", err)
+	}
+
+	if err := svc.DeleteSource(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Favorites(ctx, alice); len(got) != 0 {
+		t.Fatalf("favorites outlived the source: %v", got)
+	}
+}

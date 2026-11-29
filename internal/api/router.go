@@ -3556,11 +3556,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.CompatConnectInfo = compatConnectInfoHandler
 	// DavyFlix fork: per-profile Live TV / IPTV.
 	if deps.DB != nil && deps.SecretCipher != nil && deps.Config != nil {
+		iptvStore := iptv.NewStore(deps.DB, deps.SecretCipher)
 		v2deps.IPTV = iptv.NewService(iptv.Config{
-			Store:   iptv.NewStore(deps.DB, deps.SecretCipher),
-			Cache:   iptv.NewCache(deps.RedisClient),
-			Tokens:  deps.SecretCipher,
-			LogoKey: []byte(deps.Config.Auth.JWTSecret),
+			Store:     iptvStore,
+			Favorites: iptvStore,
+			Cache:     iptv.NewCache(deps.RedisClient),
+			Tokens:    deps.SecretCipher,
+			LogoKey:   []byte(deps.Config.Auth.JWTSecret),
 		})
 	}
 	// Server identity is public discovery data, so it reads through the raw

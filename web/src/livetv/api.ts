@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { v2, V2ProblemError, type V2Body, type V2Result } from "@/api/v2/request";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -76,20 +77,61 @@ export function useIptvChannels(enabled: boolean) {
   });
 }
 
-export function useIptvGuide(channelIds: string[], hours: number) {
+/** The guide endpoint takes at most 300 channels; smaller chunks load and cache independently. */
+const GUIDE_CHUNK = 100;
+
+export interface IptvGuideRows {
+  /** Programmes per channel id, for the chunks that have loaded. */
+  rows: Map<string, IptvProgramme[]>;
+  /** Channel ids whose guide has loaded (possibly empty). */
+  loaded: Set<string>;
+  start: number | null;
+  end: number | null;
+  loading: boolean;
+}
+
+/**
+ * Guide rows for the given channels, fetched in chunks of 100 so the page can
+ * grow as the viewer scrolls without refetching what it already has.
+ */
+export function useIptvGuideRows(channelIds: string[], hours: number): IptvGuideRows {
   const profile = useProfileKey();
-  const ids = channelIds.join(",");
-  return useQuery({
-    queryKey: liveTvKeys.guide(profile, ids, hours),
-    queryFn: ({ signal }) =>
-      v2("GET /api/v2/iptv/guide", {
-        signal,
-        timeoutMs: BUILD_TIMEOUT_MS,
-        query: { channel_ids: ids, hours },
-      }),
-    enabled: profile !== "" && ids !== "",
-    staleTime: 5 * 60_000,
-    placeholderData: (previous) => previous,
+  const chunks = useMemo(() => {
+    const out: string[] = [];
+    for (let i = 0; i < channelIds.length; i += GUIDE_CHUNK) {
+      out.push(channelIds.slice(i, i + GUIDE_CHUNK).join(","));
+    }
+    return out;
+  }, [channelIds]);
+  return useQueries({
+    queries: chunks.map((ids) => ({
+      queryKey: liveTvKeys.guide(profile, ids, hours),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        v2("GET /api/v2/iptv/guide", {
+          signal,
+          timeoutMs: BUILD_TIMEOUT_MS,
+          query: { channel_ids: ids, hours },
+        }),
+      enabled: profile !== "",
+      staleTime: 5 * 60_000,
+    })),
+    combine: (results) => {
+      const rows = new Map<string, IptvProgramme[]>();
+      const loaded = new Set<string>();
+      let start: number | null = null;
+      let end: number | null = null;
+      for (const result of results) {
+        const data = result.data as IptvGuide | undefined;
+        if (!data) continue;
+        start ??= Date.parse(data.start);
+        end ??= Date.parse(data.end);
+        for (const row of data.items) {
+          rows.set(row.channel_id, row.programmes);
+          loaded.add(row.channel_id);
+        }
+      }
+      return { rows, loaded, start, end, loading: results.some((r) => r.isLoading) };
+    },
   });
 }
 
@@ -99,6 +141,44 @@ export function fetchIptvStream(channelId: string, signal?: AbortSignal): Promis
     signal,
     path: { channel_id: channelId },
     timeoutMs: BUILD_TIMEOUT_MS,
+  });
+}
+
+type IptvChannelList = V2Result<"GET /api/v2/iptv/channels">;
+
+/**
+ * Marks or unmarks a favourite channel. Favourites live on the server per
+ * profile, so the Android apps see the same list. The channel list updates
+ * at once and rolls back when the server refuses.
+ */
+export function useSetIptvFavorite() {
+  const queryClient = useQueryClient();
+  const profile = useProfileKey();
+  const key = liveTvKeys.channels(profile);
+  return useMutation({
+    mutationFn: ({ channelId, favorite }: { channelId: string; favorite: boolean }) =>
+      favorite
+        ? v2("PUT /api/v2/iptv/favorites/{channel_id}", { path: { channel_id: channelId } })
+        : v2("DELETE /api/v2/iptv/favorites/{channel_id}", { path: { channel_id: channelId } }),
+    onMutate: async ({ channelId, favorite }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<IptvChannelList>(key);
+      if (previous) {
+        queryClient.setQueryData<IptvChannelList>(key, {
+          ...previous,
+          items: previous.items.map((ch) =>
+            ch.id === channelId ? { ...ch, is_favorite: favorite } : ch,
+          ),
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) queryClient.setQueryData(key, context.previous);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 }
 

@@ -77,14 +77,45 @@ records the invariants a change must keep.
   ahead. Lineups are cached for 1 hour and guides for 4 hours (10 minutes after
   a failed guide), in Redis when configured, otherwise in process.
 
+## Favourites
+
+- `iptv_favorites` holds a profile's favourite channel ids, keyed by
+  `(user_id, profile_id, channel_id)` with the same profile foreign key as
+  `iptv_sources`. The web app and the Android apps read and write it through
+  `GET /api/v2/iptv/favorites`, `PUT|DELETE /api/v2/iptv/favorites/{channel_id}`
+  and `is_favorite` / `?favorites=true` on `listIPTVChannels`, so a favourite
+  set on one device shows on the others.
+- Marking checks the id against the profile's lineup; unmarking does not, so a
+  channel the provider dropped can still be cleared. Deleting the source clears
+  the favourites, since another provider reuses the same ids for other
+  channels. A profile has at most 1000.
+- Backups leave the table out with `iptv_sources`: the ids mean nothing without
+  the source.
+
+## Subtitles
+
+- Text style is the profile's shared `playback.subtitle_appearance`, the same
+  setting the regular players use; Live TV adds no setting of its own. The
+  Android apps can follow the system caption style (CaptioningManager) instead.
+- Web (`web/src/livetv/captions.ts`, `LiveTvCaptions.tsx`): tracks run hidden
+  and an overlay draws the cues in that style. hls.js exposes CEA-608/708 and
+  WebVTT renditions; mpegts.js exposes no subtitles, so the CC menu offers to
+  play that browser through HLS instead (remembered per browser). TS stays the
+  default. DVB bitmap and teletext subtitles do not play in the browser.
+- Live Captions transcribe the stream's own audio, never the microphone: on the
+  web through the Web Speech API with a MediaStreamTrack from
+  `captureStream()` (browsers that predate track input count as unsupported);
+  on Android 13+ through `SpeechRecognizer` with an app audio source fed by a
+  `TeeAudioProcessor` in the player's audio sink.
+
 ## Where the code lives
 
 Own files: `internal/iptv/`, `internal/apiv2/iptv.go`, the
-`*_add_iptv_sources.sql` migration, and `web/src/livetv/` (including its own
+`*_add_iptv_sources.sql` and `*_add_iptv_favorites.sql` migrations, and `web/src/livetv/` (including its own
 Dutch/English text, since `web/src/locales/` is regenerated on every sync).
 Shared files carry only wiring: `internal/api/router.go` (service),
 `internal/apiv2/router.go` and `document.go` (dependency and registration),
 `internal/apiv2/document_test.go` (profile-token list),
 `internal/backup/credentials.go` and `users_registry.go` (table
-classification), `web/src/App.tsx` (routes), `web/src/components/AppSidebar.tsx`
+classification of `iptv_sources` and `iptv_favorites`), `web/src/App.tsx` (routes), `web/src/components/AppSidebar.tsx`
 (sidebar row) and `web/src/lib/userSettingsNav.ts` (settings entry).

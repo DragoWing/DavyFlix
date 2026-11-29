@@ -85,6 +85,7 @@ var excludedUserTables = map[string]string{
 	"web_push_subscriptions":           excludedPush,
 	"watch_provider_connections":       "watch-provider credentials",
 	"iptv_sources":                     "IPTV provider credentials (DavyFlix)",
+	"iptv_favorites":                   "channel ids of an IPTV source a restore leaves out (DavyFlix)",
 	"watch_provider_auth_sessions":     "watch-provider credentials",
 	"history_import_connect_sessions":  excludedHistoryImport,
 	"history_import_plex_sessions":     excludedHistoryImport,
