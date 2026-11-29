@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { CalendarClock, LayoutGrid, Loader2, Search, Settings2, Tv } from "lucide-react";
+import { Heart, Loader2, Search, Settings2, Tv } from "lucide-react";
+import { toast } from "sonner";
 
 import { PageColumn, PageFrame, PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -13,29 +14,31 @@ import {
   useIptvCategories,
   useIptvChannels,
   useIptvSource,
+  useSetIptvFavorite,
   type IptvChannel,
 } from "./api";
 import { LiveTvGuide } from "./LiveTvGuide";
 import { LiveTvPlayer } from "./LiveTvPlayer";
 import { useLiveTvText } from "./messages";
-import { formatTime, progressOf, useNow } from "./time";
 
 /** Channels rendered per step; the list grows as the viewer scrolls. */
-const PAGE_SIZE = 96;
+const PAGE_SIZE = 100;
 
-type View = "list" | "guide";
+const FAVORITES_STORAGE_KEY = "davyflix.livetv.favoritesOnly";
 
-const VIEW_STORAGE_KEY = "davyflix.livetv.view";
-
-function readView(): View {
+function readFavoritesOnly(): boolean {
   try {
-    return window.localStorage.getItem(VIEW_STORAGE_KEY) === "guide" ? "guide" : "list";
+    return window.localStorage.getItem(FAVORITES_STORAGE_KEY) === "1";
   } catch {
-    return "list";
+    return false;
   }
 }
 
-/** DavyFlix fork: the Live TV page. */
+/**
+ * DavyFlix fork: the Live TV page. Channels and the programme guide share one
+ * grid, so what is on now and later shows next to every channel without
+ * switching views.
+ */
 export default function LiveTvPage() {
   const text = useLiveTvText();
   useDocumentTitle(text("page.title"));
@@ -49,21 +52,29 @@ export default function LiveTvPage() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [playing, setPlaying] = useState<IptvChannel | null>(null);
-  const [view, setView] = useState<View>(readView);
-  // The rendered window resets whenever the filters or the view change.
-  const filterKey = [categoryId, region, deferredSearch, view].join("\u0000");
+  const [favoritesOnly, setFavoritesOnly] = useState(readFavoritesOnly);
+  // The rendered window resets whenever the filters change.
+  const filterKey = [categoryId, region, deferredSearch, favoritesOnly].join("\u0000");
   const [paging, setPaging] = useState({ key: filterKey, limit: PAGE_SIZE });
   const limit = paging.key === filterKey ? paging.limit : PAGE_SIZE;
-  const now = useNow(30_000);
   const playerRef = useRef<HTMLDivElement>(null);
+  const setFavorite = useSetIptvFavorite();
 
-  const changeView = (next: View) => {
-    setView(next);
+  const toggleFavoritesOnly = () => {
+    const next = !favoritesOnly;
+    setFavoritesOnly(next);
     try {
-      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+      window.localStorage.setItem(FAVORITES_STORAGE_KEY, next ? "1" : "0");
     } catch {
       // A private window may refuse storage; the choice just isn't kept.
     }
+  };
+
+  const toggleFavorite = (channel: IptvChannel) => {
+    setFavorite.mutate(
+      { channelId: channel.id, favorite: !channel.is_favorite },
+      { onError: () => toast.error(text("favorites.failed")) },
+    );
   };
 
   const categoryList = useMemo(() => categories.data?.items ?? [], [categories.data]);
@@ -72,9 +83,9 @@ export default function LiveTvPage() {
     () => (region ? categoryList.filter((c) => c.region === region) : categoryList),
     [categoryList, region],
   );
-  const categoryName = useMemo(
-    () => new Map(categoryList.map((c) => [c.id, c.name] as const)),
-    [categoryList],
+  const favoriteCount = useMemo(
+    () => (channels.data?.items ?? []).filter((ch) => ch.is_favorite).length,
+    [channels.data],
   );
 
   const filtered = useMemo(() => {
@@ -82,6 +93,7 @@ export default function LiveTvPage() {
     const allowed = region ? new Set(visibleCategories.map((c) => c.id)) : null;
     const q = deferredSearch.trim().toLowerCase();
     return all.filter((ch) => {
+      if (favoritesOnly && !ch.is_favorite) return false;
       if (categoryId && ch.category_id !== categoryId) return false;
       if (allowed && !allowed.has(ch.category_id)) return false;
       if (!q) return true;
@@ -89,7 +101,7 @@ export default function LiveTvPage() {
         ch.name.toLowerCase().includes(q) || (ch.now?.title.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [channels.data, categoryId, region, visibleCategories, deferredSearch]);
+  }, [channels.data, favoritesOnly, categoryId, region, visibleCategories, deferredSearch]);
 
   const play = (channel: IptvChannel) => {
     setPlaying(channel);
@@ -120,20 +132,6 @@ export default function LiveTvPage() {
           subtitle={text("page.subtitle")}
           actions={
             <div className="flex items-center gap-2">
-              <div className="bg-muted inline-flex rounded-xl p-1" role="group">
-                <ViewButton
-                  active={view === "list"}
-                  onClick={() => changeView("list")}
-                  icon={<LayoutGrid className="h-4 w-4" aria-hidden="true" />}
-                  label={text("page.viewList")}
-                />
-                <ViewButton
-                  active={view === "guide"}
-                  onClick={() => changeView("guide")}
-                  icon={<CalendarClock className="h-4 w-4" aria-hidden="true" />}
-                  label={text("page.viewGuide")}
-                />
-              </div>
               <Button asChild variant="ghost" size="icon" title={text("settings.title")}>
                 <Link to="/settings/live-tv" aria-label={text("settings.title")}>
                   <Settings2 className="h-4 w-4" aria-hidden="true" />
@@ -178,6 +176,23 @@ export default function LiveTvPage() {
             </div>
           ) : null}
           <div className="flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={toggleFavoritesOnly}
+              aria-pressed={favoritesOnly}
+              className={cn(
+                "focus-visible:ring-ring inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
+                favoritesOnly
+                  ? "border-rose-500/50 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                  : "hover:bg-muted text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Heart
+                className={cn("h-4 w-4", favoritesOnly && "fill-current")}
+                aria-hidden="true"
+              />
+              {text("favorites.filter", { count: favoriteCount })}
+            </button>
             <select
               className="border-input bg-background focus-visible:ring-ring h-10 rounded-xl border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none sm:w-72"
               value={categoryId}
@@ -226,24 +241,15 @@ export default function LiveTvPage() {
           </div>
         ) : filtered.length === 0 ? (
           <p className="text-muted-foreground py-16 text-center text-sm">
-            {text("page.noChannels")}
+            {text(favoritesOnly && favoriteCount === 0 ? "favorites.empty" : "page.noChannels")}
           </p>
-        ) : view === "guide" ? (
-          <LiveTvGuide channels={filtered.slice(0, limit)} playingId={playing?.id} onPlay={play} />
         ) : (
-          <ul className="grid list-none grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {filtered.slice(0, limit).map((ch) => (
-              <li key={ch.id}>
-                <ChannelCard
-                  channel={ch}
-                  category={categoryName.get(ch.category_id)}
-                  active={playing?.id === ch.id}
-                  now={now}
-                  onPlay={() => play(ch)}
-                />
-              </li>
-            ))}
-          </ul>
+          <LiveTvGuide
+            channels={filtered.slice(0, limit)}
+            playingId={playing?.id}
+            onPlay={play}
+            onToggleFavorite={toggleFavorite}
+          />
         )}
         {!loading && filtered.length > limit ? (
           <LoadMore onVisible={() => setPaging({ key: filterKey, limit: limit + PAGE_SIZE })} />
@@ -271,33 +277,6 @@ function SetupCard() {
   );
 }
 
-function ViewButton({
-  active,
-  onClick,
-  icon,
-  label,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
-        active ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </button>
-  );
-}
-
 function Chip({
   active,
   onClick,
@@ -320,91 +299,6 @@ function Chip({
       )}
     >
       {children}
-    </button>
-  );
-}
-
-function ChannelCard({
-  channel,
-  category,
-  active,
-  now: nowMs,
-  onPlay,
-}: {
-  channel: IptvChannel;
-  category?: string;
-  active: boolean;
-  now: number;
-  onPlay: () => void;
-}) {
-  const text = useLiveTvText();
-  const now = channel.now;
-  const next = channel.next;
-  const progress = now ? progressOf(now.start, now.end, nowMs) : 0;
-  return (
-    <button
-      type="button"
-      onClick={onPlay}
-      aria-current={active ? "true" : undefined}
-      className={cn(
-        "surface-panel-subtle hover:bg-muted/60 focus-visible:ring-ring flex w-full items-start gap-3 rounded-2xl border p-3 text-start transition-colors focus-visible:ring-2 focus-visible:outline-none",
-        active && "ring-primary ring-2",
-      )}
-    >
-      <div className="bg-muted/50 flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-        {channel.logo_url ? (
-          <img
-            src={channel.logo_url}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="max-h-full max-w-full object-contain p-1"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-          />
-        ) : (
-          <Tv className="text-muted-foreground h-5 w-5" aria-hidden="true" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-baseline gap-2">
-          {channel.number ? (
-            <span className="text-muted-foreground text-xs tabular-nums">{channel.number}</span>
-          ) : null}
-          <span className="truncate text-sm font-semibold">{channel.name}</span>
-        </div>
-        {now ? (
-          <>
-            <p className="truncate text-sm">
-              <span className="text-primary me-1.5 text-[11px] font-semibold tracking-wide uppercase">
-                {text("page.nowOnTv")}
-              </span>
-              {now.title}
-            </p>
-            <div className="flex items-center gap-2">
-              <div className="bg-muted h-1 flex-1 overflow-hidden rounded-full">
-                <div
-                  className="bg-primary h-full rounded-full"
-                  style={{ width: `${Math.round(progress * 100)}%` }}
-                />
-              </div>
-              <span className="text-muted-foreground text-[11px] tabular-nums">
-                {text("page.until", { time: formatTime(now.end) })}
-              </span>
-            </div>
-            {next ? (
-              <p className="text-muted-foreground truncate text-xs">
-                {text("page.upNext")} {formatTime(next.start)} · {next.title}
-              </p>
-            ) : null}
-          </>
-        ) : (
-          <p className="text-muted-foreground truncate text-xs">
-            {category ?? text("page.noGuide")}
-          </p>
-        )}
-      </div>
     </button>
   );
 }

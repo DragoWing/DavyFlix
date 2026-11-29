@@ -16,14 +16,6 @@ export function formatDate(iso: string): string {
   });
 }
 
-/** How far a programme has progressed, 0–1. */
-export function progressOf(start: string, end: string, now: number): number {
-  const a = Date.parse(start);
-  const b = Date.parse(end);
-  if (!(b > a)) return 0;
-  return Math.min(1, Math.max(0, (now - a) / (b - a)));
-}
-
 /** The current time, refreshed every intervalMs while mounted. */
 export function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
