@@ -82,11 +82,13 @@ local workaround onto it.
 Most of this codebase's scope is open; a short list is permanently closed. Read
 [docs/non-goals.md](docs/non-goals.md) before proposing or implementing in those areas.
 
-**Live TV, OTA/DVB tuners, IPTV, EPG/XMLTV, DVR, and `.strm` remote-URL shortcuts will not be
-accepted** — not in core, not as a plugin, not in a client. The first-party clients ship on the
-Apple and Google stores, and a server that plays arbitrary remote stream URLs puts the whole
-client suite at risk. This is settled product direction, not a design problem to solve; do not
-write code for it, and say so plainly if asked.
+**DavyFlix fork:** Live TV / IPTV (per-profile Xtream or M3U sources, XMLTV EPG, the IPTV
+stream proxy, and the web Live TV UI) **is in scope** for this fork, which is never proposed
+upstream. See CLAUDE.md. Upstream Silo still rejects it; keep it in its own files so syncs stay
+clean.
+
+**OTA/DVB tuners, DVR, and `.strm` remote-URL shortcuts will not be accepted** — not in core, not
+as a plugin, not in a client.
 
 **Deleting, moving, renaming, or otherwise managing media files will not be accepted** either.
 Silo is a media server, not a media manager: it reads libraries (the shipped Compose file mounts
