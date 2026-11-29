@@ -212,6 +212,8 @@ var secretTables = []secretTable{
 	{name: "watch_together_suggestions", handling: secretLeftOut, why: watchTogether},
 	{name: "watch_together_votes", handling: secretLeftOut, why: watchTogether},
 	{name: "history_import_run_credentials", handling: secretLeftOut, why: "the provider credentials of a history import in progress"},
+	// DavyFlix fork: each profile's own IPTV login, entered again after a restore.
+	{name: "iptv_sources", handling: secretLeftOut, why: "a profile's IPTV provider login"},
 	{name: "backup_status", handling: secretLeftOut, why: "describes the backup being taken, which would read as a stale run after a restore"},
 
 	{name: tableAPIKeys, handling: secretCarried, why: "API keys", carry: &carrySpec{

@@ -142,6 +142,9 @@ const AdminPolicyLayout = lazy(() => import("@/pages/admin-policy/AdminPolicyLay
 const Recommendations = lazy(importRecommendations);
 const RecommendationsSection = lazy(() => import("@/pages/RecommendationsSection"));
 const Calendar = lazy(() => import("@/pages/Calendar"));
+// DavyFlix fork: Live TV.
+const LiveTvPage = lazy(() => import("@/livetv/LiveTvPage"));
+const LiveTvSettings = lazy(() => import("@/livetv/LiveTvSettings"));
 const Signup = lazy(() => import("@/pages/Signup"));
 const InviteClaim = lazy(() => import("@/pages/InviteClaim"));
 const PasswordReset = lazy(() => import("@/pages/PasswordReset"));
@@ -684,6 +687,7 @@ function AppRoutes() {
                   <Route path="notifications" element={<NotificationsSettings />} />
                   <Route path="your-data" element={<YourDataSettings />} />
                   <Route path="connect-apps" element={<ConnectAppsSettings />} />
+                  <Route path="live-tv" element={<LiveTvSettings />} />
                   <Route path="*" element={<Navigate to="/settings/playback" replace />} />
                 </Route>
                 <Route
@@ -794,6 +798,7 @@ function AppRoutes() {
                             element={<RecommendationsSection />}
                           />
                           <Route path="/calendar" element={<Calendar />} />
+                          <Route path="/live-tv" element={<LiveTvPage />} />
                           <Route path="/notifications" element={<Notifications />} />
                           {/* Retired second profile Home editor; keep old links working. */}
                           <Route

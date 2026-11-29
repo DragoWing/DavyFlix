@@ -1,0 +1,66 @@
+# Live TV / IPTV (DavyFlix fork)
+
+DavyFlix adds Live TV on top of upstream Silo. Upstream lists it as a non-goal;
+this fork ships it and never proposes it upstream (see CLAUDE.md). This page
+records the invariants a change must keep.
+
+## Isolation
+
+- A source belongs to one profile: `iptv_sources` is keyed by
+  `(user_id, profile_id)` with a foreign key to `user_profiles`, and every
+  query, cache key (`davyflix:iptv:<kind>:<user>:<profile>:<source version>`)
+  and stream token carries that pair. Profiles on one account never read each
+  other's channels, credentials, or streams.
+- Each profile streams with its own provider login, so the provider's
+  connection limit applies per profile, never across the household.
+
+## Secrets
+
+- `password_enc`, `m3u_url_enc` and `xmltv_url_enc` are sealed with
+  `SECRET_KEY` (`internal/secret`), AAD `iptv_sources:<column>:<user>/<profile>`.
+  M3U and XMLTV URLs are treated as secrets because they usually embed the
+  login.
+- API responses never return the password or full M3U/XMLTV URLs, only the
+  host. Provider errors are rewritten so they never contain a URL.
+- Backups leave `iptv_sources` out (`internal/backup/credentials.go`); after a
+  restore each profile enters its login again.
+
+## Stream proxy
+
+- `GET /api/v2/iptv/channels/{id}/stream` (profile scoped) mints play tokens:
+  the provider URL, owner and expiry sealed with `SECRET_KEY`, base64url, plus
+  a container suffix (`.m3u8`, `.ts`). `GET|HEAD /api/v2/iptv/play/{token}` is
+  public and authorizes by the token alone, so `<video>`, hls.js, ExoPlayer and
+  MPV can open it without headers.
+- HLS playlists are rewritten so every child playlist, key and segment URI is a
+  relative play token inheriting the parent's expiry; media bytes stream
+  through with a per-write deadline. The client only talks to the server's own
+  origin, which avoids mixed-content blocking for `http://` providers.
+- All provider traffic (lineups, guides, streams, logos) goes through
+  `remotestream.NewSafeClient`: public addresses only, validated redirects,
+  pinned DNS. Logos use a deterministic HMAC token (`/api/v2/iptv/logos/{token}`)
+  so browsers can cache them.
+
+## Lineup and guide
+
+- Xtream Codes: `player_api.php` live categories and streams; the guide is the
+  panel's `xmltv.php` unless the profile sets its own XMLTV URL.
+- M3U: `#EXTINF` entries; movies and series (VOD paths, file extensions, VOD
+  group names) are dropped. The playlist's `url-tvg` is used when no XMLTV URL
+  is set.
+- XMLTV is streamed (gzip detected), matched by `tvg-id` and then by
+  normalized display name, and kept for a window of 3 hours back to 36 hours
+  ahead. Lineups are cached for 1 hour and guides for 4 hours (10 minutes after
+  a failed guide), in Redis when configured, otherwise in process.
+
+## Where the code lives
+
+Own files: `internal/iptv/`, `internal/apiv2/iptv.go`, the
+`*_add_iptv_sources.sql` migration, and `web/src/livetv/` (including its own
+Dutch/English text, since `web/src/locales/` is regenerated on every sync).
+Shared files carry only wiring: `internal/api/router.go` (service),
+`internal/apiv2/router.go` and `document.go` (dependency and registration),
+`internal/apiv2/document_test.go` (profile-token list),
+`internal/backup/credentials.go` and `users_registry.go` (table
+classification), `web/src/App.tsx` (routes), `web/src/components/AppSidebar.tsx`
+(sidebar row) and `web/src/lib/userSettingsNav.ts` (settings entry).

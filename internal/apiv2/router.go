@@ -406,6 +406,8 @@ type Dependencies struct {
 	// SettingValues answers the explicit and effective setting values of the
 	// settings contract (*handlers.SettingValuesHandler).
 	SettingValues SettingValuesService
+	// IPTV is DavyFlix's per-profile Live TV (fork-only; nil disables it).
+	IPTV IPTVService
 	// AudioPreferences reads and writes per-series audio preferences
 	// (*handlers.AudioPrefHandler).
 	AudioPreferences AudioPreferenceService

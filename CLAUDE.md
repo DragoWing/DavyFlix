@@ -41,8 +41,25 @@ Nooit hernoemen:
   DavyFlix (alle talen), behalve waar het echt over Silo gaat (Silo-apps, pushrelay,
   marker service, pluginreview). Pas uitzonderingen daar aan, niet in de JSON.
 
+## Live TV / IPTV (DavyFlix-afwijking)
+
+Live TV / IPTV is in DavyFlix wél toegestaan, ondanks de non-goals van upstream in AGENTS.md
+en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
+
+- Elke profiel heeft een eigen IPTV-bron (Xtream Codes of M3U + XMLTV), versleuteld opgeslagen
+  met `SECRET_KEY`. Profielen zien nooit elkaars zenders, streams of inloggegevens.
+- Code staat in eigen bestanden: `internal/iptv/`, `internal/apiv2/iptv*.go`, een eigen
+  migratie, en `web/src/livetv/` (met eigen NL/EN-teksten, want `web/src/locales/` wordt
+  overschreven). Op gedeelde code alleen bedrading: zie de lijst onderaan
+  `docs/architecture/live-tv.md`; houd die lijst bij en los conflicten daar op na een sync.
+- Invarianten (isolatie per profiel, versleuteling, stream-tokens, SSRF-bescherming) staan in
+  `docs/architecture/live-tv.md`.
+- Alleen web-UI en API; de Silo/Vio-apps tonen het niet. Tuners, DVR en `.strm` blijven buiten scope.
+
 ## Upstream bijhouden
 
+- Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar
+  DragoWing/DavyFlix.
 - Sync met kipsilabs/vio via GitHub "Sync fork" of een merge commit; nooit rebasen.
 - Conflict op een van de bestanden hierboven: houd de DavyFlix-waarde en neem de rest
   van upstream over. Bij de PNG/ICO-bestanden houd je gewoon onze versie.

@@ -49,6 +49,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/invitations"
+	"github.com/Silo-Server/silo-server/internal/iptv"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
@@ -3553,6 +3554,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	v2deps := v2Dependencies(deps, authMiddleware, viewerAccessMiddleware, actingAdmin, metadataCurationAccess, markerEditAccess, settingsRepo)
 	v2deps.CompatConnectInfo = compatConnectInfoHandler
+	// DavyFlix fork: per-profile Live TV / IPTV.
+	if deps.DB != nil && deps.SecretCipher != nil && deps.Config != nil {
+		v2deps.IPTV = iptv.NewService(iptv.Config{
+			Store:   iptv.NewStore(deps.DB, deps.SecretCipher),
+			Cache:   iptv.NewCache(deps.RedisClient),
+			Tokens:  deps.SecretCipher,
+			LogoKey: []byte(deps.Config.Auth.JWTSecret),
+		})
+	}
 	// Server identity is public discovery data, so it reads through the raw
 	// settings repo: a SECRET_KEY rotation must not change who the server is.
 	if deps.DB != nil {

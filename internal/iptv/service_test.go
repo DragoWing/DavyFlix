@@ -1,0 +1,151 @@
+package iptv
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type memStore struct {
+	mu   sync.Mutex
+	rows map[Owner]Source
+}
+
+func (m *memStore) Get(_ context.Context, o Owner) (*Source, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s, ok := m.rows[o]; ok {
+		return &s, nil
+	}
+	return nil, nil
+}
+
+func (m *memStore) Put(_ context.Context, o Owner, s Source) (*Source, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.UpdatedAt = time.Now()
+	m.rows[o] = s
+	return &s, nil
+}
+
+func (m *memStore) Delete(_ context.Context, o Owner) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.rows, o)
+	return nil
+}
+
+// fakePanel is an Xtream Codes panel that knows one user per password and
+// serves an HLS stream for channel 7.
+func fakePanel(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/player_api.php", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("password") != "pw-"+q.Get("username") {
+			fmt.Fprint(w, `{"user_info":{"auth":0}}`)
+			return
+		}
+		switch q.Get("action") {
+		case "":
+			fmt.Fprint(w, `{"user_info":{"auth":1,"status":"Active","exp_date":"1893456000","max_connections":"2","active_cons":0}}`)
+		case "get_live_categories":
+			fmt.Fprint(w, `[{"category_id":"1","category_name":"NL | Sport","parent_id":0}]`)
+		case "get_live_streams":
+			// Each user sees a channel named after them, to prove isolation.
+			fmt.Fprintf(w, `[{"num":1,"name":"Sport %s","stream_type":"live","stream_id":7,"stream_icon":"http://logo.example/a.png","epg_channel_id":"sport.nl","category_id":"1"}]`, q.Get("username"))
+		}
+	})
+	mux.HandleFunc("/live/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, ".m3u8") {
+			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+			fmt.Fprint(w, "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg1.ts\n")
+			return
+		}
+		w.Header().Set("Content-Type", "video/mp2t")
+		fmt.Fprint(w, "TSDATA")
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestServiceKeepsProfilesApartAndProxiesHLS(t *testing.T) {
+	panel := fakePanel(t)
+	svc := NewService(Config{
+		Store:   &memStore{rows: map[Owner]Source{}},
+		Tokens:  testCipher(t),
+		LogoKey: []byte("logo"),
+		Client:  panel.Client(),
+	})
+	ctx := context.Background()
+	alice, bob := Owner{UserID: 1, ProfileID: "alice"}, Owner{UserID: 1, ProfileID: "bob"}
+	for _, o := range []Owner{alice, bob} {
+		pw := "pw-" + o.ProfileID
+		if _, err := svc.SaveSource(ctx, o, SourceInput{Kind: KindXtream, ServerURL: panel.URL, Username: o.ProfileID, Password: &pw}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res, err := svc.Test(ctx, alice, nil)
+	if err != nil || !res.OK || res.ChannelCount != 1 || res.Account == nil || res.Account.MaxConnections != 2 {
+		t.Fatalf("test = %+v, %v", res, err)
+	}
+	wrong := "nope"
+	res, err = svc.Test(ctx, alice, &SourceInput{Kind: KindXtream, ServerURL: panel.URL, Username: "alice", Password: &wrong})
+	if err != nil || res.OK {
+		t.Fatalf("bad password test = %+v, %v", res, err)
+	}
+
+	la, err := svc.Lineup(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lb, err := svc.Lineup(ctx, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if la.Channels[0].Name != "Sport alice" || lb.Channels[0].Name != "Sport bob" {
+		t.Fatalf("lineups leaked between profiles: %q / %q", la.Channels[0].Name, lb.Channels[0].Name)
+	}
+	if _, err := svc.Lineup(ctx, Owner{UserID: 1, ProfileID: "carol"}); err != ErrNotConfigured {
+		t.Fatalf("unconfigured profile: %v", err)
+	}
+
+	stream, err := svc.Tune(ctx, alice, "x7")
+	if err != nil || !strings.HasSuffix(stream.HLSToken, ".m3u8") || !strings.HasSuffix(stream.TSToken, ".ts") {
+		t.Fatalf("tune = %+v, %v", stream, err)
+	}
+	if _, err := svc.Tune(ctx, alice, "x8"); err != ErrChannelNotFound {
+		t.Fatalf("unknown channel: %v", err)
+	}
+
+	play := func(token string) (*http.Response, string) {
+		rec := httptest.NewRecorder()
+		svc.ServePlay(rec, httptest.NewRequest(http.MethodGet, "/api/v2/iptv/play/"+token, nil), token)
+		body, _ := io.ReadAll(rec.Result().Body)
+		return rec.Result(), string(body)
+	}
+	resp, body := play(stream.HLSToken)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), "mpegurl") {
+		t.Fatalf("playlist: %d %s", resp.StatusCode, body)
+	}
+	if strings.Contains(body, "pw-alice") || strings.Contains(body, panel.URL) {
+		t.Fatalf("playlist leaks provider details:\n%s", body)
+	}
+	lines := strings.Split(strings.TrimSpace(body), "\n")
+	segment := lines[len(lines)-1]
+	resp, body = play(segment)
+	if resp.StatusCode != http.StatusOK || body != "TSDATA" || resp.Header.Get("Content-Type") != "video/mp2t" {
+		t.Fatalf("segment: %d %q %q", resp.StatusCode, body, resp.Header.Get("Content-Type"))
+	}
+	if resp, _ := play("garbage.ts"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("garbage token: %d", resp.StatusCode)
+	}
+}

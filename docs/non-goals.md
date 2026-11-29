@@ -10,6 +10,10 @@ writing code in these areas, so nobody's time is wasted.
 
 ## Live TV, OTA tuners, IPTV, and remote stream shortcuts
 
+> **DavyFlix fork:** this section describes upstream Silo's policy. DavyFlix deliberately ships
+> Live TV / IPTV (per-profile sources, XMLTV EPG, stream proxy, web UI); see CLAUDE.md and
+> `docs/architecture/fork-divergence.md`. Tuners, DVR and `.strm` stay out of scope.
+
 **Out of scope permanently.** This covers, at minimum:
 
 - Live TV of any kind, including OTA tuners (HDHomeRun and equivalents) and DVB devices.

@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react"
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import { LiveTvSidebarLink } from "@/livetv/LiveTvSidebarLink";
 import {
   getProfileMenuSide,
   groupAppNavLinks,
@@ -400,7 +401,8 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
       }
     });
   }, [libraries, pinLabel, primaryMenu, t]);
-  const showDiscoverNav = primaryMenuLinks === null || showRequestsNav || showNotificationsNav;
+  // DavyFlix fork: Live TV is always listed under Discover, so the section always shows.
+  const showDiscoverNav = true;
 
   const catalogState = useMemo(
     () =>
@@ -896,6 +898,15 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                     </ViewTransitionLink>
                   </li>
                 ) : null}
+                {/* DavyFlix fork: Live TV */}
+                <li>
+                  <LiveTvSidebarLink
+                    onNavigate={onNavigate}
+                    className={navLinkClass("/live-tv")}
+                    active={isActive("/live-tv")}
+                    showLabels={showLabels}
+                  />
+                </li>
                 {showNotificationsNav && (
                   <li>
                     <ViewTransitionLink
