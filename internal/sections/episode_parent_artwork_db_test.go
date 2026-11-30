@@ -44,9 +44,11 @@ func TestEpisodeCardsCarryParentArtworkPostgres(t *testing.T) {
 		VALUES ($1, $2, 1, 'season/poster', 'ss', 'season/backdrop', 'sbd')`, season, series); err != nil {
 		t.Fatalf("seed season: %v", err)
 	}
+	// The episode without a season also has no overview or runtime: a NULL
+	// column must not fail the episode cards (Recently Added TV, Next Up).
 	for i, episode := range []struct{ id, seasonID string }{{withSeason, season}, {withoutSeason, ""}} {
 		if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, air_date, rating_imdb, rating_tmdb)
-			VALUES ($1, $2, NULLIF($3, ''), 1, $4, 'Episode', '', 0, 'episode/still',
+			VALUES ($1, $2, NULLIF($3, ''), 1, $4, 'Episode', CASE WHEN $3 = '' THEN NULL ELSE '' END, CASE WHEN $3 = '' THEN NULL ELSE 0 END, 'episode/still',
 				CASE WHEN $3 = '' THEN NULL ELSE DATE '2021-06-11' END, CASE WHEN $3 = '' THEN NULL ELSE 7.9 END, CASE WHEN $3 = '' THEN NULL ELSE 8.39 END)`,
 			episode.id, series, episode.seasonID, i+1); err != nil {
 			t.Fatalf("seed episode: %v", err)

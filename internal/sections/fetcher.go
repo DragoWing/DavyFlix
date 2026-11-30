@@ -3193,9 +3193,12 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 		SELECT
 			e.content_id,
 			e.series_id,
-			e.title,
-			e.overview,
-			e.runtime,
+			-- Episode columns are nullable (a new episode often has no
+			-- metadata yet) but scan into plain string/int fields: one NULL
+			-- would fail the whole row (Recently Added TV, Next Up).
+			COALESCE(e.title, ''),
+			COALESCE(e.overview, ''),
+			COALESCE(e.runtime, 0),
 			e.rating_imdb,
 			e.rating_tmdb,
 			COALESCE(NULLIF(s.poster_path, ''), NULLIF(si.poster_path, ''), NULLIF(e.still_path, ''), '') AS poster_path,
@@ -3205,7 +3208,7 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 			e.air_date,
 			si.title,
 			si.genres,
-			si.content_rating,
+			COALESCE(si.content_rating, ''),
 			COALESCE(NULLIF(e.still_path, ''), NULLIF(si.backdrop_path, ''), '') AS backdrop_path,
 			COALESCE(NULLIF(e.still_thumbhash, ''), NULLIF(si.backdrop_thumbhash, ''), '') AS backdrop_thumbhash,
 			si.logo_path,
