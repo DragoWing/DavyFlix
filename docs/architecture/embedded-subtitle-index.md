@@ -28,6 +28,20 @@ bytes don't change.
 The parsing primitives shared with `mediaprobe` and `playback/keyframes` live
 in `internal/matroska`.
 
+## Virtual and relay sources
+
+A virtual release reaches the server as a loopback HTTP URL
+(`http://127.0.0.1:<port>/source/<token>/<name>`), not a library path and not
+an `fspath`-registered transcode-node relay. The cache describes that URL with
+a HEAD (`embeddedsub.StatSource`) and reads it with HTTP range requests, so the
+index and its windows work without a local file. Only loopback HTTP URLs take
+this path; every other source still goes through `fspath`.
+
+A row probed from a virtual release usually records the FFmpeg subtitle
+ordinal but no container track ID. `playback.IndexedSubtitleTrack` resolves the
+index track from that ordinal, corroborating the codec and language. A
+container track ID the scanner did record is used directly.
+
 ## Completeness
 
 A Matroska track's cues are trusted only as far as the file can vouch for
@@ -49,8 +63,10 @@ Packets go back to FFmpeg as a one-track file on stdin, written by
 that copies the source's ftyp, mvhd, tkhd, edts, mdhd, hdlr and stsd boxes.
 `playback.StreamExtractSubtitle` (with `StreamExtractOpts.Packets`) and
 `ExtractSubtitlePacketsWithFormat` run the same output options on it as on
-the source. The tests compare the bytes against FFmpeg's extraction from the
-source for SubRip to WebVTT and SubRip, ASS to ASS and WebVTT, PGS to SUP,
+the source. `playback.convertPackets` clears the source path before calling
+the extract, so the conversion reads the packets it was given from stdin
+instead of demuxing the source a second time. The tests compare the bytes
+against FFmpeg's extraction from the source for SubRip to WebVTT and SubRip, ASS to ASS and WebVTT, PGS to SUP,
 and mov_text to WebVTT and SubRip. Invariants that keep them equal:
 
 - **Timestamps.** A demux of the source subtracts the source's start time
@@ -86,12 +102,6 @@ when a block read turns out to last longer, up to 10 minutes, so a long
 packet that started earlier than any packet read can still be missed. The
 frames of a laced block are kept or dropped together, since FFmpeg converts
 each frame with the ones after it in view.
-
-PGS windows are the bitmap case of the same rule: the display-set segments
-that started just before the window and are still on screen are included. A
-direct FFmpeg `-ss` slice of the source is not a page path, because an input
-seek can land past the opening display set; `cachedSupSeekSlack` compensates
-only on the extracted-artifact path.
 
 ## Use
 

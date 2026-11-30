@@ -20,8 +20,8 @@ const DefaultTTL = 7 * 24 * time.Hour
 
 // Account roles an invitation may grant.
 const (
-	roleUser  = "user"
-	roleAdmin = "admin"
+	roleUser  = models.RoleUser
+	roleAdmin = models.RoleAdmin
 )
 
 // Errors surfaced to the API layer.
@@ -441,6 +441,10 @@ func (s *Service) Accept(ctx context.Context, token, email, password, deviceName
 		return nil, nil, err
 	} else if !allowed {
 		return nil, nil, auth.ErrLocalLoginDisabled
+	}
+	// Checked before the claim, so a refused password leaves it unspent.
+	if err := auth.CheckNewPassword(ctx, s.settings, password); err != nil {
+		return nil, nil, err
 	}
 	linkInvitation := false
 	var entered string

@@ -12,7 +12,7 @@
   <a href="https://github.com/DragoWing/DavyFlix/releases"><img alt="Latest GitHub release" src="https://img.shields.io/github/v/release/DragoWing/DavyFlix?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat-square&amp;label=release"></a>
   <a href="https://github.com/DragoWing/DavyFlix/pkgs/container/davyflix"><img alt="Container image on GHCR" src="https://img.shields.io/badge/container-GHCR-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white"></a>
   <a href="https://github.com/DragoWing/DavyFlix/actions/workflows/docker-davyflix.yml"><img alt="Docker image build" src="https://img.shields.io/github/actions/workflow/status/DragoWing/DavyFlix/docker-davyflix.yml?branch=main&amp;style=flat-square&amp;label=docker"></a>
-  <img alt="Go 1.26" src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
+  <img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&amp;logo=react&amp;logoColor=white">
   <a href="LICENSE"><img alt="AGPL-3.0-or-later license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-555555?style=flat-square"></a>
 </p>
@@ -21,7 +21,8 @@
   <a href="#quick-start">Quick start</a>
   · <a href="https://siloserver.org/docs">Documentation</a>
   · <a href="docs/release-versioning.md">Builds &amp; releases</a>
-  · <a href="docs/silo-to-vio-migration.md">Migrating from Silo</a>
+  · <a href="https://discord.gg/siloserver">Discord</a>
+  · <a href="#supporting-silo">Support Silo</a>
   · <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -85,8 +86,9 @@ Existing library data is preserved when upgrading.
     </td>
     <td width="33%" valign="top">
       <strong>Scale</strong><br><br>
-      Start with one integrated server; split proxy and transcode roles across
-      shared PostgreSQL and Redis when you need to.
+      Start with one integrated server; add transcode nodes that need only its
+      URL and a key, or proxy nodes that share its PostgreSQL and Redis, when
+      you need to.
     </td>
   </tr>
 </table>
@@ -133,9 +135,9 @@ docker compose up -d
 
 Open <http://localhost:8090> and complete onboarding.
 
-Hardware transcoding (VA-API or NVIDIA) and access for proxy or transcode
-nodes on other hosts are commented out in `docker-compose.yml`; uncomment the
-lines you need.
+Hardware transcoding (VA-API or NVIDIA) and PostgreSQL and Redis access for
+proxy nodes on other hosts are commented out in `docker-compose.yml`; uncomment
+the lines you need. Transcode nodes reach the server on its web port.
 
 ### Updating an install from before the omnibus image
 
@@ -164,14 +166,7 @@ defines each tag and the SemVer contract.
 
 ## Documentation
 
-- [Documentation index](docs/wiki/index.md) — user and operator guides
-  (also published to the [manual](https://siloserver.org/docs)):
-  - [Deploy with Docker](docs/wiki/deployment/docker.md)
-  - [Stremio integration](docs/wiki/admin/stremio-integration.md)
-  - [Media requests](docs/wiki/admin/media-requests.md)
-  - [Collections](docs/wiki/admin/collections-guide.md)
-  - [Collection templates](docs/wiki/admin/collection-templates.md)
-- [Silo to Vio migration](docs/silo-to-vio-migration.md) — Phase 1 cutover for Silo installs
+- [User manual](https://siloserver.org/docs) — installing, configuring, and running Silo
 - [Development guide](DEVELOPMENT.md) — source setup, builds, tests, migrations
 - [Settings API](docs/settings-api.md), [Downloads API](docs/downloads-api.md), and [Apple Push Display Token](docs/notifications-push-api.md) — client contracts
 

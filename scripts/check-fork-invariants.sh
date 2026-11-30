@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2015 # "cmd && ok || fail" is the intended one-shot check here
 # Fork invariants: fail loudly when an upstream merge (or local edit) breaks a
 # deliberate Vio divergence. See docs/architecture/fork-divergence.md.
 # Commands assume the repository root is the cwd.
@@ -119,7 +120,7 @@ else
 fi
 
 grep -q 'frontend-dist-' .github/workflows/docker.yml \
-  && grep -Eq 'actions/download-artifact@v[0-9]+' .github/workflows/docker.yml \
+  && grep -Eq 'actions/download-artifact@([0-9a-f]{40}|v[0-9]+)' .github/workflows/docker.yml \
   && pass "docker workflow deduplicated manual frontend builds" \
   || reject "docker workflow missing deduplicated manual frontend build artifact handoff"
 
