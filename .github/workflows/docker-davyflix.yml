@@ -44,9 +44,11 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           PLATFORM: ${{ matrix.platform }}
         run: |
-          echo "IMAGE=${REGISTRY}/${OWNER,,}/davyflix" >> "$GITHUB_ENV"
-          echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
-          echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          {
+            echo "IMAGE=${REGISTRY}/${OWNER,,}/davyflix"
+            echo "PLATFORM_PAIR=${PLATFORM//\//-}"
+            echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -124,9 +126,13 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           image="${REGISTRY}/${OWNER,,}/davyflix"
+          sources=()
+          for digest in *; do
+            sources+=("${image}@sha256:${digest}")
+          done
           docker buildx imagetools create \
             -t "${image}:latest" \
             -t "${image}:sha-${SHA::7}" \
             -t "${image}:build-${RUN_NUMBER}" \
-            $(printf "${image}@sha256:%s " *)
+            "${sources[@]}"
           docker buildx imagetools inspect "${image}:latest"
