@@ -19,3 +19,12 @@ func TestRenderIndexHTMLEscapesTitle(t *testing.T) {
 		t.Fatalf("expected escaped title, got: %q", out)
 	}
 }
+
+func TestRenderIndexHTMLReplacesAnyShellTitle(t *testing.T) {
+	for _, shell := range []string{"<title>DavyFlix</title>", "<title>Silo</title>"} {
+		out := string(RenderIndexHTML([]byte(shell+"</head>"), newSnapshot("Thuis")))
+		if out != "<title>Thuis</title></head>" {
+			t.Errorf("shell %q rendered %q", shell, out)
+		}
+	}
+}
