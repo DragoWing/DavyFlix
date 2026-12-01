@@ -68,6 +68,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Virtuele streams (`virtual://`, AIOStreams/Real-Debrid) worden voor ffmpeg opgelost via
   `internal/subtitles/ai/virtual_input.go` en de relay-resolver van downloads. Houd die
   bedrading (`SetVirtualInputResolver` in `internal/api/router.go`) na een sync intact.
+- Zonder S3-bucket (lokale opslag) gebruikt de ondertitelmanager de lokale blob-store
+  (`subtitleManagerStore` in `internal/api/subtitle_manager_store.go`). Upstream maakt de manager
+  alleen met S3, en zonder manager bestaat de AI-ondertitelservice niet. Houd dit na een sync intact.
 - CPU-sidecars (speaches + Ollama): `deploy/davyflix/ai-subtitles.compose.yml`.
 - Standaard doeltaal in de web-AI-dialoog is Nederlands (`SubtitleTranslateModal.tsx`).
 
