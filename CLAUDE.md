@@ -77,6 +77,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`chunk_pool.go`); ffmpeg herverbindt bij HTTP-invoer (`httpInputArgs`).
 - CPU-sidecars (speaches + Ollama): `deploy/davyflix/ai-subtitles.compose.yml`.
 - Standaard doeltaal in de web-AI-dialoog is Nederlands (`SubtitleTranslateModal.tsx`).
+- Voorkeurstaal voor ondertitels: de webspeler schakelt over naar een volledig spoor in die taal dat
+  later binnenkomt, tenzij de kijker zelf koos (`davyflixPreferredSubtitle.ts`). Heeft het bestand er
+  geen, dan zoekt de speler één keer per bestand op de achtergrond bij de ondertitelproviders, downloadt
+  de beste match en activeert die (`davyflixAutoSubtitles.ts`). Bedrading in `VideoPlayer.tsx`.
 
 ## Upstream bijhouden
 

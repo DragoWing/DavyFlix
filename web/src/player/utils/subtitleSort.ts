@@ -32,7 +32,7 @@ function sourcePriority(track: PlayerSubtitleInfo): number {
  * 4. embedded beats external beats downloaded.
  * A burn-in track still wins when it's the only match for the language.
  */
-function trackPriority(track: PlayerSubtitleInfo): number {
+export function trackPriority(track: PlayerSubtitleInfo): number {
   // Source (0-2) stays below 4, so each flag weight outranks every lower
   // tier combined.
   return (
