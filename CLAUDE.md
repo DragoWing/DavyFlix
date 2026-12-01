@@ -60,6 +60,17 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   je die API, werk dan ook de app bij. De officiële Silo/Vio-apps tonen het niet. Tuners, DVR en
   `.strm` blijven buiten scope.
 
+## AI-ondertiteling (DavyFlix-afwijking)
+
+- Whisper draait niet in de image: de server stuurt audio naar een OpenAI-compatibele
+  speech-provider (Admin → AI Services). Vertalen naar een andere taal dan Engels gaat via de
+  tekst-provider (LLM), want Whisper vertaalt alleen naar Engels.
+- Virtuele streams (`virtual://`, AIOStreams/Real-Debrid) worden voor ffmpeg opgelost via
+  `internal/subtitles/ai/virtual_input.go` en de relay-resolver van downloads. Houd die
+  bedrading (`SetVirtualInputResolver` in `internal/api/router.go`) na een sync intact.
+- CPU-sidecars (speaches + Ollama): `deploy/davyflix/ai-subtitles.compose.yml`.
+- Standaard doeltaal in de web-AI-dialoog is Nederlands (`SubtitleTranslateModal.tsx`).
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar

@@ -31,9 +31,9 @@ it.each([
   ["hr", "hr"],
   ["hrv", "hr"],
   ["pt-BR", "pt"],
-  [null, "en"],
-  ["original", "en"],
-  ["invalid-language", "en"],
+  [null, "nl"],
+  ["original", "nl"],
+  ["invalid-language", "nl"],
 ])("initializes target from preference %s", (preferredSubtitleLanguage, expected) => {
   render(
     <SubtitleTranslateModal {...props} preferredSubtitleLanguage={preferredSubtitleLanguage} />,
