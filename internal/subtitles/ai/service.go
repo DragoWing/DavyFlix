@@ -89,6 +89,9 @@ type Service struct {
 	// extractEmbedded demuxes one embedded subtitle stream (ffmpeg's 0:s:N)
 	// as SRT. Nil uses playback.ExtractSubtitle; tests replace it.
 	extractEmbedded func(ctx context.Context, filePath string, ordinal int) ([]byte, error)
+	// virtualInput resolves virtual (streamed) files to a readable relay URL
+	// (DavyFlix: AI subtitles for AIOStreams/Real-Debrid releases). Optional.
+	virtualInput VirtualInputResolver
 }
 
 // SetExternalTimings makes a sidecar source carry its timing correction, as
@@ -427,7 +430,10 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		s.finishWithError(ctx, job, fmt.Errorf("media file not found"))
 		return
 	}
-	if len(file.AudioTracks) == 0 {
+	// DavyFlix: a virtual (streamed) row may not carry probed tracks yet;
+	// ffmpeg still finds its first audio stream through the relay.
+	virtual := isVirtualFile(file)
+	if len(file.AudioTracks) == 0 && !virtual {
 		s.finishWithError(ctx, job, fmt.Errorf("%w: file has no audio tracks", ErrSourceUnsupported))
 		return
 	}
@@ -436,15 +442,20 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 	if audioIdx < 0 {
 		audioIdx = playback.SelectAudioTrack(file.AudioTracks, "", nil)
 	}
-	if audioIdx >= len(file.AudioTracks) {
+	if len(file.AudioTracks) == 0 {
+		audioIdx = 0
+	} else if audioIdx >= len(file.AudioTracks) {
 		s.finishWithError(ctx, job, fmt.Errorf("%w: audio track index out of range", errSourceMissing))
 		return
+	}
+	if audioIdx < 0 {
+		audioIdx = 0
 	}
 
 	// Language hint: an explicit source language wins; otherwise the track's
 	// tagged language, when it normalizes to an ISO code.
 	hint := normalizeOptionalLanguageCode(job.SourceLanguage)
-	if hint == "" {
+	if hint == "" && audioIdx < len(file.AudioTracks) {
 		hint = normalizeOptionalLanguageCode(file.AudioTracks[audioIdx].Language)
 	}
 	if job.Kind == JobKindTranscribe && hint == "" && job.TargetLanguage != "" {
@@ -476,8 +487,13 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		liveChunkSeconds = cfg.LiveASRChunkSeconds
 	}
 	liveTranslate := liveTranslateState{sourceLanguage: hint}
+	inputPath, releaseInput, err := s.mediaInput(ctx, file)
+	if err != nil {
+		s.finishWithError(ctx, job, err)
+		return
+	}
 	cues, detected, err := s.transcriber.Transcribe(ctx, TranscribeJobRequest{
-		FilePath:        file.FilePath,
+		FilePath:        inputPath,
 		AudioTrackIndex: audioIdx,
 		LanguageHint:    hint,
 		StartPosition:   job.StartPosition,
@@ -500,6 +516,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 				toStreamCues(chunk), done, total)
 		}
 	})
+	releaseInput()
 	if err != nil {
 		s.finishWithError(ctx, job, err)
 		return
@@ -742,10 +759,16 @@ func (s *Service) loadSource(ctx context.Context, job *Job) ([]SubtitleCue, stri
 			return nil, "", fmt.Errorf("%w: bitmap track", ErrSourceUnsupported)
 		}
 		extract := func(ctx context.Context) ([]byte, error) {
-			if s.extractEmbedded != nil {
-				return s.extractEmbedded(ctx, file.FilePath, embeddedIndex)
+			// DavyFlix: a virtual row is demuxed through the stream relay.
+			inputPath, release, err := s.mediaInput(ctx, file)
+			if err != nil {
+				return nil, err
 			}
-			data, _, err := playback.ExtractSubtitle(ctx, file.FilePath, embeddedIndex, s.ffmpegPath)
+			defer release()
+			if s.extractEmbedded != nil {
+				return s.extractEmbedded(ctx, inputPath, embeddedIndex)
+			}
+			data, _, err := playback.ExtractSubtitle(ctx, inputPath, embeddedIndex, s.ffmpegPath)
 			return data, err
 		}
 		var data []byte

@@ -2978,6 +2978,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			aiSem,
 		)
 		aiService.SetExternalTimings(subtitleRepo)
+		// DavyFlix: Whisper/translation jobs on virtual (AIOStreams/Real-Debrid)
+		// rows read the stream through the same relay resolver as downloads.
+		if playbackHandler != nil {
+			aiService.SetVirtualInputResolver(playbackHandler)
+		}
 		if streamHandler != nil && streamHandler.SubtitleCache != nil {
 			aiService.SetSubtitleCache(streamHandler.SubtitleCache)
 		}

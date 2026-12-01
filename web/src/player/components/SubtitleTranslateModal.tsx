@@ -73,7 +73,8 @@ export function SubtitleTranslateModal({
   const [audioIndex, setAudioIndex] = useState(0);
   const [targetLang, setTargetLang] = useState(() => {
     const preferred = normalizeLanguageCode(preferredSubtitleLanguage);
-    return languageOptions().some((language) => language.code === preferred) ? preferred : "en";
+    // DavyFlix: Dutch is the default target when the profile has no preference.
+    return languageOptions().some((language) => language.code === preferred) ? preferred : "nl";
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

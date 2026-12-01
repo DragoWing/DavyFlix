@@ -1,0 +1,46 @@
+# DavyFlix: self-hosted AI subtitles on a CPU-only server (no GPU needed).
+#
+# speaches  - faster-whisper speech-to-text with an OpenAI-compatible API
+#             (Admin -> AI Services: provider type "Self-hosted Whisper").
+# ollama    - local LLM that translates the transcript (e.g. English -> Dutch)
+#             (Admin -> AI Services: provider type "Ollama"). Whisper itself can
+#             only translate to English, so another language needs this step.
+#
+# Use it next to the compose file that runs DavyFlix, so the containers share a
+# network and DavyFlix reaches them as http://speaches:8000 and
+# http://ollama:11434 (the defaults the admin form prefills):
+#
+#   docker compose -f docker-compose.yml -f deploy/davyflix/ai-subtitles.compose.yml up -d
+#
+# Both images are multi-arch (linux/amd64 and linux/arm64, e.g. Oracle Ampere).
+# Neither publishes a port on the host; only DavyFlix talks to them.
+services:
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    restart: unless-stopped
+    environment:
+      WHISPER__INFERENCE_DEVICE: cpu
+      # int8 is the fastest CPU quantization with near-identical accuracy.
+      WHISPER__COMPUTE_TYPE: int8
+      # 0 = use every core. Lower it to leave CPU for transcoding.
+      WHISPER__CPU_THREADS: ${WHISPER_CPU_THREADS:-0}
+      # Keep the model loaded between chunks instead of reloading it.
+      STT_MODEL_TTL: "-1"
+      # Downloaded at startup. "small" runs faster than real time on 4 cores;
+      # "medium" is more accurate (Dutch audio) but about 2-3x slower.
+      PRELOAD_MODELS: '["${WHISPER_MODEL:-Systran/faster-whisper-small}"]'
+      ENABLE_UI: "false"
+    volumes:
+      - speaches-models:/home/ubuntu/.cache/huggingface/hub
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "24h"
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  speaches-models:
+  ollama-models:
