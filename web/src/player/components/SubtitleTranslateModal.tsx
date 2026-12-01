@@ -18,6 +18,9 @@ import { useT, type MessageKey } from "@/i18n";
 
 /** Glyph on the close button, which carries a translated label. */
 const CLOSE_GLYPH = "✕";
+// DavyFlix: fork-only notice; kept out of the generated locale catalogs.
+const AI_SUBTITLES_OFF =
+  "AI subtitles are switched off on this server. An administrator can turn on subtitle translation and transcription under Admin → AI Services → Features.";
 
 interface SubtitleTranslateModalProps {
   preferredSubtitleLanguage?: string | null;
@@ -65,7 +68,10 @@ export function SubtitleTranslateModal({
   // Built from messages on each render, so they follow the interface language.
   const sourceOptionLabels = sourceLabels(sourceTracks);
   const canTranslate = translateEnabled && sourceTracks.length > 0;
-  const canTranscribe = transcribeEnabled && (audioTracks?.length ?? 0) > 0;
+  // DavyFlix: a virtual stream may not report its audio tracks yet; the server
+  // then transcribes the stream's first audio track.
+  const audioChoices: PlayerAudioTrack[] = audioTracks?.length ? audioTracks : [{}];
+  const canTranscribe = transcribeEnabled;
   // Subtitle translation is the default; generating from audio takes over when
   // it's the only possible path (e.g. bitmap-only files).
   const [mode, setMode] = useState<SubtitleTranslateMode>(canTranslate ? "subtitles" : "audio");
@@ -289,7 +295,9 @@ export function SubtitleTranslateModal({
             </div>
           )}
 
-          {!canTranslate && !canTranscribe ? (
+          {!translateEnabled && !transcribeEnabled ? (
+            <p className="py-4 text-center text-xs text-white/50">{AI_SUBTITLES_OFF}</p>
+          ) : !canTranslate && !canTranscribe ? (
             <p className="py-4 text-center text-xs text-white/50">
               {t("web.subtitles.translate.noSource")}
             </p>
@@ -324,7 +332,7 @@ export function SubtitleTranslateModal({
                     onChange={(e) => setAudioIndex(Number(e.target.value))}
                     disabled={submitting}
                   >
-                    {(audioTracks ?? []).map((track, i) => (
+                    {audioChoices.map((track, i) => (
                       <option key={i} value={i}>
                         {audioLabel(track, i)}
                       </option>
