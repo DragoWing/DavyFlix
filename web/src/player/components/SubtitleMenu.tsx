@@ -11,7 +11,6 @@ import { getLanguageName } from "../utils/languageNames";
 import { sortSubtitlesBySource } from "../utils/subtitleSort";
 import { getSubtitleFormatLabel, isSubtitleFormatLabel } from "../utils/subtitleCodecs";
 import { dedupeSubtitleTracks } from "../utils/trackDedupe";
-import { isTranslatableSource } from "./subtitleTranslateRequest";
 import { PlayerMenuSurface } from "./PlayerMenuSurface";
 import { ProvisionalTrackBadge } from "./ProvisionalTrackBadge";
 import { DiscoveryRetryButton } from "./DiscoveryRetryButton";
@@ -479,26 +478,25 @@ export function SubtitleMenu({
                 Add Subtitles…
               </button>
             )}
-            {mediaFileId &&
-              playerConfig &&
-              ((aiEnabled && tracks.some(isTranslatableSource)) ||
-                (aiTranscribeEnabled && (audioTracks?.length ?? 0) > 0)) && (
-                <button
-                  ref={(el) => {
-                    menuItemsRef.current[menuItemIndex + 2] = el;
-                  }}
-                  role="menuitem"
-                  type="button"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-white/70 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
-                  onClick={() => {
-                    setTranslateOpen(true);
-                    setOpen(false);
-                  }}
-                >
-                  <Languages className="h-3.5 w-3.5 text-white/50" />
-                  Translate with AI…
-                </button>
-              )}
+            {/* DavyFlix: always offered for a playable file, virtual streams
+                included; the dialog explains when the server can't run it. */}
+            {mediaFileId && playerConfig && (
+              <button
+                ref={(el) => {
+                  menuItemsRef.current[menuItemIndex + 2] = el;
+                }}
+                role="menuitem"
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-white/70 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+                onClick={() => {
+                  setTranslateOpen(true);
+                  setOpen(false);
+                }}
+              >
+                <Languages className="h-3.5 w-3.5 text-white/50" />
+                Translate with AI…
+              </button>
+            )}
             <button
               ref={(el) => {
                 menuItemsRef.current[menuItemIndex + 3] = el;
