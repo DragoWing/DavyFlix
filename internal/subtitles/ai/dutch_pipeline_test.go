@@ -156,7 +156,7 @@ func TestLLMTranslatorTranslatesToDutchViaGemini(t *testing.T) {
 	}
 }
 
-// One Dutch AI job on an English film: ffmpeg extracts the audio, Whisper
+// One Dutch AI job on an English film streamed over HTTP: ffmpeg extracts the audio, Whisper
 // transcribes it, Gemini translates the transcript, and the stored track is a
 // Dutch WebVTT the player can load.
 func TestTranscribeTranslateProducesDutchVTT(t *testing.T) {
@@ -171,13 +171,20 @@ func TestTranscribeTranslateProducesDutchVTT(t *testing.T) {
 		t.Fatalf("create test film: %v\n%s", err, out)
 	}
 
+	// Serve the film over HTTP, the way a virtual stream reaches ffmpeg
+	// through the relay, so extraction streams it instead of reading a file.
+	filmSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, media)
+	}))
+	defer filmSrv.Close()
+
 	client, gemini, whisper := newDutchTestClient(t)
 	cfg := Config{
 		Configured: true, SpeechConfigured: true, TranslateEnabled: true, TranscribeEnabled: true,
 		ChatModel: "gemini-flash", ASRModel: "whisper-1", BatchSize: 40, ContextNeighbors: 2,
 	}
 	repo, store := &recordingRepo{}, &recordingSubtitleStore{}
-	file := &models.MediaFile{ID: 10, FilePath: media, Duration: 3, AudioTracks: []models.AudioTrack{{Language: "eng", Default: true}}}
+	file := &models.MediaFile{ID: 10, FilePath: filmSrv.URL + "/film.mkv", Duration: 3, AudioTracks: []models.AudioTrack{{Language: "eng", Default: true}}}
 	svc := newRunTranscribeServiceWithFile(repo, NewLLMTranslator(client, cfg.BatchSize, cfg.ContextNeighbors),
 		NewWhisperTranscriber(client, ffmpeg, 600), store, nil, cfg, file)
 	if !svc.Enabled(context.Background()) || !svc.TranscribeEnabled() {

@@ -71,6 +71,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Zonder S3-bucket (lokale opslag) gebruikt de ondertitelmanager de lokale blob-store
   (`subtitleManagerStore` in `internal/api/subtitle_manager_store.go`). Upstream maakt de manager
   alleen met S3, en zonder manager bestaat de AI-ondertitelservice niet. Houd dit na een sync intact.
+- Een audio-aanvraag met vertaling (`transcribe_translate`) wordt bij het aanmaken omgezet naar
+  het vertalen van een bestaande tekstondertitel als die er is (`prefer_text_source.go`).
+  Achtergrondjobs sturen chunks van max. 120 s, drie tegelijk, naar de speech-provider
+  (`chunk_pool.go`); ffmpeg herverbindt bij HTTP-invoer (`httpInputArgs`).
 - CPU-sidecars (speaches + Ollama): `deploy/davyflix/ai-subtitles.compose.yml`.
 - Standaard doeltaal in de web-AI-dialoog is Nederlands (`SubtitleTranslateModal.tsx`).
 

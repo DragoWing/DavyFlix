@@ -181,6 +181,15 @@ func (s *Service) TranscribeEnabled() bool {
 	return s.config().TranscribeReady() && s.transcriber != nil
 }
 
+// backgroundParallel is how many ASR chunks a job sends at once: live jobs
+// stay sequential so cues arrive in playback order.
+func backgroundParallel(streaming bool) int {
+	if streaming {
+		return 1
+	}
+	return backgroundASRParallel
+}
+
 // Recover clears jobs orphaned by a crashed worker and starts a background
 // reaper that keeps doing so. Call once at startup.
 func (s *Service) Recover() {
@@ -199,6 +208,10 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 	var textConfig *llm.Config
 	if req.Kind == JobKindTranslate || req.Kind == JobKindTranscribeTranslate {
 		cfg, textConfig = s.translationConfig(ctx)
+	}
+	// DavyFlix: translate an existing text subtitle instead of transcribing.
+	if cfg.TranslateReady() {
+		s.preferTextSource(ctx, &req)
 	}
 	jobModel := cfg.ChatModel
 	switch req.Kind {
@@ -499,7 +512,11 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		StartPosition:   job.StartPosition,
 		DurationSeconds: float64(file.Duration),
 		ChunkSeconds:    liveChunkSeconds,
-		Incremental:     streaming,
+		// DavyFlix: background jobs also stream chunks to the speech provider
+		// while ffmpeg reads the source, several at a time, instead of
+		// extracting the whole file before the first request.
+		Incremental: true,
+		Parallel:    backgroundParallel(streaming),
 	}, func(chunk []SubtitleCue, chunkLanguage string, done, total int) {
 		if liveTranslate.sourceLanguage == "" && chunkLanguage != "" {
 			liveTranslate.sourceLanguage = chunkLanguage
