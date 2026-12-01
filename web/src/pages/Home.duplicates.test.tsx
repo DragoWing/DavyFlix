@@ -234,6 +234,32 @@ describe("Home duplicate filtering", () => {
     await waitForRenderedFirstItems({ "top-picks": "Shared" });
   });
 
+  it("loads a slow first read across refresh signals instead of restarting it", async () => {
+    const layout = [homeLayout("recent-tv")];
+    showLayout(layout);
+    const requests = deferSectionRequests();
+    const queryClient = new QueryClient();
+
+    await renderHome(queryClient);
+    await waitForRequestCount(requests, 1);
+
+    // Catalog events keep bumping the refresh signal while the row's first
+    // read is still running.
+    for (let bump = 0; bump < 3; bump++) {
+      await act(async () => {
+        bumpHomeRefreshSignal(queryClient);
+      });
+    }
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.signal.aborted).toBe(false);
+
+    await act(async () => {
+      requests[0]!.respond(sectionWith(layout[0]!, ["Show"]));
+    });
+
+    await waitForRenderedFirstItems({ "recent-tv": "Show" });
+  });
+
   async function renderHome(queryClient: QueryClient) {
     await act(async () => {
       root.render(

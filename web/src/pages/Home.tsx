@@ -141,13 +141,19 @@ export default function Home() {
     );
 
     return () => {
-      // Cancelling settles each in-flight request with the data last written
-      // to the cache, which keeps an edit made while it ran (a dismissal), or
-      // a CancelledError when there was none. Neither answers the next
-      // generation, which re-requests these sections itself.
+      // Cancelling settles an in-flight request with the data last written to
+      // the cache, which keeps an edit made while it ran (a dismissal); the
+      // row keeps showing that data and the next generation re-requests it.
+      // A row with no data yet is left running: cancelling it would only
+      // restart it, and a row slower than the gap between refresh signals
+      // (catalog events arrive every few seconds during a scan) would then
+      // never load and keep its skeleton. The next generation's fetchQuery
+      // joins that request and takes its answer.
       loadGenerationRef.current += 1;
       activeIds.forEach((sectionId) => {
-        void queryClient.cancelQueries({ queryKey: sectionKeys.homeItems(sectionId) });
+        const queryKey = sectionKeys.homeItems(sectionId);
+        if (queryClient.getQueryData(queryKey) === undefined) return;
+        void queryClient.cancelQueries({ queryKey });
       });
     };
   }, [cacheResetKey, layout, queryClient]);
