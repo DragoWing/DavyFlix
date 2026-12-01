@@ -209,10 +209,10 @@ func (t *WhisperTranscriber) transcribeIncremental(
 	pivot := incrementalPivotStart(req.StartPosition, req.DurationSeconds, chunkSeconds)
 	total := estimatedChunkTotal(req.DurationSeconds, chunkSeconds)
 
-	pool := newChunkPool(ctx, req.Parallel)
+	pool, poolCtx := newChunkPool(ctx, req.Parallel)
 	defer pool.stop()
 	process := func(chunk playback.AudioChunk, chunkOffset float64) error {
-		return pool.run(func(ctx context.Context) ([]SubtitleCue, string, error) {
+		return pool.run(poolCtx, func(ctx context.Context) ([]SubtitleCue, string, error) {
 			cues, lang, err := t.transcribeChunk(ctx, chunk, req.LanguageHint, timeout, chunkOffset)
 			if err != nil {
 				return nil, "", fmt.Errorf("transcribe chunk at %.3fs: %w", chunk.Start, err)
@@ -238,16 +238,8 @@ func (t *WhisperTranscriber) transcribeIncremental(
 		}
 	}
 	if pivot > 0 && pool.firstErr() == nil {
-		wrap := func(chunk playback.AudioChunk) error {
-			if chunk.Start >= pivot {
-				return errStopIncrementalPass
-			}
-			return process(chunk, startOffset)
-		}
-		if err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, 0, chunkSeconds, wrap); err != nil {
-			if !errors.Is(err, errStopIncrementalPass) {
-				return nil, "", err
-			}
+		if err := t.runWrapPass(ctx, req, dir, ffmpegPath, pivot, chunkSeconds, startOffset, process); err != nil {
+			return nil, "", err
 		}
 	}
 
@@ -259,6 +251,30 @@ func (t *WhisperTranscriber) transcribeIncremental(
 		return nil, detected, ErrNoSpeech
 	}
 	return all, detected, nil
+}
+
+// runWrapPass transcribes the part before the playhead pivot, from the start
+// of the file, once the pass from the pivot has finished.
+func (t *WhisperTranscriber) runWrapPass(
+	ctx context.Context,
+	req TranscribeJobRequest,
+	dir, ffmpegPath string,
+	pivot float64,
+	chunkSeconds int,
+	startOffset float64,
+	process func(playback.AudioChunk, float64) error,
+) error {
+	wrap := func(chunk playback.AudioChunk) error {
+		if chunk.Start >= pivot {
+			return errStopIncrementalPass
+		}
+		return process(chunk, startOffset)
+	}
+	err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, 0, chunkSeconds, wrap)
+	if errors.Is(err, errStopIncrementalPass) {
+		return nil
+	}
+	return err
 }
 
 func (t *WhisperTranscriber) runIncrementalPass(
