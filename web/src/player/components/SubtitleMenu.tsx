@@ -1,11 +1,20 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import { Captions, CaptionsOff, Languages, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { SubtitleSearchModal } from "./SubtitleSearchModal";
 import { SubtitleTranslateModal } from "./SubtitleTranslateModal";
 import { SubtitleAppearancePanel } from "./SubtitleAppearancePanel";
+import {
+  AI_DUTCH_FAILED,
+  AI_DUTCH_LABEL,
+  AI_DUTCH_SELECTED,
+  AI_DUTCH_STARTED,
+  planDutchAiSubtitles,
+  startDutchAiSubtitles,
+} from "./davyflixAiSubtitles";
 import { playerV2 } from "../player-v2";
 import { getLanguageName } from "../utils/languageNames";
 import { sortSubtitlesBySource } from "../utils/subtitleSort";
@@ -133,6 +142,61 @@ export function SubtitleMenu({
     restartDiscovery();
     onRetryDiscovery?.();
   }, [onRetryDiscovery, restartDiscovery]);
+
+  // DavyFlix: one click to Dutch subtitles. An existing Dutch track is
+  // selected; otherwise the server translates a text track or transcribes the
+  // audio, and the player shows and selects the result as it arrives.
+  const dutchAiBusy = useRef(false);
+  const handleDutchAi = useCallback(async () => {
+    if (!mediaFileId || !playerConfig || dutchAiBusy.current) return;
+    setOpen(false);
+    const plan = planDutchAiSubtitles({
+      tracks,
+      audioTracks,
+      translateEnabled: aiEnabled,
+      transcribeEnabled: aiTranscribeEnabled,
+    });
+    if (plan.kind === "existing") {
+      onSelect(plan.index);
+      toast.info(AI_DUTCH_SELECTED);
+      return;
+    }
+    if (plan.kind === "unavailable") {
+      // The dialog explains what the server is missing.
+      setTranslateOpen(true);
+      return;
+    }
+    dutchAiBusy.current = true;
+    try {
+      const { jobId, resultSubtitleId } = await startDutchAiSubtitles({
+        plan,
+        mediaFileId,
+        playerConfig,
+        tracks,
+        audioTracks,
+        translateEnabled: aiEnabled,
+        sessionId,
+        startPosition: getSubtitleStartPosition?.() ?? 0,
+      });
+      onSubtitleJobAccepted?.(jobId, resultSubtitleId);
+      toast.info(resultSubtitleId ? AI_DUTCH_SELECTED : AI_DUTCH_STARTED);
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : AI_DUTCH_FAILED);
+    } finally {
+      dutchAiBusy.current = false;
+    }
+  }, [
+    mediaFileId,
+    playerConfig,
+    tracks,
+    audioTracks,
+    aiEnabled,
+    aiTranscribeEnabled,
+    onSelect,
+    onSubtitleJobAccepted,
+    sessionId,
+    getSubtitleStartPosition,
+  ]);
 
   // Discover whether the server has AI subtitle translation configured, so we
   // only surface the entry point when it can actually do something. This is a
@@ -482,6 +546,17 @@ export function SubtitleMenu({
                 included; the dialog explains when the server can't run it. */}
             {mediaFileId && playerConfig && (
               <button
+                role="menuitem"
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm font-medium text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+                onClick={() => void handleDutchAi()}
+              >
+                <Languages className="h-3.5 w-3.5 text-white/70" />
+                {AI_DUTCH_LABEL}
+              </button>
+            )}
+            {mediaFileId && playerConfig && (
+              <button
                 ref={(el) => {
                   menuItemsRef.current[menuItemIndex + 2] = el;
                 }}
@@ -528,6 +603,10 @@ export function SubtitleMenu({
             isOpen={searchOpen}
             onlineSearchEnabled={onlineSearchEnabled}
             onClose={() => setSearchOpen(false)}
+            onGenerateDutchAi={() => {
+              setSearchOpen(false);
+              void handleDutchAi();
+            }}
             onSubtitleDownloaded={(subtitle) => {
               setSearchOpen(false);
               if (subtitle) subtitleSync?.remember(subtitle);

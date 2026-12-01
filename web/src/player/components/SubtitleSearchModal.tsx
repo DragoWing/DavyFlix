@@ -10,6 +10,7 @@ import { canonicalLanguageWireValue } from "@/lib/languageNames";
 import type { StoredSubtitle } from "../utils/subtitleSync";
 import { formatLocale } from "@/lib/appLocale";
 import { useT } from "@/i18n";
+import { AI_DUTCH_LABEL } from "./davyflixAiSubtitles";
 
 /** Glyph on the close button, which carries a translated label. */
 const CLOSE_GLYPH = "✕";
@@ -33,6 +34,8 @@ interface SubtitleSearchModalProps {
   onDownloadStarted?: () => void;
   /** False hides the online-search section; manual upload stays available. */
   onlineSearchEnabled?: boolean;
+  /** DavyFlix: starts Dutch AI subtitles from this dialog. */
+  onGenerateDutchAi?: () => void;
 }
 
 interface ProviderInfo {
@@ -61,6 +64,7 @@ export function SubtitleSearchModal({
   onSubtitleDownloaded,
   onDownloadStarted,
   onlineSearchEnabled = true,
+  onGenerateDutchAi,
 }: SubtitleSearchModalProps) {
   const t = useT();
   const [selectedLang, setSelectedLang] = useState("en");
@@ -301,6 +305,18 @@ export function SubtitleSearchModal({
             {CLOSE_GLYPH}
           </button>
         </div>
+
+        {onGenerateDutchAi && (
+          <div className="border-b border-white/10 px-4 py-3">
+            <button
+              type="button"
+              className="w-full rounded bg-white/15 px-3 py-2 text-sm font-medium text-white hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+              onClick={onGenerateDutchAi}
+            >
+              {AI_DUTCH_LABEL}
+            </button>
+          </div>
+        )}
 
         <SubtitleUploadForm
           mediaFileId={mediaFileId}
