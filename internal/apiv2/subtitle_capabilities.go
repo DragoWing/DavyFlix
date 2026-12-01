@@ -26,6 +26,9 @@ type SubtitleAIStatus struct {
 	Capability
 	Enabled           bool `json:"enabled"`
 	TranscribeEnabled bool `json:"transcribe_enabled"`
+	// DavyFlix: why each feature is unavailable; omitted when it is ready.
+	TranslateReason  string `json:"translate_reason,omitempty" enum:"disabled,no_provider,no_model,provider_error" doc:"Why subtitle translation is unavailable"`
+	TranscribeReason string `json:"transcribe_reason,omitempty" enum:"disabled,no_provider,no_model,provider_error" doc:"Why audio transcription is unavailable"`
 }
 
 type SubtitleProviderStatusOutput struct {
@@ -57,6 +60,6 @@ func registerSubtitleCapabilities(reg *Registry) {
 		if reg.deps.SubtitleAI != nil {
 			view = reg.deps.SubtitleAI.SubtitleAIStatus(ctx)
 		}
-		return &SubtitleAIStatusOutput{Body: SubtitleAIStatus{Capability: Capability{State: configuredEnabledCapabilityState(reg.deps.SubtitleAI != nil, view.Enabled || view.TranscribeEnabled)}, Enabled: view.Enabled, TranscribeEnabled: view.TranscribeEnabled}}, nil
+		return &SubtitleAIStatusOutput{Body: SubtitleAIStatus{Capability: Capability{State: configuredEnabledCapabilityState(reg.deps.SubtitleAI != nil, view.Enabled || view.TranscribeEnabled)}, Enabled: view.Enabled, TranscribeEnabled: view.TranscribeEnabled, TranslateReason: view.TranslateReason, TranscribeReason: view.TranscribeReason}}, nil
 	})
 }

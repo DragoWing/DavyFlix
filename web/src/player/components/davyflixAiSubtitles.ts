@@ -14,6 +14,65 @@ export const AI_DUTCH_STARTED = "Nederlandse ondertiteling wordt gemaakt. Hij ve
 export const AI_DUTCH_SELECTED = "Nederlandse ondertiteling staat aan.";
 export const AI_DUTCH_FAILED = "Nederlandse AI-ondertiteling kon niet starten.";
 
+/** Server status of the AI subtitle features, with the reason each one is off. */
+export interface AiSubtitleStatus {
+  translateEnabled: boolean;
+  transcribeEnabled: boolean;
+  translateReason?: string;
+  transcribeReason?: string;
+}
+
+/**
+ * Reads the server's AI subtitle status. A failed probe fails open: the server
+ * still refuses a job it cannot run, and that error is more useful to show
+ * than a guess that the features are off.
+ */
+export async function fetchAiSubtitleStatus(playerConfig: PlayerConfig): Promise<AiSubtitleStatus> {
+  try {
+    const res = await playerV2(playerConfig, "GET /api/v2/subtitles/ai/status", {});
+    return {
+      translateEnabled: Boolean(res?.enabled),
+      transcribeEnabled: Boolean(res?.transcribe_enabled),
+      translateReason: res?.translate_reason,
+      transcribeReason: res?.transcribe_reason,
+    };
+  } catch {
+    return { translateEnabled: true, transcribeEnabled: true };
+  }
+}
+
+const TRANSLATE_REASONS: Record<string, string> = {
+  disabled:
+    "Vertalen staat uit: zet Admin → AI Services → Features → Subtitle translation aan en sla op.",
+  no_provider:
+    "Vertalen kan niet: kies onder Admin → AI Services een tekstprovider (bijv. Google Gemini) en sla op.",
+  no_model: "Vertalen kan niet: vul onder Admin → AI Services een tekstmodel in en sla op.",
+  provider_error:
+    "Vertalen kan niet: de instellingen van de tekstprovider zijn niet te lezen. Sla ze opnieuw op.",
+};
+const TRANSCRIBE_REASONS: Record<string, string> = {
+  disabled:
+    "Audio omzetten staat uit: zet Admin → AI Services → Features → Subtitle transcription aan en sla op.",
+  no_provider:
+    "Audio omzetten kan niet: kies onder Admin → AI Services een spraakprovider (Whisper) en sla op.",
+  no_model:
+    "Audio omzetten kan niet: vul onder Admin → AI Services een spraakmodel in (bijv. whisper-1) en sla op.",
+  provider_error:
+    "Audio omzetten kan niet: de instellingen van de spraakprovider zijn niet te lezen.",
+};
+
+/** Explains, per feature, why the server cannot make AI subtitles. */
+export function aiSubtitlesOffReasons(status: Partial<AiSubtitleStatus>): string[] {
+  const out: string[] = [];
+  if (!status.translateEnabled && status.translateReason) {
+    out.push(TRANSLATE_REASONS[status.translateReason] ?? status.translateReason);
+  }
+  if (!status.transcribeEnabled && status.transcribeReason) {
+    out.push(TRANSCRIBE_REASONS[status.transcribeReason] ?? status.transcribeReason);
+  }
+  return out;
+}
+
 export type DutchAiPlan =
   | { kind: "existing"; index: number }
   | { kind: "translate"; sourceIndex: number }
