@@ -1540,9 +1540,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// Create subtitleRepo early — only needs DB, shared with playback handler and subtitle search handler.
 	var subtitleRepo *subtitles.PgRepository
 	var subtitleManager *subtitles.Manager
-	if deps.DB != nil && deps.S3Public != nil {
+	if subtitleManagerBlobs := subtitleManagerStore(deps.S3Public, deps.Blobs.Assets); deps.DB != nil && subtitleManagerBlobs != nil {
 		subtitleRepo = subtitles.NewPgRepository(deps.DB, deps.SecretCipher)
-		subtitleManager = subtitles.NewManager(subtitleRepo, blobstore.NewByteStore(blobstore.NewS3(deps.S3Public)))
+		subtitleManager = subtitles.NewManager(subtitleRepo, blobstore.NewByteStore(subtitleManagerBlobs))
 
 		// Load provider configs from DB and register enabled providers.
 		providerConfigs, _ := subtitleRepo.ListProviderConfigs(deps.AppContext)
