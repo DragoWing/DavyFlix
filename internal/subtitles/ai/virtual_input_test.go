@@ -48,18 +48,16 @@ func TestRunTranscribeResolvesVirtualInput(t *testing.T) {
 
 			svc.runTranscribe(context.Background(), &Job{ID: 1, MediaFileID: 10, Kind: JobKindTranscribe, SourceIndex: -1})
 
-			if tc.wantFailure != "" {
-				if len(repo.failures) != 1 || repo.failures[0].message != tc.wantFailure {
-					t.Fatalf("failures = %#v, want %q", repo.failures, tc.wantFailure)
-				}
-			} else {
-				if len(repo.failures) != 0 {
-					t.Fatalf("unexpected failures: %#v", repo.failures)
-				}
-				if transcriber.lastReq.FilePath != tc.wantPath || transcriber.lastReq.AudioTrackIndex != 0 {
-					t.Fatalf("transcriber got path %q track %d, want %q track 0",
-						transcriber.lastReq.FilePath, transcriber.lastReq.AudioTrackIndex, tc.wantPath)
-				}
+			gotFailure := ""
+			if len(repo.failures) > 0 {
+				gotFailure = repo.failures[0].message
+			}
+			if len(repo.failures) > 1 || gotFailure != tc.wantFailure {
+				t.Fatalf("failures = %#v, want %q", repo.failures, tc.wantFailure)
+			}
+			if transcriber.lastReq.FilePath != tc.wantPath || transcriber.lastReq.AudioTrackIndex != 0 {
+				t.Fatalf("transcriber got path %q track %d, want %q track 0",
+					transcriber.lastReq.FilePath, transcriber.lastReq.AudioTrackIndex, tc.wantPath)
 			}
 			if tc.resolver != nil && tc.resolver.released != tc.wantReleased {
 				t.Fatalf("relay released %d times, want %d", tc.resolver.released, tc.wantReleased)
