@@ -79,6 +79,9 @@ func (h *SubtitleAIHandler) HandleStatus(w http.ResponseWriter, r *http.Request)
 type SubtitleAIStatusView struct {
 	Enabled           bool `json:"enabled"`
 	TranscribeEnabled bool `json:"transcribe_enabled"`
+	// DavyFlix: why each feature is unavailable ("" when it is ready).
+	TranslateReason  string `json:"translate_reason,omitempty"`
+	TranscribeReason string `json:"transcribe_reason,omitempty"`
 }
 
 // SubtitleAIStatus reports configured engine capabilities without starting work.
@@ -86,7 +89,14 @@ func (h *SubtitleAIHandler) SubtitleAIStatus(ctx context.Context) SubtitleAIStat
 	if h == nil || h.service == nil {
 		return SubtitleAIStatusView{}
 	}
-	return SubtitleAIStatusView{Enabled: h.service.Enabled(ctx), TranscribeEnabled: h.service.TranscribeEnabled()}
+	view := SubtitleAIStatusView{Enabled: h.service.Enabled(ctx), TranscribeEnabled: h.service.TranscribeEnabled()}
+	if !view.Enabled {
+		view.TranslateReason = h.service.TranslateBlocker(ctx)
+	}
+	if !view.TranscribeEnabled {
+		view.TranscribeReason = h.service.TranscribeBlocker()
+	}
+	return view
 }
 
 // WriteSubtitleAIDisabledStatus answers the AI status capability probe with a

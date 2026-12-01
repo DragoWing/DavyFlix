@@ -30,6 +30,8 @@ interface SubtitleTranslateModalProps {
   audioTracks?: PlayerAudioTrack[];
   translateEnabled?: boolean;
   transcribeEnabled?: boolean;
+  /** DavyFlix: why the server has AI subtitles off, one line per feature. */
+  offReasons?: string[];
   isOpen: boolean;
   onSubtitleJobAccepted?: (jobId: string, resultSubtitleId?: string) => void;
   sessionId?: string;
@@ -55,6 +57,7 @@ export function SubtitleTranslateModal({
   audioTracks,
   translateEnabled = true,
   transcribeEnabled = false,
+  offReasons,
   isOpen,
   onSubtitleJobAccepted,
   sessionId,
@@ -296,7 +299,13 @@ export function SubtitleTranslateModal({
           )}
 
           {!translateEnabled && !transcribeEnabled ? (
-            <p className="py-4 text-center text-xs text-white/50">{AI_SUBTITLES_OFF}</p>
+            <div className="space-y-2 py-4 text-center text-xs text-white/50">
+              {offReasons?.length ? (
+                offReasons.map((reason) => <p key={reason}>{reason}</p>)
+              ) : (
+                <p>{AI_SUBTITLES_OFF}</p>
+              )}
+            </div>
           ) : !canTranslate && !canTranscribe ? (
             <p className="py-4 text-center text-xs text-white/50">
               {t("web.subtitles.translate.noSource")}

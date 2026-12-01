@@ -12,8 +12,11 @@ import {
   AI_DUTCH_LABEL,
   AI_DUTCH_SELECTED,
   AI_DUTCH_STARTED,
+  aiSubtitlesOffReasons,
+  fetchAiSubtitleStatus,
   planDutchAiSubtitles,
   startDutchAiSubtitles,
+  type AiSubtitleStatus,
 } from "./davyflixAiSubtitles";
 import { playerV2 } from "../player-v2";
 import { getLanguageName } from "../utils/languageNames";
@@ -119,8 +122,13 @@ export function SubtitleMenu({
   const menuOpen = open && !locked;
   const [searchOpen, setSearchOpen] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiTranscribeEnabled, setAiTranscribeEnabled] = useState(false);
+  const [aiStatus, setAiStatus] = useState<AiSubtitleStatus>({
+    translateEnabled: false,
+    transcribeEnabled: false,
+  });
+  const aiStatusLoaded = useRef(false);
+  const aiEnabled = aiStatus.translateEnabled;
+  const aiTranscribeEnabled = aiStatus.transcribeEnabled;
   const [onlineSearchEnabled, setOnlineSearchEnabled] = useState(true);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -150,12 +158,13 @@ export function SubtitleMenu({
   const handleDutchAi = useCallback(async () => {
     if (!mediaFileId || !playerConfig || dutchAiBusy.current) return;
     setOpen(false);
-    const plan = planDutchAiSubtitles({
-      tracks,
-      audioTracks,
-      translateEnabled: aiEnabled,
-      transcribeEnabled: aiTranscribeEnabled,
-    });
+    dutchAiBusy.current = true;
+    // Ask the server again: the admin may have changed the features since
+    // the player opened.
+    const status = await fetchAiSubtitleStatus(playerConfig);
+    setAiStatus(status);
+    dutchAiBusy.current = false;
+    const plan = planDutchAiSubtitles({ tracks, audioTracks, ...status });
     if (plan.kind === "existing") {
       onSelect(plan.index);
       toast.info(AI_DUTCH_SELECTED);
@@ -174,7 +183,7 @@ export function SubtitleMenu({
         playerConfig,
         tracks,
         audioTracks,
-        translateEnabled: aiEnabled,
+        translateEnabled: status.translateEnabled,
         sessionId,
         startPosition: getSubtitleStartPosition?.() ?? 0,
       });
@@ -190,36 +199,27 @@ export function SubtitleMenu({
     playerConfig,
     tracks,
     audioTracks,
-    aiEnabled,
-    aiTranscribeEnabled,
     onSelect,
     onSubtitleJobAccepted,
     sessionId,
     getSubtitleStartPosition,
   ]);
 
-  // Discover whether the server has AI subtitle translation configured, so we
-  // only surface the entry point when it can actually do something. This is a
-  // server-wide capability, so we fetch it once per session (keyed on the stable
-  // playerConfig) rather than re-checking on every file change.
+  // Discover whether the server has AI subtitles configured. DavyFlix asks
+  // again whenever the menu or the AI dialog opens, so a feature an admin
+  // just switched on shows without reloading the page.
   useEffect(() => {
-    if (!playerConfig) return;
+    if (!playerConfig || (!menuOpen && !translateOpen && aiStatusLoaded.current)) return;
     let cancelled = false;
-    playerV2(playerConfig, "GET /api/v2/subtitles/ai/status", {})
-      .then((res) => {
-        if (cancelled) return;
-        setAiEnabled(Boolean(res?.enabled));
-        setAiTranscribeEnabled(Boolean(res?.transcribe_enabled));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setAiEnabled(false);
-        setAiTranscribeEnabled(false);
-      });
+    void fetchAiSubtitleStatus(playerConfig).then((status) => {
+      if (cancelled) return;
+      aiStatusLoaded.current = true;
+      setAiStatus(status);
+    });
     return () => {
       cancelled = true;
     };
-  }, [playerConfig]);
+  }, [playerConfig, menuOpen, translateOpen]);
 
   // Online subtitle search is likewise a server-wide capability. Unlike AI this
   // fails open: only an explicit enabled:false hides it, so older servers and
@@ -625,6 +625,7 @@ export function SubtitleMenu({
           audioTracks={audioTracks}
           translateEnabled={aiEnabled}
           transcribeEnabled={aiTranscribeEnabled}
+          offReasons={aiSubtitlesOffReasons(aiStatus)}
           isOpen={translateOpen}
           sessionId={sessionId}
           getStartPosition={getSubtitleStartPosition}

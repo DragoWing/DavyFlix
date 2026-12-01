@@ -36156,6 +36156,16 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
       transcribe_enabled: boolean;
+      /**
+       * @description Why audio transcription is unavailable
+       * @enum {string}
+       */
+      transcribe_reason?: "disabled" | "no_provider" | "no_model" | "provider_error";
+      /**
+       * @description Why subtitle translation is unavailable
+       * @enum {string}
+       */
+      translate_reason?: "disabled" | "no_provider" | "no_model" | "provider_error";
     };
     SubtitleAppearanceDeviceOverride: {
       /**

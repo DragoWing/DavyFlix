@@ -54477,6 +54477,26 @@
           },
           "transcribe_enabled": {
             "type": "boolean"
+          },
+          "transcribe_reason": {
+            "description": "Why audio transcription is unavailable",
+            "enum": [
+              "disabled",
+              "no_provider",
+              "no_model",
+              "provider_error"
+            ],
+            "type": "string"
+          },
+          "translate_reason": {
+            "description": "Why subtitle translation is unavailable",
+            "enum": [
+              "disabled",
+              "no_provider",
+              "no_model",
+              "provider_error"
+            ],
+            "type": "string"
           }
         },
         "required": [
