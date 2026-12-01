@@ -108,6 +108,8 @@ import { isTimeBuffered } from "../utils/bufferPolicy";
 import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
+import { preferredSubtitleUpgrade } from "../utils/davyflixPreferredSubtitle";
+import { useAutoSubtitleFetch } from "./davyflixAutoSubtitles";
 import { buildWarmTransportRouteKey } from "../utils/warmTransport";
 import {
   markerOccurrenceAtTime,
@@ -1125,6 +1127,10 @@ export function VideoPlayer({
   // row already names what the plan committed.
   const reconciledSubtitlePlanRef = useRef<{ planId: string; index: number } | null>(null);
   const subtitleSelectionWasManualRef = useRef(false);
+  // DavyFlix: set only when the viewer picks a subtitle or Off themselves, so
+  // a late track in the preferred language can still replace an automatic pick.
+  const viewerChoseSubtitleRef = useRef(false);
+  const subtitleUpgradeRefusedSessionRef = useRef<string | null>(null);
   const subtitleSelectionWasManualOffRef = useRef(false);
   const consumedInitialSubtitleErrorKeyRef = useRef<string | null>(null);
   const lastContentIdRef = useRef(contentId);
@@ -2719,6 +2725,7 @@ export function VideoPlayer({
   // -- Subtitle toggle callback --
   const toggleCaptions = useCallback(() => {
     subtitleSelectionWasManualRef.current = true;
+    viewerChoseSubtitleRef.current = true;
     setPendingStoredSubtitle(null);
     if (activeSubtitleIndex !== null) {
       subtitleSelectionWasManualOffRef.current = true;
@@ -2744,6 +2751,7 @@ export function VideoPlayer({
   const handleSubtitleSelect = useCallback(
     (index: number | null, inventoryTrack?: SubtitleInventoryItemV3) => {
       subtitleSelectionWasManualRef.current = true;
+      viewerChoseSubtitleRef.current = true;
       subtitleSelectionWasManualOffRef.current = index === null;
       const selectedTrack =
         index !== null && index !== LIVE_SUBTITLE_INDEX
@@ -6052,6 +6060,8 @@ export function VideoPlayer({
   useEffect(() => {
     if (requestedSubtitleTrackChangeRef.current && replanError && !replanning) {
       subtitleSelectionWasManualRef.current = true;
+      // DavyFlix: no preferred-language upgrade either until the next session.
+      subtitleUpgradeRefusedSessionRef.current = sessionId;
       subtitleSelectionWasManualOffRef.current = false;
       // The refused pick is no longer the viewer's intent. Leaving it pending
       // would let the outbound effect re-resolve and re-send the rejected track
@@ -6081,6 +6091,7 @@ export function VideoPlayer({
     replanError,
     replanErrorTitle,
     replanning,
+    sessionId,
   ]);
 
   // A successful replan is authoritative for the marker. The inventory can be
@@ -6331,6 +6342,7 @@ export function VideoPlayer({
 
   useEffect(() => {
     if (contentId && lastContentIdRef.current && lastContentIdRef.current !== contentId) {
+      viewerChoseSubtitleRef.current = false;
       if (!initialSubtitleError) {
         subtitleSelectionWasManualRef.current = false;
         subtitleSelectionWasManualOffRef.current = false;
@@ -6421,6 +6433,53 @@ export function VideoPlayer({
     selectedVersion,
     sessionId,
   ]);
+
+  // DavyFlix: a subtitle in the preferred language that arrives after start
+  // (external or downloaded, or a virtual stream's inventory that grows once
+  // the source resolves) replaces an automatic pick in another language.
+  useEffect(() => {
+    if (subtitleSelectionWasManualOffRef.current) return;
+    if (sessionId && subtitleUpgradeRefusedSessionRef.current === sessionId) return;
+    const audioLang =
+      (activeAudioIndex != null ? audioTracks[activeAudioIndex]?.language?.trim() : null) ||
+      resolveVersionAudioLanguage(selectedVersion, activeAudioIndex);
+    const upgrade = preferredSubtitleUpgrade({
+      tracks: effectiveSubtitleTracks,
+      activeIndex: activeSubtitleIndex,
+      preferredLanguage: preferredSubtitleLanguage,
+      mode: normalizeSubtitleMode(subtitleMode),
+      audioLanguage: audioLang,
+      viewerChose: viewerChoseSubtitleRef.current,
+    });
+    if (upgrade === null || upgrade === activeSubtitleIndex) return;
+    setActiveSubtitleIndex(upgrade);
+    lastSubtitleIndexRef.current = upgrade;
+  }, [
+    activeSubtitleIndex,
+    effectiveSubtitleTracks,
+    preferredSubtitleLanguage,
+    subtitleMode,
+    audioTracks,
+    activeAudioIndex,
+    selectedVersion,
+    sessionId,
+  ]);
+
+  // DavyFlix: no subtitle in the preferred language at all? Search the
+  // subtitle providers in the background and download the best match; the
+  // refreshed inventory then lets the effect above select it.
+  useAutoSubtitleFetch({
+    playerConfig,
+    mediaFileId: activeFileId ?? undefined,
+    tracks: effectiveSubtitleTracks,
+    preferredLanguage:
+      normalizeSubtitleMode(subtitleMode) === "off" ? null : preferredSubtitleLanguage,
+    ready: isPlayerReady && !isDetached && !inventoryPending && !subtitleInventoryProvisional,
+    onDownloaded: (subtitle) => {
+      if (subtitle) subtitleSync.remember(subtitle);
+      onRefreshSubtitles?.(getSubtitleStartPosition());
+    },
+  });
 
   // -- Control callbacks --
   const setPlayback = useCallback(

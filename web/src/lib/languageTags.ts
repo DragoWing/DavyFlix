@@ -11,6 +11,9 @@ export function canonicalLanguageTag(value: string): string | null {
     spanish: "es",
     french: "fr",
     german: "de",
+    // DavyFlix: addon subtitles often name Dutch instead of coding it.
+    dutch: "nl",
+    nederlands: "nl",
     portuguese: "pt",
     "brazilian portuguese": "pt-BR",
     "portuguese (brazil)": "pt-BR",
