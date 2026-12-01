@@ -182,6 +182,7 @@ func audioChunkExtractionArgs(
 	if startSec > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(startSec, 'f', 3, 64))
 	}
+	args = append(args, httpInputArgs(filePath)...)
 	args = append(args,
 		"-i", filePath,
 		"-vn", "-sn", "-dn",
@@ -196,6 +197,22 @@ func audioChunkExtractionArgs(
 		"-y", outPattern,
 	)
 	return args
+}
+
+// httpInputArgs makes ffmpeg reconnect when an HTTP(S) input drops mid-read.
+// DavyFlix: virtual (debrid) streams are read through the relay over HTTP, and
+// one dropped connection otherwise ends the whole extraction partway through.
+func httpInputArgs(filePath string) []string {
+	lower := strings.ToLower(filePath)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		return nil
+	}
+	return []string{
+		"-reconnect", "1",
+		"-reconnect_streamed", "1",
+		"-reconnect_on_network_error", "1",
+		"-reconnect_delay_max", "30",
+	}
 }
 
 func audioExtractionFFmpegBinary(ffmpegPath string) string {

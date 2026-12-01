@@ -28,6 +28,9 @@ const (
 	// cue; the 15s floor bounds request count and boundary word-clips.
 	defaultASRChunkSeconds = 600
 	minASRChunkSeconds     = 15
+	// DavyFlix: chunk length and concurrency for background (parallel) jobs.
+	parallelASRChunkSeconds = 120
+	backgroundASRParallel   = 3
 	// Per-chunk request timeout: 3× realtime accommodates local Whisper
 	// servers on modest hardware.
 	asrChunkTimeoutFactor = 3
@@ -53,6 +56,9 @@ type TranscribeJobRequest struct {
 	DurationSeconds float64 // optional media duration for incremental progress
 	ChunkSeconds    int     // optional per-job override; 0 uses configured default
 	Incremental     bool    // stream extraction chunks instead of extracting whole file first
+	// Parallel, when above 1, transcribes up to that many incremental chunks
+	// at once while ffmpeg keeps cutting (DavyFlix: background jobs).
+	Parallel int
 }
 
 // Transcriber converts an audio track into subtitle cues. The built-in
@@ -144,6 +150,11 @@ func (t *WhisperTranscriber) transcribe(ctx context.Context, req TranscribeJobRe
 		chunkSeconds = req.ChunkSeconds
 	}
 	chunkSeconds = clampASRChunkSeconds(chunkSeconds)
+	if req.Parallel > 1 && chunkSeconds > parallelASRChunkSeconds {
+		// Small chunks reach the speech provider while ffmpeg is still
+		// reading the stream, and several can be in flight at once.
+		chunkSeconds = parallelASRChunkSeconds
+	}
 
 	// Audio streams can start after the container's timeline origin (TS
 	// remuxes especially); Whisper times are relative to the first audio
@@ -198,23 +209,20 @@ func (t *WhisperTranscriber) transcribeIncremental(
 	pivot := incrementalPivotStart(req.StartPosition, req.DurationSeconds, chunkSeconds)
 	total := estimatedChunkTotal(req.DurationSeconds, chunkSeconds)
 
-	var all []SubtitleCue
-	detected := ""
-	done := 0
+	pool, poolCtx := newChunkPool(ctx, req.Parallel)
+	defer pool.stop()
 	process := func(chunk playback.AudioChunk, chunkOffset float64) error {
-		cues, lang, err := t.transcribeChunk(ctx, chunk, req.LanguageHint, timeout, chunkOffset)
-		if err != nil {
-			return fmt.Errorf("transcribe chunk at %.3fs: %w", chunk.Start, err)
-		}
-		if detected == "" {
-			detected = lang
-		}
-		all = append(all, cues...)
-		done++
-		if onChunk != nil {
-			onChunk(cues, lang, done, progressTotal(done, total))
-		}
-		return nil
+		return pool.run(poolCtx, func(ctx context.Context) ([]SubtitleCue, string, error) {
+			cues, lang, err := t.transcribeChunk(ctx, chunk, req.LanguageHint, timeout, chunkOffset)
+			if err != nil {
+				return nil, "", fmt.Errorf("transcribe chunk at %.3fs: %w", chunk.Start, err)
+			}
+			return cues, lang, nil
+		}, func(cues []SubtitleCue, lang string, done int) {
+			if onChunk != nil {
+				onChunk(cues, lang, done, progressTotal(done, total))
+			}
+		})
 	}
 
 	firstPassHasAudio := false
@@ -229,24 +237,44 @@ func (t *WhisperTranscriber) transcribeIncremental(
 			return nil, "", err
 		}
 	}
-	if pivot > 0 {
-		wrap := func(chunk playback.AudioChunk) error {
-			if chunk.Start >= pivot {
-				return errStopIncrementalPass
-			}
-			return process(chunk, startOffset)
-		}
-		if err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, 0, chunkSeconds, wrap); err != nil {
-			if !errors.Is(err, errStopIncrementalPass) {
-				return nil, "", err
-			}
+	if pivot > 0 && pool.firstErr() == nil {
+		if err := t.runWrapPass(ctx, req, dir, ffmpegPath, pivot, chunkSeconds, startOffset, process); err != nil {
+			return nil, "", err
 		}
 	}
 
+	all, detected, err := pool.wait()
+	if err != nil {
+		return nil, "", err
+	}
 	if len(all) == 0 {
 		return nil, detected, ErrNoSpeech
 	}
 	return all, detected, nil
+}
+
+// runWrapPass transcribes the part before the playhead pivot, from the start
+// of the file, once the pass from the pivot has finished.
+func (t *WhisperTranscriber) runWrapPass(
+	ctx context.Context,
+	req TranscribeJobRequest,
+	dir, ffmpegPath string,
+	pivot float64,
+	chunkSeconds int,
+	startOffset float64,
+	process func(playback.AudioChunk, float64) error,
+) error {
+	wrap := func(chunk playback.AudioChunk) error {
+		if chunk.Start >= pivot {
+			return errStopIncrementalPass
+		}
+		return process(chunk, startOffset)
+	}
+	err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, 0, chunkSeconds, wrap)
+	if errors.Is(err, errStopIncrementalPass) {
+		return nil
+	}
+	return err
 }
 
 func (t *WhisperTranscriber) runIncrementalPass(
