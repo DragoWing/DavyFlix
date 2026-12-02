@@ -1605,3 +1605,5 @@
 # A session opened by device sign-in is recorded as such and sees and ends only itself.
 ./internal/auth TestSessionsRecordDeviceSignInDB
 ./internal/auth TestDeviceSignInMigrationMarksKeptRequestsDB
+./internal/api/handlers TestAdminHistoryMergesPlaysDB
+./migrations TestMergeAdminPlaybackHistoryPlaysMigrationPostgres

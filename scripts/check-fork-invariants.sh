@@ -206,6 +206,20 @@ else
   reject "virtual root handling missing from rootcheck, scanner.scanPaths, the mount check or main.go"
 fi
 
+# 12. Admin playback history keeps one row per play: historyBatch folds a
+# session into the play it continues and skips lone attempts under 30 s
+# (internal/api/handlers/playback_history_merge.go). Upstream's historyBatch
+# writes one row per session, so a merge in its favor brings back a dashboard
+# full of duplicate plays and partial rows.
+if grep -q 'queueHistoryMerge(batch, entry)' internal/api/handlers/playback_admin_store.go \
+  && grep -q 'isShortPlaybackAttempt(entry)' internal/api/handlers/playback_admin_store.go \
+  && grep -q 'historyPlayKeySQL' internal/api/handlers/playback_lifecycle.go \
+  && grep -q 'adminTopActivityPlaysCTE' internal/api/handlers/admin_stats_top.go; then
+  pass "admin playback history merges sessions into plays"
+else
+  reject "play merging missing from historyBatch, RecordEnd or the top-activity plays count"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

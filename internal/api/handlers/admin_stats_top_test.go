@@ -89,7 +89,9 @@ func TestAdminTopActivityProviderInvalidateClearsEveryVariant(t *testing.T) {
 // history row per episode; those rows, and single-item marks from Silo or
 // Jellyfin clients, are not plays (#1743). Every playback stop writes a row, so
 // a title watched in several sittings has an incomplete row per sitting; only
-// the sitting that finished it is a play.
+// the sitting that finished it is a play. DavyFlix: a completion within three
+// hours of the profile's previous one for the same title (a resume after a
+// stream switch, or reopening it for the credits) is the same play.
 func TestAdminTopActivityCountsFinishedPlayback(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -140,22 +142,24 @@ func TestAdminTopActivityCountsFinishedPlayback(t *testing.T) {
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO user_watch_history(id, user_id, profile_id, media_item_id, watched_at, completed, source)
-		SELECT gen_random_uuid()::text, $1, $2, item, now() - interval '1 hour', completed, source
+		SELECT gen_random_uuid()::text, $1, $2, item, now() - make_interval(hours => ago), completed, source
 		FROM (VALUES
-			('top-marks-s01e01', 'jellycompat', true),
-			('top-marks-s01e02', 'jellycompat', true),
-			('top-marks-s01e03', 'jellycompat', true),
-			('top-marks-manual', 'manual', true),
-			('top-marks-played', 'playback', true),
-			('top-marks-played', 'playback', true),
-			('top-marks-resumed', 'playback', false),
-			('top-marks-resumed', 'playback', false),
-			('top-marks-resumed', 'playback', false),
-			('top-marks-resumed', 'playback', true),
-			('top-marks-abandoned', 'playback', false),
-			('top-marks-abandoned', 'playback', false),
-			('top-marks-legacy', 'legacy', true)
-		) AS rows(item, source, completed)`, userID, profileID); err != nil {
+			('top-marks-s01e01', 'jellycompat', true, 1),
+			('top-marks-s01e02', 'jellycompat', true, 1),
+			('top-marks-s01e03', 'jellycompat', true, 1),
+			('top-marks-manual', 'manual', true, 1),
+			('top-marks-played', 'playback', true, 1),
+			('top-marks-played', 'playback', true, 6),
+			('top-marks-switched', 'playback', true, 1),
+			('top-marks-switched', 'playback', true, 2),
+			('top-marks-resumed', 'playback', false, 1),
+			('top-marks-resumed', 'playback', false, 1),
+			('top-marks-resumed', 'playback', false, 1),
+			('top-marks-resumed', 'playback', true, 1),
+			('top-marks-abandoned', 'playback', false, 1),
+			('top-marks-abandoned', 'playback', false, 1),
+			('top-marks-legacy', 'legacy', true, 1)
+		) AS rows(item, source, completed, ago)`, userID, profileID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -167,10 +171,10 @@ func TestAdminTopActivityCountsFinishedPlayback(t *testing.T) {
 	for _, title := range activity.Titles {
 		titles = append(titles, fmt.Sprintf("%s=%d", title.MediaItemID, title.Plays))
 	}
-	if got, want := strings.Join(titles, ","), "top-marks-played=2,top-marks-legacy=1,top-marks-resumed=1"; got != want {
-		t.Errorf("titles = %s, want %s; marks and unfinished sittings are not plays", got, want)
+	if got, want := strings.Join(titles, ","), "top-marks-played=2,top-marks-legacy=1,top-marks-resumed=1,top-marks-switched=1"; got != want {
+		t.Errorf("titles = %s, want %s; marks, unfinished sittings and resumed plays are not plays", got, want)
 	}
-	if len(activity.Profiles) != 1 || activity.Profiles[0].Plays != 4 {
-		t.Errorf("profiles = %+v, want one profile with 4 plays", activity.Profiles)
+	if len(activity.Profiles) != 1 || activity.Profiles[0].Plays != 5 {
+		t.Errorf("profiles = %+v, want one profile with 5 plays", activity.Profiles)
 	}
 }

@@ -126,7 +126,10 @@ func (h *AdminHandler) ListAdminPlaybackHistoryPage(ctx context.Context, filter 
 		add("h.ended_at < ", *filter.EndedBefore)
 	}
 	if filter.SessionID != "" {
-		add("h.session_id = ", filter.SessionID)
+		// A session merged into an earlier play reads that play's row.
+		args = append(args, filter.SessionID)
+		n := strconv.Itoa(len(args))
+		conditions = append(conditions, "h.session_id = COALESCE((SELECT m.play_session_id FROM admin_playback_history_merges m WHERE m.session_id = $"+n+"), $"+n+")")
 	}
 	if after != nil {
 		args = append(args, after.EndedAt, after.SessionID)

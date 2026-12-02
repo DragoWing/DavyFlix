@@ -51,7 +51,7 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
-	abs_bookmarks access_groups admin_dashboard_layouts admin_playback_history anime_ids
+	abs_bookmarks access_groups admin_dashboard_layouts admin_playback_history admin_playback_history_merges anime_ids
 	audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config

@@ -45,6 +45,27 @@ const (
 // provider's imported backlog as local plays.
 const adminTopActivityPlayFilter = `h.completed AND COALESCE(h.source, 'legacy') IN ('legacy', 'playback')`
 
+// adminTopActivityPlaysCTE is the plays CTE both leaderboards count, with $1
+// the window in days. DavyFlix fork: a completion recorded within
+// playMergeWindow of the same profile's previous completion of the same
+// title (a play resumed after a stream switch, an error or a short close, or
+// reopened for the credits) is the same play, so only the first counts. The
+// previous completion is looked up from before the window too, so a play
+// that straddles the window's start is not counted again inside it.
+const adminTopActivityPlaysCTE = `plays AS (
+			SELECT * FROM (
+				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at,
+				       LAG(h.watched_at) OVER (
+				           PARTITION BY h.user_id, h.profile_id, h.media_item_id ORDER BY h.watched_at, h.id
+				       ) AS previous_at
+				FROM user_watch_history h
+				WHERE h.watched_at >= now() - make_interval(days => $1) - interval '3 hours'
+				  AND ` + adminTopActivityPlayFilter + `
+			) h
+			WHERE h.watched_at >= now() - make_interval(days => $1)
+			  AND (h.previous_at IS NULL OR h.watched_at - h.previous_at > interval '3 hours')
+		)`
+
 // adminTopActivityQuerier is the part of a pool or transaction the
 // leaderboard queries use.
 type adminTopActivityQuerier interface {
@@ -233,14 +254,13 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 	// The ranking is computed and limited first so the title lookup and the
 	// watched-seconds aggregate only run over the rows that survive.
 	titleRows, err := db.Query(ctx, `
-		WITH ranked AS (
+		WITH `+adminTopActivityPlaysCTE+`,
+		ranked AS (
 			SELECT COALESCE(ep.series_id, h.media_item_id) AS item_id,
 			       bool_or(ep.content_id IS NOT NULL) AS is_series,
 			       COUNT(*)::bigint AS plays
-			FROM user_watch_history h
+			FROM plays h
 			LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
-			WHERE h.watched_at >= now() - make_interval(days => $1)
-			  AND `+adminTopActivityPlayFilter+`
 			GROUP BY 1
 			ORDER BY plays DESC, item_id
 			LIMIT $2
@@ -298,13 +318,12 @@ func queryAdminTopActivity(ctx context.Context, db adminTopActivityQuerier, days
 	// profile rather than once per history row. As above, total_seconds is
 	// watched time from finalized playback sessions.
 	profileRows, err := db.Query(ctx, `
-		WITH ranked AS (
+		WITH `+adminTopActivityPlaysCTE+`,
+		ranked AS (
 			SELECT h.user_id,
 			       h.profile_id,
 			       COUNT(*)::bigint AS plays
-			FROM user_watch_history h
-			WHERE h.watched_at >= now() - make_interval(days => $1)
-			  AND `+adminTopActivityPlayFilter+`
+			FROM plays h
 			GROUP BY 1, 2
 			ORDER BY plays DESC, h.user_id, h.profile_id
 			LIMIT $2

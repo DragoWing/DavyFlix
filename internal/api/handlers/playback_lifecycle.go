@@ -205,8 +205,8 @@ func (s *PGPlaybackAdminStore) RecordEnd(ctx context.Context, entry AdminPlaybac
 		return LifecycleTransition{}, false, fmt.Errorf("recording playback history: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE admin_playback_history SET lifecycle_seq = $2
-		WHERE session_id = $1 AND lifecycle_seq IS DISTINCT FROM $2`, entry.SessionID, t.Seq); err != nil {
+		UPDATE admin_playback_history SET lifecycle_seq = GREATEST(lifecycle_seq, $2)
+		WHERE session_id = `+historyPlayKeySQL+` AND lifecycle_seq IS DISTINCT FROM GREATEST(lifecycle_seq, $2)`, entry.SessionID, t.Seq); err != nil {
 		return LifecycleTransition{}, false, fmt.Errorf("recording playback history sequence: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
