@@ -82,6 +82,15 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   geen, dan zoekt de speler één keer per bestand op de achtergrond bij de ondertitelproviders, downloadt
   de beste match en activeert die (`davyflixAutoSubtitles.ts`). Bedrading in `VideoPlayer.tsx`.
 
+## Virtuele bibliotheken (DavyFlix-afwijking)
+
+- Roots `virtual://movies` en `virtual://series` (ook `virtual:/…` na `filepath.Clean`) zijn geen
+  mappen. De rootcheck (`IsVirtualRootPath`), de scanner (`virtual_roots.go`) en Check Mount
+  controleren ze nooit op schijf; een virtuele bibliotheek krijgt alleen een waarschuwing als de
+  catalogus-addon (`virtual_library.manifest_url`) uit staat of niet antwoordt.
+- Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
+  vangt dat nu op; houd die bedrading na elke sync intact.
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar

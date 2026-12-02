@@ -935,6 +935,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryHandler.EventsHub = deps.EventsHub
 		libraryHandler.ScanRegistry = deps.ScanRegistry
 		libraryHandler.ScanQueue = deps.LibraryScanQueue
+		if settingsRepo != nil {
+			// DavyFlix: Check Mount tests virtual:// roots against the catalog addon.
+			libraryHandler.VirtualCatalogCheck = virtuallibrary.CatalogChecker{Settings: settingsRepo}.Check
+		}
 		libraryHandler.RealtimeMonitor = deps.LibraryMonitor
 		libraryHandler.Trickplay = deps.Trickplay
 		if deps.TaskManager != nil {

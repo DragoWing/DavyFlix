@@ -77,6 +77,9 @@ type LibraryHandler struct {
 	// BoxSets, when set, looks up the TMDB collections of a library's
 	// movies right after box sets are turned on for it.
 	BoxSets libraryBoxSetSyncer
+	// VirtualCatalogCheck, when set, decides whether virtual:// roots are
+	// reachable: they are healthy exactly when the catalog addon answers.
+	VirtualCatalogCheck func(context.Context) error
 	// seedPlacement resolves a provider's default chain placement; nil uses
 	// metadata.LookupSeedPlacementChecked. Tests replace it.
 	seedPlacement seedPlacementLookup
@@ -1045,6 +1048,7 @@ func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.M
 	unreachable := 0
 	emptyPaths := make([]string, 0, len(folder.Paths))
 	probes := rootcheck.ProbeManyWithTimeout(ctx, folder.Paths, rootcheck.DefaultProbeTimeout)
+	h.applyVirtualCatalogCheck(ctx, folder.Paths, probes)
 	for i, path := range folder.Paths {
 		probe := probes[i]
 		root := libraryMountCheckRootResponse{

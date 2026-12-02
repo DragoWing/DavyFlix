@@ -23,6 +23,26 @@ func TestProbeMissingPath(t *testing.T) {
 	}
 }
 
+// Virtual roots are never stat'ed: both the stored form and the one
+// filepath.Clean leaves behind must probe reachable and not empty.
+func TestProbeVirtualRoots(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{"virtual://movies", "virtual://series", "virtual:/movies", " VIRTUAL:/series ", "virtual"} {
+		if !IsVirtualRootPath(path) {
+			t.Errorf("IsVirtualRootPath(%q) = false, want true", path)
+		}
+		if res := Probe(path); !res.Reachable || res.Empty {
+			t.Errorf("Probe(%q) = %+v, want reachable and not empty", path, res)
+		}
+	}
+	for _, path := range []string{"/media/virtual", "virtualfiles", "/virtual:/x"} {
+		if IsVirtualRootPath(path) {
+			t.Errorf("IsVirtualRootPath(%q) = true, want false", path)
+		}
+	}
+}
+
 // Folders derived from catalog paths arrive fspath-encoded; a non-UTF-8
 // directory must probe as reachable.
 func TestProbeEncodedNonUTF8Directory(t *testing.T) {

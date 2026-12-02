@@ -134,6 +134,9 @@ type scannerImageCacher interface {
 }
 
 type Scanner struct {
+	// virtualCatalogCheck reports whether the catalog addon behind
+	// virtual:// library roots answers (DavyFlix, virtual_roots.go).
+	virtualCatalogCheck  func(context.Context) error
 	fileRepo             *FileRepository
 	rootSnapshotRepo     *ScannedRootRepository
 	groupSnapshotRepo    *ScannedGroupRepository
@@ -837,6 +840,16 @@ func (s *Scanner) scanPaths(
 ) (*ScanResult, error) {
 	if err := s.ensureFolderEnabled(ctx, folder.ID); err != nil {
 		return nil, err
+	}
+	// DavyFlix: virtual:// roots are served by the catalog addon, not the
+	// filesystem; never walk or probe them (virtual_roots.go).
+	walkRoots, walkVirtual := splitVirtualRoots(walkRoots)
+	reconcileRoots, reconcileVirtual := splitVirtualRoots(reconcileRoots)
+	if len(walkRoots) == 0 && len(reconcileRoots) == 0 {
+		if (walkVirtual || reconcileVirtual) && allowEmptyRootGuard {
+			return s.checkVirtualOnlyFolder(ctx, folder.ID)
+		}
+		return &ScanResult{}, nil
 	}
 	if allowEmptyRootGuard {
 		return s.scanFolderByRoots(ctx, folder, walkRoots, reconcileRoots)
