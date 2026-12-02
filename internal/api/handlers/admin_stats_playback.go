@@ -287,6 +287,7 @@ const adminPlaybackSessionsCTE = `
 		FROM playback_sessions_sync s
 		WHERE COALESCE(s.started_at, s.updated_at) >= now() - make_interval(hours => $1)
 		  AND NOT EXISTS (SELECT 1 FROM history h WHERE h.session_id = s.session_id)
+		  AND NOT EXISTS (SELECT 1 FROM admin_playback_history_merges m WHERE m.session_id = s.session_id)
 	)`
 
 func queryAdminPlaybackActivity(ctx context.Context, pool *pgxpool.Pool, hours int) (*AdminPlaybackActivity, error) {

@@ -77,7 +77,10 @@ type AdminPlaybackHistoryEntry struct {
 // PlaybackAdminStore persists finalized playback history and manages the
 // shared active-session sync rows used by admin monitoring.
 //
-// RecordHistory keeps one row per session. A session finalized again (copies
+// RecordHistory keeps one row per play: a session that continues a play of
+// the same profile and title is folded into the play's row, and a lone short
+// attempt records nothing (DavyFlix, see playback_history_merge.go).
+// Otherwise it keeps one row per session. A session finalized again (copies
 // on several replicas, or one resumed after expiry) updates its row only when
 // it reached further, so the row holds the furthest position whichever
 // finalization lands first. Completion, once any copy records it, stays.
@@ -132,6 +135,7 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 	const laterStretch = `(EXCLUDED.measured AND admin_playback_history.measured
 		AND EXCLUDED.measured_since > admin_playback_history.measured_until)`
 	batch := &pgx.Batch{}
+	queueHistoryMerge(batch, entry)
 	batch.Queue(`
 		INSERT INTO admin_playback_history
 			(session_id, user_id, profile_id, profile_name, media_item_id, media_file_id,
@@ -139,8 +143,11 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 			 start_position_seconds, played_seconds, paused_seconds, measured, measured_since, measured_until,
 			 device_id, device_platform, client_name, client_version, video_decision, audio_decision,
 			 end_reason, end_reason_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::inet, $14, $15, $16, $17, $18, $19,
-			$20, $21, $22, $23, $24, $25, $26::text, CASE WHEN $26::text IS NOT NULL THEN $9::timestamptz END)
+		SELECT `+historyPlayKeySQL+`, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::inet, $14, $15, $16, $17, $18, $19,
+			$20, $21, $22, $23, $24, $25, $26::text, CASE WHEN $26::text IS NOT NULL THEN $9::timestamptz END
+		-- A short unfinished attempt records nothing unless its play already
+		-- has a row (its own, or the one it was merged into).
+		WHERE NOT $27::boolean OR EXISTS (SELECT 1 FROM admin_playback_history WHERE session_id = `+historyPlayKeySQL+`)
 		ON CONFLICT (session_id) DO UPDATE SET
 			watched_seconds = GREATEST(admin_playback_history.watched_seconds, EXCLUDED.watched_seconds),
 			duration_seconds = CASE WHEN EXCLUDED.watched_seconds > admin_playback_history.watched_seconds
@@ -167,6 +174,9 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 			OR (EXCLUDED.measured AND NOT admin_playback_history.measured)
 			OR (EXCLUDED.completed AND NOT admin_playback_history.completed)
 			OR `+laterStretch+`
+			-- A session merged into this play extends it even when it got
+			-- no further than the play's furthest position.
+			OR ($1 <> admin_playback_history.session_id AND EXCLUDED.ended_at > admin_playback_history.ended_at)
 	`,
 		entry.SessionID,
 		entry.UserID,
@@ -194,6 +204,7 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 		nullableString(entry.VideoDecision),
 		nullableString(entry.AudioDecision),
 		nullableString(string(entry.EndReason)),
+		isShortPlaybackAttempt(entry),
 	)
 	queueHistoryFacts(batch, entry)
 	return batch
@@ -257,7 +268,13 @@ func (s *PGPlaybackAdminStore) HistoryEndReason(ctx context.Context, sessionID s
 		return "", nil
 	}
 	var reason *string
-	err := s.pool.QueryRow(ctx, `SELECT end_reason FROM admin_playback_history WHERE session_id = $1`, sessionID).Scan(&reason)
+	// A session merged into an earlier play reads the reason it recorded
+	// itself, not the play's latest one.
+	err := s.pool.QueryRow(ctx, `
+		SELECT end_reason FROM admin_playback_history_merges WHERE session_id = $1
+		UNION ALL
+		SELECT end_reason FROM admin_playback_history WHERE session_id = $1
+		LIMIT 1`, sessionID).Scan(&reason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -347,7 +364,7 @@ func queueHistoryFacts(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 			audio_decision = COALESCE(audio_decision, $7),
 			end_reason = CASE WHEN `+laterReason+` THEN $8 ELSE end_reason END,
 			end_reason_at = CASE WHEN `+laterReason+` THEN $9::timestamptz ELSE end_reason_at END
-		WHERE session_id = $1 AND (
+		WHERE session_id = `+historyPlayKeySQL+` AND (
 			(device_id IS NULL AND $2::text IS NOT NULL)
 			OR (device_platform IS NULL AND $3::text IS NOT NULL)
 			OR (client_name IS NULL AND $4::text IS NOT NULL)
@@ -366,4 +383,10 @@ func queueHistoryFacts(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 		nullableString(string(entry.EndReason)),
 		entry.EndedAt,
 	)
+	// A merged session keeps its own end reason for playEndedElsewhere.
+	batch.Queue(`
+		UPDATE admin_playback_history_merges SET end_reason = $2, end_reason_at = $3::timestamptz
+		WHERE session_id = $1 AND $2::text IS NOT NULL AND (end_reason_at IS NULL OR $3::timestamptz >= end_reason_at)
+			AND (end_reason IS DISTINCT FROM $2 OR end_reason_at IS DISTINCT FROM $3::timestamptz)`,
+		entry.SessionID, nullableString(string(entry.EndReason)), entry.EndedAt)
 }

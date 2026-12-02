@@ -91,6 +91,16 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
   vangt dat nu op; houd die bedrading na elke sync intact.
 
+## Kijkgeschiedenis: één rij per play (DavyFlix-afwijking)
+
+- Een playback-sessie van hetzelfde profiel en dezelfde titel die start binnen 3 uur na het einde van
+  de vorige admin-historyrij wordt in die rij samengevoegd (`admin_playback_history_merges`); een
+  onafgemaakte poging onder 30 s zonder play om bij aan te sluiten wordt niet vastgelegd. Code:
+  `internal/api/handlers/playback_history_merge.go`, aangeroepen vanuit `historyBatch`.
+- Top titles en Most active profiles tellen een voltooiing binnen 3 uur na de vorige van hetzelfde
+  profiel en dezelfde titel niet opnieuw (`adminTopActivityPlaysCTE`).
+- `scripts/check-fork-invariants.sh` (check 12) en `TestAdminHistoryMergesPlaysDB` bewaken dit na een sync.
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar
