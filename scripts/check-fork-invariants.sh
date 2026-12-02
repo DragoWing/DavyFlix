@@ -193,6 +193,19 @@ else
   reject "virtual-library dependencies not wired into internal/jellycompat/router.go:${missing_virtual_wiring}"
 fi
 
+# 11. Virtual library roots (virtual://movies, virtual:/series after
+# filepath.Clean) are never probed or walked as directories. Upstream's
+# rootcheck has no such case, so a merge in its favor turns every virtual
+# library into a nightly "Root unreachable" warning.
+if grep -q 'if IsVirtualRootPath(path)' internal/rootcheck/rootcheck.go \
+  && grep -q 'splitVirtualRoots(walkRoots)' internal/scanner/scanner.go \
+  && grep -q 'applyVirtualCatalogCheck(ctx, folder.Paths, probes)' internal/api/handlers/libraries.go \
+  && grep -q 'SetVirtualCatalogCheck(' cmd/silo/main.go; then
+  pass "virtual library roots skip the filesystem probe"
+else
+  reject "virtual root handling missing from rootcheck, scanner.scanPaths, the mount check or main.go"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

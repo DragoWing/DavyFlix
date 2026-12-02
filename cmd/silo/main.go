@@ -1860,6 +1860,8 @@ func main() {
 		ffprobePath := scanner.FFprobePathFromFFmpeg(cfg.Playback.FFmpegPath)
 		s := scanner.NewScanner(fileRepo, ffprobePath, deps.Blobs.Assets, cfg.Scanner.Workers, cfg.Scanner.EmptyTrashAfterScan, cfg.Scanner.FileRemovalGrace)
 		s.SetSearchIndexProvider(activeCatalogSearchProvider)
+		// DavyFlix: virtual:// library roots are checked against the catalog addon.
+		s.SetVirtualCatalogCheck(virtuallibrary.CatalogChecker{Settings: settingsRepo}.Check)
 		configWatcher.OnChange(func(_, updated *config.Config) {
 			s.SetWorkers(updated.Scanner.Workers)
 		})

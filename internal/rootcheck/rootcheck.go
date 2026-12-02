@@ -9,11 +9,22 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
+
+// IsVirtualRootPath reports whether path names a provider-backed virtual
+// library root (virtual://movies, or virtual:/movies after filepath.Clean).
+// Such a root is not a filesystem path: its titles come from the catalog
+// addon, so a probe never stats it. DavyFlix/Vio fork; see
+// docs/architecture/fork-divergence.md.
+func IsVirtualRootPath(path string) bool {
+	path = strings.ToLower(strings.TrimSpace(path))
+	return path == "virtual" || strings.HasPrefix(path, "virtual:/")
+}
 
 // Error codes reported by Probe. They are part of the admin mount-check API
 // response contract.
@@ -52,6 +63,11 @@ type Result struct {
 // Probe checks that path exists, is a directory, and can be listed. path is
 // fspath-encoded.
 func Probe(path string) Result {
+	if IsVirtualRootPath(path) {
+		// Reachable and not empty: an empty result would make the scanner
+		// treat the root as a lost mount while virtual rows exist.
+		return Result{Reachable: true}
+	}
 	res := Result{Reachable: true}
 	info, err := fspath.Stat(path)
 	switch {
