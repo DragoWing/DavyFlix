@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -49,33 +50,7 @@ func TestAdminHistoryMergesPlaysDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	type row struct {
-		Ended     time.Time
-		Watched   float64
-		Played    float64
-		Completed bool
-		Reason    string
-	}
-	rows := func() map[string]row {
-		t.Helper()
-		out := map[string]row{}
-		r, err := pool.Query(ctx, `SELECT session_id, ended_at, watched_seconds, played_seconds, completed, COALESCE(end_reason, '')
-			FROM admin_playback_history WHERE user_id = $1`, account)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer r.Close()
-		for r.Next() {
-			var id string
-			var got row
-			if err := r.Scan(&id, &got.Ended, &got.Watched, &got.Played, &got.Completed, &got.Reason); err != nil {
-				t.Fatal(err)
-			}
-			got.Ended = got.Ended.UTC()
-			out[id] = got
-		}
-		return out
-	}
+	rows := func() map[string]mergedPlayRow { t.Helper(); return mergedPlayRows(t, pool, account) }
 	endReason := func(id string) PlaybackEndReason {
 		t.Helper()
 		reason, err := store.HistoryEndReason(ctx, id)
@@ -95,7 +70,7 @@ func TestAdminHistoryMergesPlaysDB(t *testing.T) {
 	// A second copy of the resumed session finalizes again.
 	record(resumed, attempt{start: 2 * time.Hour, end: 2*time.Hour + 40*time.Minute, startPos: 2950, until: 5300, completed: true, reason: PlaybackEndStopped})
 
-	want := map[string]row{play: {Ended: base.Add(2*time.Hour + 40*time.Minute), Watched: 5300, Played: 1200 + 1740 + 10 + 2400, Completed: true, Reason: string(PlaybackEndStopped)}}
+	want := map[string]mergedPlayRow{play: {Ended: base.Add(2*time.Hour + 40*time.Minute), Watched: 5300, Played: 1200 + 1740 + 10 + 2400, Completed: true, Reason: string(PlaybackEndStopped)}}
 	if got := rows(); len(got) != 1 || got[play] != want[play] {
 		t.Fatalf("history after one sitting = %+v, want %+v", got, want)
 	}
@@ -134,4 +109,38 @@ func TestAdminHistoryMergesPlaysDB(t *testing.T) {
 	if len(got) != 3 || got[rewatch].Played != 1800 || got[nextDay].Played != 3600 {
 		t.Fatalf("history = %+v, want the play, a rewatch and the next day's play", got)
 	}
+}
+
+// mergedPlayRow is the part of an admin history row the merge test checks.
+type mergedPlayRow struct {
+	Ended     time.Time
+	Watched   float64
+	Played    float64
+	Completed bool
+	Reason    string
+}
+
+// mergedPlayRows reads the account's admin history rows by session id.
+func mergedPlayRows(t *testing.T, pool *pgxpool.Pool, account int) map[string]mergedPlayRow {
+	t.Helper()
+	out := map[string]mergedPlayRow{}
+	r, err := pool.Query(t.Context(), `SELECT session_id, ended_at, watched_seconds, played_seconds, completed, COALESCE(end_reason, '')
+		FROM admin_playback_history WHERE user_id = $1`, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for r.Next() {
+		var id string
+		var got mergedPlayRow
+		if err := r.Scan(&id, &got.Ended, &got.Watched, &got.Played, &got.Completed, &got.Reason); err != nil {
+			t.Fatal(err)
+		}
+		got.Ended = got.Ended.UTC()
+		out[id] = got
+	}
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
