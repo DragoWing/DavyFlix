@@ -259,3 +259,9 @@ generation:
 Reason: the fork's handler, catalog and v2 layers are one generation. Adopting
 upstream's new API surface means porting the handler layer onto upstream's item
 and collection reads first, which is the project the sections above describe.
+
+One visible consequence: upstream renamed the playback-history field
+`watched_seconds` to `end_position_seconds`, and the web admin user page
+(`web/src/api/v2/adminUserActivity.ts`, `playOf`) reads the new name while this
+server still sends the old one. `playOf` accepts both; drop the fallback once
+the server's v2 playback-history entry carries `end_position_seconds`.
