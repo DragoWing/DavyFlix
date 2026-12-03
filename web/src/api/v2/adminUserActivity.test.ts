@@ -115,6 +115,18 @@ it("filters plays by account, profile and ended_after derived from days", async 
   expect(url(fetch, 1).searchParams.has("profile_id")).toBe(false);
 });
 
+it("reads a play's end position from watched_seconds when the server sends that name", async () => {
+  const { end_position_seconds: _, ...legacy } = play;
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(response({ items: [{ ...legacy, watched_seconds: 1200 }], page: done })),
+  );
+  const page = await listAdminUserPlays({ userId: 7, days: 30, limit: 25 }, ctx());
+  expect(page.items[0].end_position_seconds).toBe(1200);
+});
+
 it.each([
   ["has_more without a cursor", { has_more: true }],
   ["a cursor on the last page", { has_more: false, next_cursor: "x" }],

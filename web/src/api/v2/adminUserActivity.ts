@@ -266,7 +266,13 @@ function playOf(value: unknown): AdminUserPlay {
     play_method: optionalText(row, "play_method", what),
     started_at: text(row, "started_at", what),
     ended_at: text(row, "ended_at", what),
-    end_position_seconds: count(row, "end_position_seconds", what),
+    // DavyFlix: this server (kipsilabs/vio) still names the field
+    // watched_seconds; Silo-Server renamed it end_position_seconds. Accept both.
+    end_position_seconds: count(
+      row,
+      row.end_position_seconds == null ? "watched_seconds" : "end_position_seconds",
+      what,
+    ),
     duration_seconds: nullableCount(row, "duration_seconds", what),
     completed: flag(row, "completed", what),
   };
