@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/metadata"
 )
 
 // legacyProviderServer stands in for the public metadata providers, so the
@@ -303,4 +306,46 @@ func TestCheckStatusPropagatesDeadlineExpiry(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected deadline expiry error, got nil")
 	}
+}
+
+// A frozen source that answers "not found" (not an outage) must not fail the
+// request forever: what it returned is registered, and with nothing at all the
+// default providers take over.
+func TestEvaluateFrozenSourceNotFound(t *testing.T) {
+	notFound := fmt.Errorf("season 3 returned no episodes: %w", metadata.ErrMetadataNotFound)
+	t.Run("keeps the episodes it returned", func(t *testing.T) {
+		m := newMediaMonitor(nil, slog.New(slog.DiscardHandler))
+		m.metadataResolver = func(_ context.Context, item MonitoredMedia) (MonitoredMedia, error) {
+			item.Episodes = []VirtualEpisode{{Season: 1, Episode: 1, Title: "Pilot", Released: time.Now().Add(-time.Hour)}}
+			return item, notFound
+		}
+		item := monitoredMedia{Key: "series:tmdb:1", MediaType: "series", Title: "Show", TMDBID: "1", MetadataSource: "tmdb"}
+		updated, _, err := m.evaluate(context.Background(), item)
+		if err != nil {
+			t.Fatalf("evaluate error = %v", err)
+		}
+		if len(updated.Episodes) != 1 || updated.MetadataSource != "tmdb" || !updated.Ready {
+			t.Fatalf("updated = %+v, want the source's episode registered", updated)
+		}
+	})
+	t.Run("falls back with nothing", func(t *testing.T) {
+		m := newMediaMonitor(nil, slog.New(slog.DiscardHandler))
+		var sources []string
+		m.metadataResolver = func(_ context.Context, item MonitoredMedia) (MonitoredMedia, error) {
+			sources = append(sources, item.MetadataSource)
+			if item.MetadataSource != "" {
+				return item, notFound
+			}
+			item.Episodes = []VirtualEpisode{{Season: 1, Episode: 1, Title: "Pilot", Released: time.Now().Add(-time.Hour)}}
+			return item, nil
+		}
+		item := monitoredMedia{Key: "series:tmdb:1", MediaType: "series", Title: "Show", TMDBID: "1", MetadataSource: "tvdb"}
+		updated, _, err := m.evaluate(context.Background(), item)
+		if err != nil {
+			t.Fatalf("evaluate error = %v", err)
+		}
+		if len(sources) != 2 || sources[1] != "" || len(updated.Episodes) != 1 {
+			t.Fatalf("sources = %q, episodes = %d; want a retry without the source that found the episode", sources, len(updated.Episodes))
+		}
+	})
 }

@@ -13,7 +13,9 @@ import (
 // directory ("permission denied"); the virtual router did not declare that it
 // takes seasons ("cannot fetch only the missing seasons"); and targets of the
 // virtual router without a saved connection carried a connection id that is
-// no request_integrations row (media_request_targets_integration_id_fkey).
+// no request_integrations row (media_request_targets_integration_id_fkey);
+// and a series requested with a season source that had no episodes for it
+// failed instead of using the default providers ("no metadata found").
 // Once per process, on the first reconcile pass, requests that failed that
 // way are reopened, and approved ones still retrying it lose their backoff,
 // so they go through without an admin pressing Retry on each.
@@ -26,6 +28,7 @@ var fixedVirtualFailureMarkers = []string{
 	"virtual-library-monitored",
 	"cannot fetch only the missing seasons",
 	"media_request_targets_integration_id_fkey",
+	"no metadata found from any provider",
 }
 
 // retriedFixedVirtualFailures makes the reopen run once per process.

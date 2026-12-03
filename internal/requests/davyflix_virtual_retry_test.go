@@ -17,6 +17,7 @@ func TestReopenFixedVirtualFailures(t *testing.T) {
 		"monitor tmp": {`evaluate: persist monitored media: open .silo-monitor-123.tmp: permission denied`, true},
 		"seasons":     {`The request backend cannot fetch only the missing seasons of a series already in the library: its plugin would add the whole series`, true},
 		"target fkey": {`create target: ERROR: insert or update on table "media_request_targets" violates foreign key constraint "media_request_targets_integration_id_fkey" (SQLSTATE 23503)`, true},
+		"no metadata": {`evaluate virtual media: no metadata found from any provider`, true},
 		"other":       {`Radarr returned 500`, false},
 	}
 	for id, tc := range cases {
@@ -27,8 +28,8 @@ func TestReopenFixedVirtualFailures(t *testing.T) {
 	store.requests["retrying"] = &Request{ID: "retrying", MediaType: MediaTypeMovie, TMDBID: 99, Status: StatusApproved, Outcome: OutcomeActive,
 		SubmitAttempts: 4, NextSubmitAt: &next, LastError: cases["target fkey"].lastError}
 	svc := newTestService(store)
-	if got := svc.reopenFixedVirtualFailures(context.Background()); got != 3 {
-		t.Fatalf("reopened %d requests, want 3", got)
+	if got := svc.reopenFixedVirtualFailures(context.Background()); got != 4 {
+		t.Fatalf("reopened %d requests, want 4", got)
 	}
 	if r := store.requests["retrying"]; r.NextSubmitAt != nil || r.SubmitAttempts != 0 {
 		t.Errorf("approved request kept its backoff: attempts=%d next=%v", r.SubmitAttempts, r.NextSubmitAt)

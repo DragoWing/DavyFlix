@@ -23,6 +23,7 @@ import (
 	"unicode"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/altmount"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/prowlarr"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/quality"
@@ -2510,7 +2511,7 @@ func (m *mediaMonitor) resolveLibraryMetadata(
 		if ctx.Err() != nil {
 			return item, "Library metadata lookup timed out; monitoring will retry", err
 		}
-		if strings.TrimSpace(item.MetadataSource) != "" {
+		if source := strings.TrimSpace(item.MetadataSource); source != "" {
 			// A frozen request source must not be replaced by a different
 			// provider's numbering. Keep the same-source episodes the resolver
 			// already accumulated so the retry resumes instead of restarting
@@ -2521,11 +2522,33 @@ func (m *mediaMonitor) resolveLibraryMetadata(
 				}
 				item = enriched
 			}
-			return item, selectedSourceUnavailableMessage, err
+			if !errors.Is(err, metadata.ErrMetadataNotFound) {
+				return item, selectedSourceUnavailableMessage, err
+			}
+			// DavyFlix: "not found" is the source's answer, not an outage, so
+			// retrying it fails the request forever (e.g. a season the source
+			// lists without episodes). Register the episodes the source did
+			// return; with none, drop the choice and use the library's own
+			// provider chain and the public providers like any other request.
+			if item.MediaType == "series" && len(item.Episodes) > 0 {
+				m.logger.WarnContext(ctx, "selected metadata source incomplete; registering the episodes it returned",
+					"key", item.Key, "source", source, "episodes", len(item.Episodes), "error", err)
+				err = nil
+			} else {
+				m.logger.WarnContext(ctx, "selected metadata source found nothing; using the default providers",
+					"key", item.Key, "source", source, "error", err)
+				item.MetadataSource = ""
+				enriched = monitoredMedia{}
+				if retried, retryErr := resolve(ctx, item); retryErr == nil || retried.Key != "" {
+					enriched, err = retried, retryErr
+				}
+			}
 		}
-		// Enrichment is optional. Keep whatever usable metadata the
-		// resolver already had and fall back to public providers.
-		m.logger.WarnContext(ctx, "library metadata unavailable; falling back to public providers", "key", item.Key, "error", err)
+		if err != nil {
+			// Enrichment is optional. Keep whatever usable metadata the
+			// resolver already had and fall back to public providers.
+			m.logger.WarnContext(ctx, "library metadata unavailable; falling back to public providers", "key", item.Key, "error", err)
+		}
 	}
 	if enriched.Key != "" {
 		item = enriched
