@@ -891,6 +891,8 @@ var mutationWithoutLegacyRow = map[string]string{
 	"testIPTVSource":                           "DavyFlix-only IPTV source check (no v1 equivalent): it only probes the provider and stores nothing, so a replay is harmless.",
 	"addIPTVFavorite":                          "DavyFlix-only IPTV favorite (no v1 equivalent): favoriting a favorite inserts no row, so a replay converges.",
 	"deleteIPTVFavorite":                       "DavyFlix-only IPTV favorite removal (no v1 equivalent): removing an absent favorite deletes nothing, so a replay converges.",
+	"addIPTVRecent":                            "DavyFlix-only IPTV watch history (no v1 equivalent): recording a channel again only moves it to the front, so a replay converges.",
+	"clearIPTVRecents":                         "DavyFlix-only IPTV watch history removal (no v1 equivalent): clearing an empty list deletes nothing, so a replay converges.",
 	"reportPlaybackBandwidthProbe":             "V2-only connection speed observation; no v1 equivalent.",
 	"resetAdminDeviceLearnedLimit":             "V2-only device connection limit reset; no v1 equivalent.",
 	"resetPlaybackLearnedLimit":                "V2-only buffering-quality connection observation reset; no v1 equivalent.",

@@ -308,3 +308,168 @@ func TestServiceFavorites(t *testing.T) {
 		t.Fatalf("favorites outlived the source: %v", got)
 	}
 }
+
+type memRecents struct {
+	mu   sync.Mutex
+	rows map[Owner][]string
+}
+
+func (m *memRecents) Recents(_ context.Context, o Owner) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.rows[o]...), nil
+}
+
+func (m *memRecents) AddRecent(_ context.Context, o Owner, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	kept := []string{id}
+	for _, have := range m.rows[o] {
+		if have != id {
+			kept = append(kept, have)
+		}
+	}
+	m.rows[o] = kept
+	return nil
+}
+
+func (m *memRecents) ClearRecents(_ context.Context, o Owner) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.rows, o)
+	return nil
+}
+
+// Recently watched channels are per profile, only name channels of the
+// profile's own lineup, and go away with the source.
+func TestServiceRecents(t *testing.T) {
+	panel := fakePanel(t)
+	svc := NewService(Config{
+		Store:   &memStore{rows: map[Owner]Source{}},
+		Recents: &memRecents{rows: map[Owner][]string{}},
+		Tokens:  testCipher(t),
+		LogoKey: []byte("logo"),
+		Client:  panel.Client(),
+	})
+	svc.noWarm = true
+	ctx := context.Background()
+	alice, bob := Owner{UserID: 1, ProfileID: "alice"}, Owner{UserID: 1, ProfileID: "bob"}
+	pw := "pw-alice"
+	if _, err := svc.SaveSource(ctx, alice, SourceInput{Kind: KindXtream, ServerURL: panel.URL, Username: "alice", Password: &pw}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.MarkWatched(ctx, alice, "x8"); err != ErrChannelNotFound {
+		t.Fatalf("recent outside the lineup: %v", err)
+	}
+	if err := svc.MarkWatched(ctx, bob, "x7"); err != ErrNotConfigured {
+		t.Fatalf("recent without a source: %v", err)
+	}
+	if err := svc.MarkWatched(ctx, alice, "x7"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Recents(ctx, alice); len(got) != 1 || got[0] != "x7" {
+		t.Fatalf("alice recents = %v", got)
+	}
+	if got, _ := svc.Recents(ctx, bob); len(got) != 0 {
+		t.Fatalf("bob sees recents: %v", got)
+	}
+	if err := svc.DeleteSource(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Recents(ctx, alice); len(got) != 0 {
+		t.Fatalf("recents outlived the source: %v", got)
+	}
+}
+
+// A lineup past its fresh period is served at once and rebuilt in the
+// background, and a provider that fails the rebuild leaves the old lineup in
+// place instead of an error.
+func TestLineupServesStaleWhileRebuilding(t *testing.T) {
+	var (
+		mu     sync.Mutex
+		calls  int
+		name   = "Old"
+		broken bool
+	)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/playlist.m3u", func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if broken {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		fmt.Fprintf(w, "#EXTM3U\n#EXTINF:-1 group-title=\"NL\",%s\nhttp://cdn.example/live/1.ts\n", name)
+	})
+	provider := httptest.NewServer(mux)
+	t.Cleanup(provider.Close)
+	clock := time.Now()
+	svc := NewService(Config{Store: &memStore{rows: map[Owner]Source{}}, Tokens: testCipher(t), LogoKey: []byte("k"), Client: provider.Client()})
+	svc.noWarm = true
+	svc.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+	ctx := context.Background()
+	o := Owner{UserID: 1, ProfileID: "p"}
+	m3u := provider.URL + "/playlist.m3u"
+	if _, err := svc.SaveSource(ctx, o, SourceInput{Kind: KindM3U, M3UURL: &m3u}); err != nil {
+		t.Fatal(err)
+	}
+	lineupName := func() string {
+		t.Helper()
+		l, err := svc.Lineup(ctx, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Channels[0].Name
+	}
+	waitFor := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for lineupName() != want {
+			if time.Now().After(deadline) {
+				t.Fatalf("lineup never became %q", want)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if got := lineupName(); got != "Old" {
+		t.Fatalf("first lineup = %q", got)
+	}
+	if l, _ := svc.Lineup(ctx, o); l.Channels[0].Number != 1 {
+		t.Fatalf("unnumbered playlist got number %d", l.Channels[0].Number)
+	}
+
+	mu.Lock()
+	name, clock = "New", clock.Add(lineupTTL+time.Minute)
+	mu.Unlock()
+	// The stale copy comes back at once; the new one follows.
+	if got := lineupName(); got != "Old" {
+		t.Fatalf("stale read = %q", got)
+	}
+	waitFor("New")
+
+	mu.Lock()
+	broken, clock = true, clock.Add(lineupTTL+time.Minute)
+	before := calls
+	mu.Unlock()
+	if got := lineupName(); got != "New" {
+		t.Fatalf("read during a failing rebuild = %q", got)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		tried := calls > before
+		mu.Unlock()
+		_, busy := svc.refreshing.Load(cacheKey("lineup", o, &Source{Kind: KindM3U, M3UURL: m3u}))
+		if tried && !busy {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("rebuild never ran")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := lineupName(); got != "New" {
+		t.Fatalf("lineup after a failed rebuild = %q", got)
+	}
+}

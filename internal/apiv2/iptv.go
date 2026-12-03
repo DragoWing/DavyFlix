@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,6 +31,8 @@ const (
 	pathIPTVGuide        = Prefix + "/iptv/guide"
 	pathIPTVFavorites    = Prefix + "/iptv/favorites"
 	pathIPTVFavorite     = Prefix + "/iptv/favorites/{channel_id}"
+	pathIPTVRecents      = Prefix + "/iptv/recent"
+	pathIPTVRecent       = Prefix + "/iptv/recent/{channel_id}"
 	pathIPTVPlay         = Prefix + "/iptv/play/{token}"
 	pathIPTVLogo         = Prefix + "/iptv/logos/{token}"
 	iptvPlayPrefix       = Prefix + "/iptv/play/"
@@ -48,6 +51,9 @@ type IPTVService interface {
 	Tune(ctx context.Context, o iptv.Owner, channelID string) (iptv.Stream, error)
 	Favorites(ctx context.Context, o iptv.Owner) ([]string, error)
 	SetFavorite(ctx context.Context, o iptv.Owner, channelID string, favorite bool) error
+	Recents(ctx context.Context, o iptv.Owner) ([]string, error)
+	MarkWatched(ctx context.Context, o iptv.Owner, channelID string) error
+	ClearRecents(ctx context.Context, o iptv.Owner) error
 	LogoToken(logoURL string) string
 	ServePlay(w http.ResponseWriter, r *http.Request, token string)
 	ServeLogo(w http.ResponseWriter, r *http.Request, token string)
@@ -175,6 +181,7 @@ type IPTVChannelListInput struct {
 	Region     string `query:"region" maxLength:"8" doc:"Only channels of categories with this region tag" example:"NL"`
 	Query      string `query:"q" maxLength:"200" doc:"Case-insensitive match on channel name or current programme title" example:"npo"`
 	Favorites  bool   `query:"favorites" doc:"Only the acting profile's favorite channels" example:"false"`
+	Recent     bool   `query:"recent" doc:"Only the channels the acting profile watched recently, newest first" example:"false"`
 }
 
 // IPTVChannelCollectionOutput is the listIPTVChannels response.
@@ -240,6 +247,22 @@ type IPTVFavoriteCollection struct {
 // IPTVFavoriteCollectionOutput is the listIPTVFavorites response.
 type IPTVFavoriteCollectionOutput struct {
 	Body IPTVFavoriteCollection
+}
+
+// IPTVRecent is a channel the acting profile watched recently.
+type IPTVRecent struct {
+	ChannelID string `json:"channel_id" doc:"Channel id from listIPTVChannels" example:"x1042"`
+}
+
+// IPTVRecentCollection lists the profile's recently watched channels, newest
+// first, at most 50. It can name channels the provider no longer lists.
+type IPTVRecentCollection struct {
+	Collection[IPTVRecent]
+}
+
+// IPTVRecentCollectionOutput is the listIPTVRecents response.
+type IPTVRecentCollectionOutput struct {
+	Body IPTVRecentCollection
 }
 
 func registerIPTV(reg *Registry) {
@@ -312,6 +335,19 @@ func registerIPTV(reg *Registry) {
 	Register(reg, viewerNoContentMutation(humaOp(http.MethodDelete, pathIPTVFavorite, "deleteIPTVFavorite", tagIPTV,
 		"Unmark a favorite channel. Unmarking one that is not a favorite changes nothing.")),
 		reg.deleteIPTVFavorite)
+
+	Register(reg, Operation{
+		Operation: humaOp(http.MethodGet, pathIPTVRecents, "listIPTVRecents", tagIPTV,
+			"List the Live TV channels the acting profile watched recently, newest first. Web and Android share the list."),
+		Class: ClassProfileScoped, ServiceBacked: true,
+	}, reg.listIPTVRecents)
+	addRecent := viewerNoContentMutation(humaOp(http.MethodPut, pathIPTVRecent, "addIPTVRecent", tagIPTV,
+		"Record that the acting profile watched a channel of its lineup: it moves to the front of the recently watched channels. Clients call this once a channel has played for a few seconds, so zapping past a channel does not count."))
+	addRecent.Errors = []int{http.StatusNotFound, http.StatusConflict}
+	Register(reg, addRecent, reg.addIPTVRecent)
+	Register(reg, viewerNoContentMutation(humaOp(http.MethodDelete, pathIPTVRecents, "clearIPTVRecents", tagIPTV,
+		"Forget the acting profile's recently watched channels.")),
+		reg.clearIPTVRecents)
 
 	registerIPTVRaw(reg)
 }
@@ -550,6 +586,17 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 	for _, id := range favIDs {
 		favorite[id] = true
 	}
+	var recentRank map[string]int
+	if in.Recent {
+		recentIDs, err := reg.deps.IPTV.Recents(ctx, owner)
+		if err != nil {
+			return nil, iptvProblem(err)
+		}
+		recentRank = make(map[string]int, len(recentIDs))
+		for i, id := range recentIDs {
+			recentRank[id] = i
+		}
+	}
 	query := strings.ToLower(strings.TrimSpace(in.Query))
 	now := time.Now()
 	items := make([]IPTVChannel, 0, len(lineup.Channels))
@@ -563,6 +610,9 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 		if in.Favorites && !favorite[ch.ID] {
 			continue
 		}
+		if _, ok := recentRank[ch.ID]; in.Recent && !ok {
+			continue
+		}
 		progs := guide[ch.ID]
 		cur, next := iptv.NowNext(progs, now)
 		if query != "" && !strings.Contains(strings.ToLower(ch.Name), query) &&
@@ -574,6 +624,9 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 			CategoryID: ch.CategoryID, HasGuide: len(progs) > 0, IsFavorite: favorite[ch.ID],
 			Now: iptvProgramme(cur), Next: iptvProgramme(next),
 		})
+	}
+	if in.Recent {
+		sort.SliceStable(items, func(i, j int) bool { return recentRank[items[i].ID] < recentRank[items[j].ID] })
 	}
 	return &IPTVChannelCollectionOutput{Body: IPTVChannelCollection{Collection: NewCollection(items)}}, nil
 }
@@ -664,6 +717,44 @@ func (reg *Registry) setIPTVFavorite(ctx context.Context, channelID string, favo
 		return nil, p
 	}
 	if err := reg.deps.IPTV.SetFavorite(ctx, owner, channelID, favorite); err != nil {
+		return nil, iptvProblem(err)
+	}
+	return nil, nil
+}
+
+func (reg *Registry) listIPTVRecents(ctx context.Context, _ *struct{}) (*IPTVRecentCollectionOutput, error) {
+	owner, p := reg.iptvOwner(ctx)
+	if p != nil {
+		return nil, p
+	}
+	ids, err := reg.deps.IPTV.Recents(ctx, owner)
+	if err != nil {
+		return nil, iptvProblem(err)
+	}
+	items := make([]IPTVRecent, 0, len(ids))
+	for _, id := range ids {
+		items = append(items, IPTVRecent{ChannelID: id})
+	}
+	return &IPTVRecentCollectionOutput{Body: IPTVRecentCollection{Collection: NewCollection(items)}}, nil
+}
+
+func (reg *Registry) addIPTVRecent(ctx context.Context, in *IPTVChannelInput) (*struct{}, error) {
+	owner, p := reg.iptvOwner(ctx)
+	if p != nil {
+		return nil, p
+	}
+	if err := reg.deps.IPTV.MarkWatched(ctx, owner, in.ChannelID); err != nil {
+		return nil, iptvProblem(err)
+	}
+	return nil, nil
+}
+
+func (reg *Registry) clearIPTVRecents(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	owner, p := reg.iptvOwner(ctx)
+	if p != nil {
+		return nil, p
+	}
+	if err := reg.deps.IPTV.ClearRecents(ctx, owner); err != nil {
 		return nil, iptvProblem(err)
 	}
 	return nil, nil

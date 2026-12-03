@@ -3554,6 +3554,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.IPTV = iptv.NewService(iptv.Config{
 			Store:     iptvStore,
 			Favorites: iptvStore,
+			Recents:   iptvStore,
 			Cache:     iptv.NewCache(deps.RedisClient),
 			Tokens:    deps.SecretCipher,
 			LogoKey:   []byte(deps.Config.Auth.JWTSecret),

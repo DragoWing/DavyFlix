@@ -74,7 +74,8 @@ func isVOD(group, streamURL string) bool {
 	return vodGroup.MatchString(group)
 }
 
-// finish fills category counts and regions and drops empty categories.
+// finish fills category counts and regions, drops empty categories, and
+// numbers the channels when the provider did not.
 func (l *Lineup) finish() {
 	counts := make(map[string]int, len(l.Categories))
 	for _, ch := range l.Channels {
@@ -90,6 +91,20 @@ func (l *Lineup) finish() {
 		kept = append(kept, c)
 	}
 	l.Categories = kept
+	// Playlists without channel numbers get the TV-box numbering: their
+	// position, from 1, so number keys and the guide work the same.
+	numbered := false
+	for _, ch := range l.Channels {
+		if ch.Number > 0 {
+			numbered = true
+			break
+		}
+	}
+	if !numbered {
+		for i := range l.Channels {
+			l.Channels[i].Number = i + 1
+		}
+	}
 	if l.Channels == nil {
 		l.Channels = []Channel{}
 	}

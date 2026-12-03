@@ -176,3 +176,50 @@ func (s *Store) ClearFavorites(ctx context.Context, o Owner) error {
 	}
 	return nil
 }
+
+// Recents returns the profile's recently watched channel ids, newest first.
+func (s *Store) Recents(ctx context.Context, o Owner) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT channel_id FROM iptv_recents
+		WHERE user_id = $1 AND profile_id = $2
+		ORDER BY watched_at DESC, channel_id
+		LIMIT $3`, o.UserID, o.ProfileID, MaxRecents)
+	if err != nil {
+		return nil, fmt.Errorf("iptv: read recents: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("iptv: read recents: %w", err)
+	}
+	return ids, nil
+}
+
+// AddRecent moves a channel to the front of the profile's recents and drops
+// the oldest beyond MaxRecents.
+func (s *Store) AddRecent(ctx context.Context, o Owner, channelID string) error {
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO iptv_recents (user_id, profile_id, channel_id, watched_at)
+		VALUES ($1, $2, $3, clock_timestamp())
+		ON CONFLICT (user_id, profile_id, channel_id) DO UPDATE SET watched_at = EXCLUDED.watched_at`,
+		o.UserID, o.ProfileID, channelID); err != nil {
+		return fmt.Errorf("iptv: save recent: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		DELETE FROM iptv_recents
+		WHERE user_id = $1 AND profile_id = $2 AND channel_id NOT IN (
+			SELECT channel_id FROM iptv_recents
+			WHERE user_id = $1 AND profile_id = $2
+			ORDER BY watched_at DESC, channel_id
+			LIMIT $3)`, o.UserID, o.ProfileID, MaxRecents); err != nil {
+		return fmt.Errorf("iptv: trim recents: %w", err)
+	}
+	return nil
+}
+
+// ClearRecents forgets the profile's recently watched channels.
+func (s *Store) ClearRecents(ctx context.Context, o Owner) error {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM iptv_recents WHERE user_id = $1 AND profile_id = $2`, o.UserID, o.ProfileID); err != nil {
+		return fmt.Errorf("iptv: delete recents: %w", err)
+	}
+	return nil
+}
