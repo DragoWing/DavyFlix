@@ -15,7 +15,10 @@ import (
 // full-size encode of a 3840x1600 file, "800p" for that file's 1080p rung), so
 // it is classified with the source's aspect ratio before comparing: bucketing
 // heights alone would call every cinema-scope encode a downscale.
-var insightsResolutionClassRank = map[string]int{"480p": 1, "720p": 2, "1080p": 3, "2160p": 4, "4320p": 5}
+var insightsResolutionClassRank = map[string]int{
+	transcodeResolution480p: 1, transcodeResolution720p: 2, transcodeResolution1080p: 3,
+	transcodeResolution2160p: 4, insightsResolution4320p: 5,
+}
 
 // insightsSourceResolutionClass classifies a source file from its probed
 // dimensions, falling back to its stored label for files probed before
@@ -25,12 +28,12 @@ func insightsSourceResolutionClass(label string, width, height int) string {
 		return insightsResolutionLabel(width, height)
 	}
 	switch label = strings.ToLower(strings.TrimSpace(label)); label {
-	case "4k", "uhd":
-		return "2160p"
+	case "4k", insightsResolutionUHD:
+		return transcodeResolution2160p
 	case "8k":
-		return "4320p"
+		return insightsResolution4320p
 	case "sd":
-		return "480p"
+		return transcodeResolution480p
 	}
 	if lines, ok := insightsResolutionLines(label); ok {
 		return insightsResolutionLabel(lines*16/9, lines)

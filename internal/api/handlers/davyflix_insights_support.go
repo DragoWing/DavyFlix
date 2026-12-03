@@ -17,6 +17,10 @@ import (
 const (
 	insightsUnknownKey = "unknown"
 
+	// Resolution labels Insights uses beyond the transcode ladder's.
+	insightsResolution4320p = "4320p"
+	insightsResolutionUHD   = "uhd"
+
 	// Recorded play methods, including the legacy spellings older rows carry.
 	legacyPlayMethodDirect = "direct_play"
 	legacyPlayMethodRemux  = "direct_stream"
@@ -83,16 +87,16 @@ func insightsResolutionLabel(width, height int) string {
 	case width <= 0 && height <= 0:
 		return ""
 	case width <= 854 && height <= 480:
-		return "480p"
+		return transcodeResolution480p
 	case width <= 1280 && height <= 962:
-		return "720p"
+		return transcodeResolution720p
 	case width <= 2560 && height <= 1440:
-		return "1080p"
+		return transcodeResolution1080p
 	case width <= 4096 && height <= 3072:
-		return "2160p"
+		return transcodeResolution2160p
 	case width <= 8192 && height <= 6144:
-		return "4320p"
+		return insightsResolution4320p
 	default:
-		return "2160p"
+		return transcodeResolution2160p
 	}
 }
