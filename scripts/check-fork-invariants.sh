@@ -220,6 +220,28 @@ else
   reject "play merging missing from historyBatch, RecordEnd or the top-activity plays count"
 fi
 
+# 13. Next Up and Recently Added TV episode targets COALESCE the nullable
+# episode columns (internal/sections/fetcher.go, fetchEpisodeTargetsByContentIDs).
+# Upstream scans them raw, so one new episode without an overview or runtime
+# fails the whole row on web and Android. A merge has dropped this once.
+if grep -q "COALESCE(e.title, '')," internal/sections/fetcher.go \
+  && grep -q "COALESCE(e.overview, '')," internal/sections/fetcher.go \
+  && grep -q "COALESCE(e.runtime, 0)," internal/sections/fetcher.go; then
+  pass "episode targets tolerate NULL episode metadata (Recently Added TV, Next Up)"
+else
+  reject "COALESCE around episode title/overview/runtime missing in fetchEpisodeTargetsByContentIDs"
+fi
+
+# 14. Continue Watching and Next Up episode cards keep the episode's own 16:9
+# still as backdrop_url (withResumeEpisodeBackdrop); web and Android both draw
+# that field. Upstream prefers the season or series backdrop.
+if grep -q 'withResumeEpisodeBackdrop(&card, item)' internal/apiv2/library_views.go \
+  && grep -q '^func withResumeEpisodeBackdrop(' internal/apiv2/catalog_types.go; then
+  pass "resume rows keep the episode still as backdrop_url"
+else
+  reject "withResumeEpisodeBackdrop no longer applied to Continue Watching / Next Up cards"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

@@ -93,6 +93,7 @@ import {
 } from "@/player/utils/inventoryProvenance";
 import AudioTracksPopover from "./AudioTracksPopover";
 import SubtitlesPopover from "./SubtitlesPopover";
+import { useDutchSubtitlePrefetch } from "../davyflixDutchPrefetch";
 
 // Keep hover feedback on the compositor. Repainting these controls while the detail backdrop is
 // animating can stall the main thread on image-heavy movie and series pages.
@@ -633,6 +634,13 @@ export default function ActionBar({
   // unverified until probe evidence for this exact file replaces them.
   const audioRows = selectedVersionWithTracks?.audio_tracks ?? [];
   const subtitleRows = selectedVersionWithTracks?.subtitle_tracks ?? [];
+  // DavyFlix: fetch the Dutch subtitle to the server while the page is open.
+  useDutchSubtitlePrefetch({
+    fileId: selectedVersion?.file_id,
+    subtitleTracks: subtitleRows,
+    preferredLanguage: preferredSubtitleLanguage,
+    subtitleMode,
+  });
   const audioRowsProbed = probed || playerInventory?.audioVerified === true;
   const subtitleRowsProbed = probed || playerInventory?.subtitleVerified === true;
   const audioInventoryDeclared = audioRows.length > 0 && !audioRowsProbed;

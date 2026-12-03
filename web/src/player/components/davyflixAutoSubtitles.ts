@@ -25,9 +25,11 @@ export function hasFullTrackIn(tracks: PlayerSubtitleInfo[], language: string): 
 }
 
 /**
- * Picks the result to download: the language must match; a plain track beats
- * one for the hard of hearing; then the provider's match score (release name
- * and file hash) decides, and the download count breaks ties.
+ * Picks the result to download: the language must match; the provider's match
+ * score (release name and file hash) decides first, since a subtitle timed for
+ * this release is in sync; then a plain track beats one for the hard of
+ * hearing, and the download count breaks ties. The Android apps use the same
+ * order (`DutchAutoSubtitles.best`).
  */
 export function pickBestSubtitleResult(
   results: SubtitleResult[],
@@ -42,8 +44,8 @@ export function pickBestSubtitleResult(
 }
 
 function better(a: SubtitleResult, b: SubtitleResult): boolean {
-  if (a.hearing_impaired !== b.hearing_impaired) return !a.hearing_impaired;
   if (a.score !== b.score) return a.score > b.score;
+  if (a.hearing_impaired !== b.hearing_impaired) return !a.hearing_impaired;
   return (a.downloads ?? 0) > (b.downloads ?? 0);
 }
 
