@@ -112,6 +112,17 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
   vangt dat nu op; houd die bedrading na elke sync intact.
 
+## Insights (overgenomen van Silo)
+
+- Admin → Monitor → Insights is Silo's Insights (upstream #5269/#5279), gebouwd op onze eigen
+  `admin_playback_history` (met samengevoegde plays). Activity is de eerste tab; `/admin/activity`
+  verwijst daarheen. Zie "Admin Insights on the fork's history" in
+  `docs/architecture/fork-divergence.md`.
+- Upstream-bestanden: `internal/api/handlers/admin_insights*.go`, `internal/apiv2/admin_insights*.go`,
+  `web/src/pages/admin-insights/`, `web/src/components/admin/insights/`. Wat ze uit upstreams
+  playback-laag nodig hebben staat in `internal/api/handlers/davyflix_insights_support.go`.
+- `TestDavyFlixInsightsReadsForkHistoryDB` bewaakt dat Insights onze geschiedenis leest.
+
 ## Kijkgeschiedenis: één rij per play (DavyFlix-afwijking)
 
 - Een playback-sessie van hetzelfde profiel en dezelfde titel die start binnen 3 uur na het einde van

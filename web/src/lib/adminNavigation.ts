@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Blocks,
   Bot,
   CalendarClock,
@@ -81,12 +82,29 @@ const PAGES = {
     href: "/admin",
     exact: true,
   },
-  activity: {
-    label: "Activity",
-    description: "Live streams and current playback sessions.",
-    keywords: ["streams", "sessions", "now playing", "transcode"],
-    icon: Radio,
-    href: "/admin/activity",
+  // DavyFlix: Insights (ported from upstream). Live activity is its first tab.
+  insights: {
+    label: "Insights",
+    description: "Live streams, watch trends, top titles, accounts, devices, and bandwidth.",
+    keywords: [
+      "activity",
+      "streams",
+      "sessions",
+      "now playing",
+      "analytics",
+      "insights",
+      "playback",
+      "watch time",
+      "bandwidth",
+      "egress",
+      "devices",
+      "codecs",
+      "transcode",
+      "heatmap",
+      "leaderboard",
+    ],
+    icon: BarChart3,
+    href: "/admin/insights",
   },
   logs: {
     label: "Logs",
@@ -367,7 +385,7 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
     label: "Monitor",
     entries: [
       PAGES.dashboard,
-      PAGES.activity,
+      PAGES.insights,
       {
         id: "logs",
         label: "Logs",

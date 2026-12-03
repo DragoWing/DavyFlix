@@ -2316,6 +2316,142 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/insights/activity": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read multi-range playback activity, watch time, local-timezone viewing heatmap, and peak concurrent streams. */
+    get: operations["getAdminInsightsActivity"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/insights/bandwidth": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read multi-range server and per-node daily egress volume, peak throughput, and remote vs local session share. */
+    get: operations["getAdminInsightsBandwidth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/insights/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Discover Monitor -> Insights tabs and archival datasets supported by this server. */
+    get: operations["getAdminInsightsCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/insights/devices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read client x source video codec direct-play matrix, adaptation reasons, hardware acceleration, subtitle burn-in, and HDR tone-mapping diagnostics. */
+    get: operations["getAdminInsightsDevices"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/insights/library": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read how much of each movie and TV library was played, titles never started, plays by genre, decade and content rating, and how soon new titles get their first play. */
+    get: operations["getAdminInsightsLibrary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/insights/people": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read account and household profile viewing leaderboards over the requested range. */
+    get: operations["getAdminInsightsPeople"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/insights/titles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Rank the most watched and most popular movies, series and libraries still in the catalog over the requested range. */
+    get: operations["getAdminInsightsTitles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/insights/titles/{content_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one movie or series: plays over time, the profiles that played it, and a series' episodes. */
+    get: operations["getAdminInsightsTitle"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/invitations": {
     parameters: {
       query?: never;
@@ -18736,6 +18872,993 @@ export interface components {
        * @enum {string}
        */
       type: "poster" | "backdrop" | "logo";
+    };
+    AdminInsightsActivity: {
+      /** @enum {string} */
+      bucket_unit: "day" | "week" | "month";
+      buckets: components["schemas"]["AdminInsightsActivityBucket"][];
+      coverage: components["schemas"]["AdminInsightsCoverage"];
+      /** @description Sessions that started in the window by end reason (stopped, terminated, expired, aborted, replaced); unknown covers rows recorded before end reasons were */
+      end_reasons: components["schemas"]["AdminInsightsLabeledCount"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      heatmap: components["schemas"]["AdminInsightsHeatmapCell"][];
+      peak_streams: components["schemas"]["AdminInsightsPeakStreamsPoint"][];
+      summary: components["schemas"]["AdminInsightsActivitySummary"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      tz: string;
+    };
+    AdminInsightsActivityBucket: {
+      /**
+       * Format: int64
+       * @description Distinct accounts with a session that started in the bucket
+       */
+      active_accounts: number;
+      /**
+       * Format: int64
+       * @description Distinct household profiles with a session that started in the bucket
+       */
+      active_profiles: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      bucket_start: string;
+      /** Format: int64 */
+      direct: number;
+      /** Format: int64 */
+      episodes: number;
+      /**
+       * Format: date
+       * @description Local bucket start date (YYYY-MM-DD in requested tz)
+       */
+      label_date: string;
+      /** Format: int64 */
+      movies: number;
+      /** Format: int64 */
+      other_media: number;
+      /** Format: int64 */
+      plays: number;
+      /** Format: int64 */
+      remux: number;
+      /** Format: int64 */
+      transcode: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsActivitySummary: {
+      /** Format: int64 */
+      completed_plays: number;
+      /** Format: double */
+      completion_rate: number;
+      /** Format: int64 */
+      direct_plays: number;
+      /** Format: int64 */
+      episodes: number;
+      /** Format: int64 */
+      measured_watch_seconds: number;
+      /** Format: int64 */
+      movies: number;
+      /** Format: int64 */
+      other_media: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      peak_concurrent_at: string | null;
+      /** Format: int64 */
+      peak_concurrent_streams: number;
+      /**
+       * Format: int64
+       * @description Plays that started in the window
+       */
+      plays: number;
+      /** Format: int64 */
+      remux_plays: number;
+      /**
+       * Format: int64
+       * @description Playback sessions that started in the window
+       */
+      sessions: number;
+      /** Format: int64 */
+      transcode_plays: number;
+      /** Format: int64 */
+      unique_accounts: number;
+      /** Format: int64 */
+      unique_profiles: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsAdaptationReason: {
+      reason: string;
+      /** Format: int64 */
+      sessions: number;
+      /** Format: double */
+      share_of_adapted: number;
+    };
+    AdminInsightsAudioUsage: {
+      /** @description Sessions by audio handling: direct, remux (copied into a new container) or transcode */
+      decisions: components["schemas"]["AdminInsightsLabeledCount"][];
+      /** @description Sessions by delivered channel layout: mono, stereo, surround or unknown */
+      delivered_channels: components["schemas"]["AdminInsightsLabeledCount"][];
+      /** @description Sessions by the played audio track's language */
+      languages: components["schemas"]["AdminInsightsLabeledCount"][];
+      /**
+       * Format: int64
+       * @description Sessions with route facts, the ones that record their audio track
+       */
+      sessions: number;
+    };
+    AdminInsightsBandwidth: {
+      /**
+       * Format: date-time
+       * @description Start of the resolved window in UTC.
+       */
+      from: string;
+      /** @description True when any stream node is registered or contributed bandwidth in the window. */
+      has_remote_nodes: boolean;
+      /**
+       * Format: date-time
+       * @description Oldest retained bandwidth metric timestamp across daily archives and live minute samples, or null.
+       */
+      oldest_metric_at: string | null;
+      /**
+       * Format: date-time
+       * @description Oldest session timestamp with recorded route facts (local/remote location), or null.
+       */
+      oldest_route_facts_at: string | null;
+      /** @description Daily UTC bandwidth points in ascending date order; days with no samples are omitted. */
+      points: components["schemas"]["AdminInsightsBandwidthPoint"][];
+      /** @description Per-source totals across the window (API first, then stream nodes by egress_bytes descending). */
+      sources: components["schemas"]["AdminInsightsEgressSource"][];
+      /** @description Window-wide bandwidth totals, peak rates, and session location counts. */
+      summary: components["schemas"]["AdminInsightsBandwidthSummary"];
+      /**
+       * Format: date-time
+       * @description End of the resolved window in UTC.
+       */
+      to: string;
+      /** @description Requested IANA timezone used to resolve window bounds and session location counts; daily points remain UTC calendar days. */
+      tz: string;
+    };
+    AdminInsightsBandwidthPoint: {
+      /**
+       * Format: int64
+       * @description Viewer-facing egress served directly by API server processes on this UTC day in bytes.
+       */
+      api_egress_bytes: number;
+      /** @description Daily egress in bytes keyed by sources[].key ("api" or "node:<node_id>"). */
+      bytes_by_source: {
+        [key: string]: number;
+      };
+      /**
+       * Format: date
+       * @description UTC calendar day (YYYY-MM-DD)
+       */
+      date: string;
+      /**
+       * Format: int64
+       * @description API file-transfer egress on this UTC day in bytes.
+       */
+      download_egress_bytes: number;
+      /**
+       * Format: int64
+       * @description Total viewer-facing egress served on this UTC day in bytes.
+       */
+      egress_bytes: number;
+      /**
+       * Format: int64
+       * @description Highest sampled minute API file-transfer egress rate on this UTC day in kbps.
+       */
+      peak_download_kbps: number;
+      /**
+       * Format: int64
+       * @description Highest sampled minute total egress rate on this UTC day in kbps.
+       */
+      peak_egress_kbps: number;
+      /** @description Daily peak minute egress in kbps keyed by sources[].key. */
+      peak_kbps_by_source: {
+        [key: string]: number;
+      };
+      /**
+       * Format: int64
+       * @description Estimated playback egress on this UTC day in bytes (max(egress_bytes - download_egress_bytes, 0)).
+       */
+      playback_egress_bytes: number;
+    };
+    AdminInsightsBandwidthSummary: {
+      /**
+       * Format: int64
+       * @description UTC calendar days in the window with at least one daily rollup or live metric sample.
+       */
+      active_days: number;
+      /**
+       * Format: int64
+       * @description Total viewer-facing egress served directly by API server processes in bytes.
+       */
+      api_egress_bytes: number;
+      /**
+       * Format: int64
+       * @description Mean daily egress across active_days in bytes (0 when active_days is 0).
+       */
+      avg_daily_bytes: number;
+      /**
+       * Format: int64
+       * @description API file-transfer egress in bytes (offline and direct downloads, ebook/audiobook fetches, theme audio, bandwidth probes).
+       */
+      download_egress_bytes: number;
+      /**
+       * Format: int64
+       * @description Playback sessions started in the window classified as local (count of sessions, not bytes).
+       */
+      local_sessions: number;
+      /**
+       * Format: int64
+       * @description Total viewer-facing egress served by remote stream nodes in bytes.
+       */
+      node_egress_bytes: number;
+      /**
+       * Format: int64
+       * @description Highest sampled minute API file-transfer egress rate in the window in kbps.
+       */
+      peak_download_kbps: number;
+      /**
+       * Format: date-time
+       * @description Timestamp of the peak_egress_kbps minute, or null when no samples exist.
+       */
+      peak_egress_at: string | null;
+      /**
+       * Format: int64
+       * @description Highest sampled minute total egress rate in the window in kbps.
+       */
+      peak_egress_kbps: number;
+      /**
+       * Format: int64
+       * @description Estimated playback egress in bytes (sum of daily max(egress_bytes - download_egress_bytes, 0)). Includes proxy-served downloads because proxy nodes do not split downloads out.
+       */
+      playback_egress_bytes: number;
+      /**
+       * Format: int64
+       * @description Playback sessions started in the window classified as remote (count of sessions, not bytes).
+       */
+      remote_sessions: number;
+      /**
+       * Format: int64
+       * @description Total viewer-facing egress served across the window in bytes (API servers plus stream nodes, relays excluded).
+       */
+      total_egress_bytes: number;
+      /**
+       * Format: int64
+       * @description Playback sessions started in the window without a recorded local/remote classification.
+       */
+      unknown_location_sessions: number;
+    };
+    AdminInsightsCapabilities: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      available: boolean;
+      /** @description Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles */
+      breakdowns: boolean;
+      /** @description The Library read (getAdminInsightsLibrary) is served */
+      library: boolean;
+      /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
+      node_egress_daily: boolean;
+      /** @description Activity, Devices, Titles and title detail accept profile_id together with user_id */
+      profile_filter: boolean;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description The Titles leaderboard (getAdminInsightsTitles) and title detail (getAdminInsightsTitle) are served */
+      titles: boolean;
+    };
+    AdminInsightsClientCodecCell: {
+      /** Format: double */
+      direct_rate: number;
+      /** Format: int64 */
+      direct_sessions: number;
+      /** Format: int64 */
+      remux_sessions: number;
+      /** Format: int64 */
+      sessions: number;
+      source_video_codec: string;
+      /** Format: int64 */
+      transcode_sessions: number;
+    };
+    AdminInsightsClientMatrixRow: {
+      cells: components["schemas"]["AdminInsightsClientCodecCell"][];
+      client_name: string;
+      device_platform: string;
+      /** Format: double */
+      direct_rate: number;
+      /** Format: int64 */
+      direct_sessions: number;
+      is_jellyfin_client: boolean;
+      /** Format: int64 */
+      remux_sessions: number;
+      /** Format: int64 */
+      total_sessions: number;
+      /** Format: int64 */
+      transcode_sessions: number;
+    };
+    AdminInsightsClientVersionRow: {
+      client_name: string;
+      client_version: string;
+      device_platform: string;
+      is_jellyfin_client: boolean;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      last_seen_at: string | null;
+      /** Format: int64 */
+      sessions: number;
+    };
+    AdminInsightsCoverage: {
+      /**
+       * Format: int64
+       * @description Sessions with measured watch time
+       */
+      measured_sessions: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      oldest_history_at: string | null;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      oldest_measured_at: string | null;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      oldest_metric_at: string | null;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      oldest_route_facts_at: string | null;
+      /**
+       * Format: int64
+       * @description Sessions with recorded route facts
+       */
+      route_facts_sessions: number;
+      /**
+       * Format: int64
+       * @description Sessions in scope
+       */
+      total_sessions: number;
+    };
+    AdminInsightsDevices: {
+      adaptation_reasons: components["schemas"]["AdminInsightsAdaptationReason"][];
+      audio: components["schemas"]["AdminInsightsAudioUsage"];
+      /**
+       * @description Bucket size of protocol_buckets
+       * @enum {string}
+       */
+      bucket_unit: "day" | "week" | "month";
+      /** @description Up to 50 reported client versions with the most sessions; sessions without a version are left out */
+      client_versions: components["schemas"]["AdminInsightsClientVersionRow"][];
+      codecs: string[];
+      coverage: components["schemas"]["AdminInsightsCoverage"];
+      /** @description Sessions by delivered resolution class; transcodes recorded before route facts are unknown */
+      delivered_resolutions: components["schemas"]["AdminInsightsLabeledCount"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      hw_accel_breakdown: components["schemas"]["AdminInsightsLabeledCount"][];
+      /** @description Client and platform pairs with at least min_sessions sessions, at most 200 (the ones with the most sessions) */
+      matrix: components["schemas"]["AdminInsightsClientMatrixRow"][];
+      /** @description Sessions per bucket from Silo's own clients and from Jellyfin-protocol clients */
+      protocol_buckets: components["schemas"]["AdminInsightsProtocolBucket"][];
+      /** @description Sessions delivered at a lower resolution class than their source, by source and delivered class */
+      resolution_changes: components["schemas"]["AdminInsightsResolutionChange"][];
+      /** @description Sessions by source resolution class (480p, 720p, 1080p, 2160p, 4320p, unknown), on the scale media_files.resolution uses */
+      source_resolutions: components["schemas"]["AdminInsightsLabeledCount"][];
+      subtitle_burn_in_codecs: components["schemas"]["AdminInsightsLabeledCount"][];
+      subtitles: components["schemas"]["AdminInsightsSubtitleUsage"];
+      summary: components["schemas"]["AdminInsightsDevicesSummary"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      tone_map_breakdown: components["schemas"]["AdminInsightsLabeledCount"][];
+      /** @description Up to 10 clients ranked by transcoded sessions, whatever min_sessions is */
+      top_transcoders: components["schemas"]["AdminInsightsTranscoderRow"][];
+      tz: string;
+    };
+    AdminInsightsDevicesSummary: {
+      /** Format: double */
+      direct_rate: number;
+      /** Format: int64 */
+      direct_sessions: number;
+      /** Format: int64 */
+      hdr_tonemap_hw_sessions: number;
+      /** Format: int64 */
+      hdr_tonemap_sessions: number;
+      /** Format: int64 */
+      hdr_tonemap_sw_sessions: number;
+      /** Format: int64 */
+      hw_transcode_sessions: number;
+      /** Format: int64 */
+      remux_sessions: number;
+      /** Format: int64 */
+      route_facts_sessions: number;
+      /** Format: int64 */
+      subtitle_burn_in_sessions: number;
+      /** Format: int64 */
+      sw_transcode_sessions: number;
+      /** Format: int64 */
+      total_sessions: number;
+      /** Format: int64 */
+      transcode_sessions: number;
+    };
+    AdminInsightsEgressSource: {
+      /**
+       * Format: int64
+       * @description Total bytes this source served over the window.
+       */
+      egress_bytes: number;
+      /** @description Source key used in bytes_by_source and peak_kbps_by_source: "api" or "node:<node_id>". */
+      key: string;
+      /**
+       * @description api covers all API server processes together; node is one stream node.
+       * @enum {string}
+       */
+      kind: "api" | "node";
+      /** @description Display name; deleted or archived nodes keep a fallback label. */
+      name: string;
+      /**
+       * @description Stream node identifier when kind is node.
+       * @example 1
+       */
+      node_id?: string;
+      /** @description Stream node type (proxy or transcode) when known; null for api or removed nodes without a recorded type. */
+      node_type: string | null;
+      /**
+       * Format: int64
+       * @description Highest sampled minute egress rate for this source in the window in kbps.
+       */
+      peak_egress_kbps: number;
+      /**
+       * Format: double
+       * @description Fraction of summary.total_egress_bytes served by this source (0 to 1, rounded to 4 decimal places).
+       */
+      share_of_total: number;
+    };
+    AdminInsightsEpisodeRef: {
+      content_id: string;
+      /** Format: int64 */
+      episode_number: number;
+      /** Format: int64 */
+      season_number: number;
+      title: string;
+    };
+    AdminInsightsHeatmapCell: {
+      /**
+       * Format: int64
+       * @description ISO day of week in requested tz: 0=Monday .. 6=Sunday
+       */
+      day_of_week: number;
+      /**
+       * Format: int64
+       * @description Local hour of day (0..23) in requested tz
+       */
+      hour: number;
+      /** Format: int64 */
+      plays: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsLabeledCount: {
+      key: string;
+      /** Format: int64 */
+      sessions: number;
+    };
+    AdminInsightsLabeledPlays: {
+      key: string;
+      /** Format: int64 */
+      plays: number;
+      /**
+       * Format: int64
+       * @description Distinct played titles behind the plays
+       */
+      titles: number;
+    };
+    AdminInsightsLibrary: {
+      /** @description Up to 15 content ratings by plays */
+      content_ratings: components["schemas"]["AdminInsightsLabeledPlays"][];
+      /** @description Plays by release decade (key is the decade's first year), oldest first, unknown last */
+      decades: components["schemas"]["AdminInsightsLabeledPlays"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** @description Up to 20 genres by plays; a title counts in each of its genres */
+      genres: components["schemas"]["AdminInsightsLabeledPlays"][];
+      /** @description Libraries with movies or series, most titles first */
+      libraries: components["schemas"]["AdminInsightsLibraryCoverage"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      oldest_history_at: string | null;
+      /** @description Up to 20 titles added in the window with no play yet, newest first */
+      recently_added_unplayed: components["schemas"]["AdminInsightsUnplayedTitle"][];
+      summary: components["schemas"]["AdminInsightsLibrarySummary"];
+      /** @description Titles added in the window by how long they waited for a first play: day, week, month, later or not_yet; sessions holds the title count */
+      time_to_first_play: components["schemas"]["AdminInsightsLabeledCount"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      tz: string;
+    };
+    AdminInsightsLibraryCoverage: {
+      /** Format: int64 */
+      added_titles: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      library_id: string;
+      name: string;
+      /** Format: int64 */
+      never_started: number;
+      /** Format: double */
+      played_share: number;
+      /** Format: int64 */
+      played_titles: number;
+      /** Format: int64 */
+      titles: number;
+    };
+    AdminInsightsLibraryRow: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      library_id: string;
+      name: string;
+      /** Format: int64 */
+      plays: number;
+      /** Format: int64 */
+      viewers: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsLibrarySummary: {
+      /**
+       * Format: int64
+       * @description Titles added in the window that have a play since, up to now
+       */
+      added_played: number;
+      /**
+       * Format: int64
+       * @description Titles first seen in the window
+       */
+      added_titles: number;
+      /**
+       * Format: double
+       * @description Median days from being added to the first play, over titles added in the window that have one
+       */
+      median_days_to_first_play: number | null;
+      /**
+       * Format: int64
+       * @description Titles with no playback session at all, up to now
+       */
+      never_started: number;
+      /** Format: double */
+      played_share: number;
+      /**
+       * Format: int64
+       * @description Titles with a play in the window; a series counts when any episode has one
+       */
+      played_titles: number;
+      /**
+       * Format: int64
+       * @description Distinct movies and series in scope; a title in two libraries counts once
+       */
+      titles: number;
+    };
+    AdminInsightsPeakStreamsPoint: {
+      /**
+       * Format: date
+       * @description UTC calendar day (YYYY-MM-DD)
+       */
+      date: string;
+      /** Format: int64 */
+      peak_direct: number;
+      /** Format: int64 */
+      peak_remux: number;
+      /** Format: int64 */
+      peak_streams: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      peak_streams_at: string | null;
+      /** Format: int64 */
+      peak_streams_direct: number;
+      /** Format: int64 */
+      peak_streams_remux: number;
+      /** Format: int64 */
+      peak_streams_transcode: number;
+      /** Format: int64 */
+      peak_transcode: number;
+    };
+    AdminInsightsPeople: {
+      accounts: components["schemas"]["AdminInsightsPersonAccount"][];
+      /** Format: int64 */
+      active_accounts: number;
+      /** Format: int64 */
+      active_profiles: number;
+      coverage: components["schemas"]["AdminInsightsCoverage"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** Format: int64 */
+      live_accounts: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      /** @description Up to 10 household profiles across all accounts with the most plays, whatever the sort, search or page */
+      top_profiles: components["schemas"]["AdminInsightsTopProfile"][];
+      /** Format: int64 */
+      total_accounts: number;
+      /** Format: int64 */
+      total_watch_seconds: number;
+      tz: string;
+    };
+    AdminInsightsPersonAccount: {
+      /** Format: int64 */
+      completed_plays: number;
+      /** Format: double */
+      completion_rate: number;
+      /** Format: int64 */
+      direct_plays: number;
+      /** Format: double */
+      direct_rate: number;
+      /** Format: int64 */
+      episodes: number;
+      is_live: boolean;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      last_seen_at: string | null;
+      /** Format: int64 */
+      measured_sessions: number;
+      /**
+       * Format: double
+       * @description Share of the account's sessions with measured watch time
+       */
+      measured_share: number;
+      /** Format: int64 */
+      movies: number;
+      /** Format: int64 */
+      plays: number;
+      profiles: components["schemas"]["AdminInsightsPersonProfile"][];
+      /** Format: int64 */
+      remux_plays: number;
+      role: string;
+      /** Format: int64 */
+      sessions: number;
+      /** @description Client with the most sessions in the window */
+      top_client: string | null;
+      /** Format: int64 */
+      transcode_plays: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsPersonProfile: {
+      /** Format: int64 */
+      completed_plays: number;
+      /** Format: double */
+      completion_rate: number;
+      /** Format: int64 */
+      direct_plays: number;
+      is_live: boolean;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      last_seen_at: string | null;
+      /** Format: int64 */
+      measured_sessions: number;
+      /** Format: int64 */
+      plays: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      profile_name: string;
+      /** Format: int64 */
+      remux_plays: number;
+      /** Format: int64 */
+      sessions: number;
+      /** Format: int64 */
+      transcode_plays: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsPlaysBucket: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      bucket_start: string;
+      /**
+       * Format: date
+       * @description Local bucket start date (YYYY-MM-DD in requested tz)
+       */
+      label_date: string;
+      /** Format: int64 */
+      plays: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsProtocolBucket: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      bucket_start: string;
+      /** Format: int64 */
+      jellyfin_sessions: number;
+      /**
+       * Format: date
+       * @description Local bucket start date (YYYY-MM-DD in requested tz)
+       */
+      label_date: string;
+      /** Format: int64 */
+      native_sessions: number;
+    };
+    AdminInsightsResolutionChange: {
+      /** @description Source resolution class */
+      from: string;
+      /** Format: int64 */
+      sessions: number;
+      /** @description Lower delivered resolution class */
+      to: string;
+    };
+    AdminInsightsSubtitleUsage: {
+      /** @description Subtitled sessions by delivery: embedded, sidecar, hls_rendition or burn_in */
+      deliveries: components["schemas"]["AdminInsightsLabeledCount"][];
+      /** Format: int64 */
+      forced_sessions: number;
+      /** Format: int64 */
+      hearing_impaired_sessions: number;
+      /** @description Subtitled sessions by subtitle language (ISO 639-1 where one exists, unknown when untagged) */
+      languages: components["schemas"]["AdminInsightsLabeledCount"][];
+      /**
+       * Format: int64
+       * @description Sessions with route facts, the ones that record their subtitle
+       */
+      sessions: number;
+      /** Format: int64 */
+      subtitled_sessions: number;
+    };
+    AdminInsightsTitle: {
+      /** @enum {string} */
+      bucket_unit: "day" | "week" | "month";
+      buckets: components["schemas"]["AdminInsightsPlaysBucket"][];
+      content_id: string;
+      /**
+       * Format: double
+       * @description Movie runtime in seconds; null for series or when unknown
+       */
+      duration_seconds: number | null;
+      /** @description Series: episodes with a play in the window, in season and episode order; empty for movies */
+      episodes: components["schemas"]["AdminInsightsTitleEpisode"][];
+      /** @description More than 500 episodes had a play; episodes holds the first 500 */
+      episodes_truncated: boolean;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** @enum {string} */
+      kind: "movie" | "series";
+      summary: components["schemas"]["AdminInsightsTitleSummary"];
+      title: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      tz: string;
+      /** @description Profiles with a play in the window, most recent first */
+      viewers: components["schemas"]["AdminInsightsTitleViewer"][];
+      /** @description More than 100 profiles played the title; viewers holds the most recent 100 */
+      viewers_truncated: boolean;
+      /** Format: int64 */
+      year: number | null;
+    };
+    AdminInsightsTitleEpisode: {
+      content_id: string;
+      /** Format: int64 */
+      episode_number: number;
+      /** Format: int64 */
+      plays: number;
+      /** Format: int64 */
+      season_number: number;
+      title: string;
+      /** Format: int64 */
+      viewers: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsTitleRow: {
+      /** Format: int64 */
+      completed_plays: number;
+      content_id: string;
+      /**
+       * Format: int64
+       * @description Series: distinct episodes with a play; 0 for movies
+       */
+      episodes: number;
+      /** @enum {string} */
+      kind: "movie" | "series";
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      last_played_at: string | null;
+      /**
+       * Format: int64
+       * @description Plays that started in the window; a series counts its episodes' plays
+       */
+      plays: number;
+      title: string;
+      /**
+       * Format: int64
+       * @description Distinct household profiles with a play
+       */
+      viewers: number;
+      /** Format: int64 */
+      watch_seconds: number;
+      /** Format: int64 */
+      year: number | null;
+    };
+    AdminInsightsTitles: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** @description Movies and series with at least 3 plays and at least one left unfinished, lowest completion rate first, up to limit */
+      least_finished: components["schemas"]["AdminInsightsTitleRow"][];
+      libraries: components["schemas"]["AdminInsightsLibraryRow"][];
+      movies: components["schemas"]["AdminInsightsTitleRow"][];
+      shows: components["schemas"]["AdminInsightsTitleRow"][];
+      /** @enum {string} */
+      sort: "plays" | "watch_time" | "viewers";
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      tz: string;
+    };
+    AdminInsightsTitleSummary: {
+      /** Format: int64 */
+      completed_plays: number;
+      /** Format: int64 */
+      direct_plays: number;
+      /** Format: int64 */
+      plays: number;
+      /** Format: int64 */
+      remux_plays: number;
+      /** Format: int64 */
+      sessions: number;
+      /** Format: int64 */
+      transcode_plays: number;
+      /** Format: int64 */
+      viewers: number;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsTitleViewer: {
+      /** Format: int64 */
+      completed_plays: number;
+      /**
+       * Format: double
+       * @description Movies: furthest position a session in the window reached; null for series
+       */
+      furthest_position_seconds: number | null;
+      /** @description Series: the episode of the profile's latest play; absent for movies */
+      last_episode?: components["schemas"]["AdminInsightsEpisodeRef"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      last_played_at: string | null;
+      /** Format: int64 */
+      plays: number;
+      profile_id: string;
+      profile_name: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsTopProfile: {
+      /** Format: int64 */
+      plays: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      profile_name: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+      /** Format: int64 */
+      watch_seconds: number;
+    };
+    AdminInsightsTranscoderRow: {
+      client_name: string;
+      device_platform: string;
+      is_jellyfin_client: boolean;
+      /** Format: int64 */
+      total_sessions: number;
+      /** Format: int64 */
+      transcode_sessions: number;
+    };
+    AdminInsightsUnplayedTitle: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      added_at: string;
+      content_id: string;
+      /** @enum {string} */
+      kind: "movie" | "series";
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      library_id: string;
+      library_name: string;
+      title: string;
+      /** Format: int64 */
+      year: number | null;
     };
     AdminInvitation: {
       /**
@@ -60276,6 +61399,1006 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsActivity: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Restrict playback analytics to media belonging to this library */
+        library_id?: string;
+        /** @description Restrict playback analytics to this household profile of user_id; requires user_id because profile ids repeat across accounts */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier for day/week/month bucketing and heatmap alignment */
+        tz?: string;
+        /** @description Restrict playback analytics to this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsActivity"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsBandwidth: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsBandwidth"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsCapabilities: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsCapabilities"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsDevices: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Restrict device analytics to media belonging to this library */
+        library_id?: string;
+        /** @description Minimum sessions required for a client/platform row to appear in the direct-play matrix */
+        min_sessions?: number;
+        /** @description Restrict device analytics to this household profile of user_id; requires user_id */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+        /** @description Restrict device analytics to this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsDevices"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsLibrary: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Restrict playback analytics to media belonging to this library */
+        library_id?: string;
+        /** @description Restrict playback analytics to this household profile of user_id; requires user_id because profile ids repeat across accounts */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier for day/week/month bucketing and heatmap alignment */
+        tz?: string;
+        /** @description Restrict playback analytics to this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsLibrary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsPeople: {
+    parameters: {
+      query?: {
+        /** @description Sort direction */
+        dir?: "asc" | "desc";
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Restrict people stats to media belonging to this library */
+        library_id?: string;
+        /** @description Maximum accounts to return */
+        limit?: number;
+        /** @description Account offset for pagination */
+        offset?: number;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Case-insensitive search across account usernames and household profile names */
+        search?: string;
+        /** @description Sort column for accounts */
+        sort?: "watch_time" | "plays" | "direct_pct" | "completion_pct" | "last_seen";
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsPeople"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsTitles: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Restrict to plays of media belonging to this library */
+        library_id?: string;
+        /** @description Rows per list (movies, shows, libraries) */
+        limit?: number;
+        /** @description Restrict to plays by this household profile of user_id; requires user_id */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Ranking: plays (most watched), watch_time, or viewers (most popular: distinct profiles with a play) */
+        sort?: "plays" | "watch_time" | "viewers";
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+        /** @description Restrict to plays by this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsTitles"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsTitle: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Restrict to plays of the title's files in this library */
+        library_id?: string;
+        /** @description Restrict to plays by this household profile of user_id; requires user_id */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier for bucketing */
+        tz?: string;
+        /** @description Restrict to plays by this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Movie or series content id; an episode id answers 422 (read its series) */
+        content_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsTitle"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
         headers: {
           [name: string]: unknown;
         };

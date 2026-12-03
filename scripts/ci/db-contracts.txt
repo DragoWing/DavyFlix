@@ -1608,6 +1608,7 @@
 ./internal/auth TestSessionsRecordDeviceSignInDB
 ./internal/auth TestDeviceSignInMigrationMarksKeptRequestsDB
 ./internal/api/handlers TestAdminHistoryMergesPlaysDB
+./internal/api/handlers TestDavyFlixInsightsReadsForkHistoryDB
 ./migrations TestMergeAdminPlaybackHistoryPlaysMigrationPostgres
 
 ./internal/scanner TestBulkLinkEpisodesByFileNumbersDB

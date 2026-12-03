@@ -165,8 +165,9 @@ Deferred upstream projects:
 - Transcode-node job admission and thin-node work: #5446, #4504, and the
   signed node-source/thin-node runtime (already listed under "Upstream work
   deliberately not adopted").
-- Admin Insights and the Playback History rework: #5279, #5321, #5301, which
-  are built on the #5269 session/history schema.
+- The Playback History rework of #5269 (session detail sheet, route facts the
+  history writer records). Admin Insights itself is adopted on the fork's own
+  history; see "Admin Insights on the fork's history" below.
 
 The sync also keeps the fork's API/UI layer at this base, because upstream
 rewrote the handler and catalog files those divergences sit on:
@@ -265,3 +266,34 @@ One visible consequence: upstream renamed the playback-history field
 (`web/src/api/v2/adminUserActivity.ts`, `playOf`) reads the new name while this
 server still sends the old one. `playOf` accepts both; drop the fallback once
 the server's v2 playback-history entry carries `end_position_seconds`.
+
+## Admin Insights on the fork's history
+
+Monitor -> Insights (upstream #5269 and #5279: the Activity, Playback, Titles,
+Library, People, Devices and Bandwidth tabs, and the dashboard widgets they
+pin) is adopted on top of the fork's playback engine. Insights only reads
+`admin_playback_history`, the catalog and the dashboard metric tables, whose
+schema the fork already carries, so the upstream reads run unchanged:
+
+- `internal/api/handlers/admin_insights*.go` and `admin_history_read.go` are
+  upstream's files. `davyflix_insights_support.go` holds the few helpers they
+  need from upstream's rewritten playback/history layer (play-method folding,
+  the adaptation-reason vocabulary, the resolution scale).
+- The fork's history writer merges a resumed session into its play's row
+  (`playback_history_merge.go`). Insights groups sessions into plays at read
+  time as well, so a merged row is still one play.
+- The fork's writer does not record route facts (target codecs, hardware
+  acceleration, adaptation reasons, node). Insights reports that as missing
+  coverage on the Devices and Bandwidth tabs instead of zeroes.
+- Web: `web/src/pages/admin-insights/`, `web/src/components/admin/insights/`,
+  `web/src/hooks/queries/admin/insights.ts` and the Insights dashboard widgets
+  are upstream's. The Activity page is Insights' first tab, as upstream;
+  `/admin/activity` redirects there. Only the Insights message ids were added
+  to `web/src/locales/` (taken from upstream's generated files); a translations
+  sync that brings them itself replaces that.
+- `TestDavyFlixInsightsReadsForkHistoryDB` runs every Insights read against
+  rows the fork's writer recorded, merge included.
+
+A later adoption of the Playback History rework should bring upstream's
+`admin_playback_history.go` and drop the duplicated helpers from
+`davyflix_insights_support.go`.
