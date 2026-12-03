@@ -212,6 +212,9 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 	// DavyFlix: translate an existing text subtitle instead of transcribing.
 	if cfg.TranslateReady() {
 		s.preferTextSource(ctx, &req)
+		if req.Kind == JobKindTranslate && req.SourceIndex < 0 {
+			return nil, fmt.Errorf("%w: the file has no text subtitle to translate", ErrInvalidRequest)
+		}
 	}
 	jobModel := cfg.ChatModel
 	switch req.Kind {

@@ -54279,6 +54279,7 @@
             "type": "string"
           },
           "source_index": {
+            "description": "Subtitle (translate) or audio track (transcribe) index. For kind translate, -1 lets the server pick the best text subtitle: an embedded track first, English first, never one already in the target language",
             "format": "int64",
             "minimum": -1,
             "type": "integer"

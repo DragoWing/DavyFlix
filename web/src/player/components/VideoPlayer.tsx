@@ -108,7 +108,13 @@ import { isTimeBuffered } from "../utils/bufferPolicy";
 import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
-import { preferredSubtitleUpgrade } from "../utils/davyflixPreferredSubtitle";
+import {
+  playingReleaseName,
+  preferredSubtitleUpgrade,
+  refinePreferredMatch,
+  subtitleLanguageCode,
+} from "../utils/davyflixPreferredSubtitle";
+import { AI_DUTCH_AUTO_STARTED, DUTCH, startAutoDutchAiSubtitles } from "./davyflixAiSubtitles";
 import { useAutoSubtitleFetch } from "./davyflixAutoSubtitles";
 import { buildWarmTransportRouteKey } from "../utils/warmTransport";
 import {
@@ -6403,15 +6409,20 @@ export function VideoPlayer({
       (activeAudioIndex != null ? audioTracks[activeAudioIndex]?.language?.trim() : null) ||
       resolveVersionAudioLanguage(selectedVersion, activeAudioIndex);
 
-    const match = resolveSubtitleAutoSelect({
-      mode: effectiveMode,
-      tracks: effectiveSubtitleTracks,
-      preferredLanguage: preferredSubtitleLanguage ?? null,
-      preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
-      audioLanguage: audioLang,
-      profileLanguage: profileLanguage ?? null,
-      showForcedSubtitles: showForcedSubtitles ?? true,
-    });
+    // DavyFlix: among equivalent tracks, prefer the one timed for this release.
+    const match = refinePreferredMatch(
+      resolveSubtitleAutoSelect({
+        mode: effectiveMode,
+        tracks: effectiveSubtitleTracks,
+        preferredLanguage: preferredSubtitleLanguage ?? null,
+        preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
+        audioLanguage: audioLang,
+        profileLanguage: profileLanguage ?? null,
+        showForcedSubtitles: showForcedSubtitles ?? true,
+      }),
+      effectiveSubtitleTracks,
+      playingReleaseName(selectedVersion),
+    );
 
     if (match !== null) {
       setActiveSubtitleIndex(match);
@@ -6450,6 +6461,7 @@ export function VideoPlayer({
       mode: normalizeSubtitleMode(subtitleMode),
       audioLanguage: audioLang,
       viewerChose: viewerChoseSubtitleRef.current,
+      playingRelease: playingReleaseName(selectedVersion),
     });
     if (upgrade === null || upgrade === activeSubtitleIndex) return;
     setActiveSubtitleIndex(upgrade);
@@ -6478,6 +6490,33 @@ export function VideoPlayer({
     onDownloaded: (subtitle) => {
       if (subtitle) subtitleSync.remember(subtitle);
       onRefreshSubtitles?.(getSubtitleStartPosition());
+    },
+    // No Dutch subtitle anywhere: let the AI make one, without a click.
+    onNoMatch: () => {
+      if (
+        !playerConfig ||
+        !activeFileId ||
+        subtitleSelectionWasManualOffRef.current ||
+        subtitleLanguageCode(preferredSubtitleLanguage) !== DUTCH
+      ) {
+        return;
+      }
+      void startAutoDutchAiSubtitles({
+        mediaFileId: activeFileId,
+        playerConfig,
+        tracks: effectiveSubtitleTracks,
+        audioTracks,
+        sessionId,
+        startPosition: getSubtitleStartPosition(),
+      })
+        .then((job) => {
+          if (!job) return;
+          handleSubtitleJobAccepted(job.jobId, job.resultSubtitleId);
+          toast.info(AI_DUTCH_AUTO_STARTED);
+        })
+        .catch(() => {
+          // Best effort: the menu's AI items still work by hand.
+        });
     },
   });
 

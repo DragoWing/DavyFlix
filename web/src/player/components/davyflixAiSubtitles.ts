@@ -5,11 +5,16 @@
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { playerV2 } from "../player-v2";
-import { normalizeLanguageCode } from "../utils/languageNames";
+import { subtitleLanguageCode } from "../utils/davyflixPreferredSubtitle";
 import { buildSubtitleTranslateRequest, isTranslatableSource } from "./subtitleTranslateRequest";
 
 export const DUTCH = "nl";
 export const AI_DUTCH_LABEL = "AI-ondertiteling (Nederlands)";
+export const AI_DUTCH_SYNC_LABEL = "AI Nederlands maken (synchroon)";
+export const AI_DUTCH_SYNC_HINT =
+  "Vervangt een niet-synchrone ondertitel door een vertaling van de ingebouwde track.";
+export const AI_DUTCH_AUTO_STARTED =
+  "Geen Nederlandse ondertitel gevonden. DavyFlix maakt er nu een met AI; hij verschijnt vanzelf.";
 export const AI_DUTCH_STARTED = "Nederlandse ondertiteling wordt gemaakt. Hij verschijnt vanzelf.";
 export const AI_DUTCH_SELECTED = "Nederlandse ondertiteling staat aan.";
 export const AI_DUTCH_FAILED = "Nederlandse AI-ondertiteling kon niet starten.";
@@ -84,6 +89,11 @@ interface PlanInput {
   audioTracks?: PlayerAudioTrack[];
   translateEnabled: boolean;
   transcribeEnabled: boolean;
+  /**
+   * Make a fresh synchronous track even when a Dutch one exists: the viewer
+   * replaces an OpenSubtitles file that runs out of sync.
+   */
+  replaceExisting?: boolean;
 }
 
 /** Chooses how to get Dutch subtitles for the playing file. */
@@ -92,16 +102,25 @@ export function planDutchAiSubtitles({
   audioTracks,
   translateEnabled,
   transcribeEnabled,
+  replaceExisting = false,
 }: PlanInput): DutchAiPlan {
-  const lang = (track: { language?: string | null }) => normalizeLanguageCode(track.language ?? "");
-  const dutch = tracks.find((track) => !track.live && lang(track) === DUTCH);
-  if (dutch) return { kind: "existing", index: dutch.index };
+  const lang = (track: { language?: string | null }) => subtitleLanguageCode(track.language);
+  if (!replaceExisting) {
+    const dutch = tracks.find((track) => !track.live && !track.forced && lang(track) === DUTCH);
+    if (dutch) return { kind: "existing", index: dutch.index };
+  }
 
   if (translateEnabled) {
-    // Forced tracks only cover foreign-language lines, so full tracks come first.
+    // Forced tracks only cover foreign-language lines, so full tracks come
+    // first; an embedded track is muxed with the video, so its translation
+    // is in sync, while a sidecar or download may be timed for another release.
     const sources = tracks
-      .filter(isTranslatableSource)
-      .sort((a, b) => Number(!!a.forced) - Number(!!b.forced));
+      .filter((track) => isTranslatableSource(track) && lang(track) !== DUTCH)
+      .sort(
+        (a, b) =>
+          Number(!!a.forced) - Number(!!b.forced) ||
+          Number(a.source !== "embedded") - Number(b.source !== "embedded"),
+      );
     const source =
       sources.find((track) => lang(track) === "en" && !track.forced) ??
       sources.find((track) => lang(track) !== "" && !track.forced) ??
@@ -161,4 +180,32 @@ export async function startDutchAiSubtitles(
   const resultSubtitleId =
     res.job.status === "completed" ? (res.job.result_subtitle_id ?? undefined) : undefined;
   return { jobId: res.job.id, resultSubtitleId };
+}
+
+interface AutoInput {
+  mediaFileId: number;
+  playerConfig: PlayerConfig;
+  tracks: PlayerSubtitleInfo[];
+  audioTracks?: PlayerAudioTrack[];
+  sessionId?: string;
+  startPosition: number;
+}
+
+/**
+ * The automatic safety net when no Dutch subtitle could be found: translate a
+ * text subtitle (embedded first, so it is in sync) or, without one, transcribe
+ * and translate the audio. Returns null when the file already has Dutch or the
+ * server can't make AI subtitles.
+ */
+export async function startAutoDutchAiSubtitles(
+  input: AutoInput,
+): Promise<{ jobId: string; resultSubtitleId?: string } | null> {
+  const status = await fetchAiSubtitleStatus(input.playerConfig);
+  const plan = planDutchAiSubtitles({
+    tracks: input.tracks,
+    audioTracks: input.audioTracks,
+    ...status,
+  });
+  if (plan.kind !== "translate" && plan.kind !== "transcribe") return null;
+  return startDutchAiSubtitles({ ...input, plan, translateEnabled: status.translateEnabled });
 }

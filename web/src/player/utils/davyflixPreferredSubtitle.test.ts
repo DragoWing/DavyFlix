@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { SubtitleResult } from "@/api/types";
 import type { PlayerSubtitleInfo } from "../types";
 import { hasFullTrackIn, pickBestSubtitleResult } from "../components/davyflixAutoSubtitles";
-import { preferredSubtitleUpgrade, subtitleLanguageCode } from "./davyflixPreferredSubtitle";
+import {
+  preferredSubtitleUpgrade,
+  refinePreferredMatch,
+  releaseMatchScore,
+  subtitleLanguageCode,
+} from "./davyflixPreferredSubtitle";
 
 function track(
   index: number,
@@ -126,5 +131,39 @@ describe("hasFullTrackIn", () => {
   it("ignores forced tracks", () => {
     expect(hasFullTrackIn([track(1, "nl", { forced: true })], "nl")).toBe(false);
     expect(hasFullTrackIn([track(1, "Nederlands")], "nl")).toBe(true);
+  });
+});
+
+describe("release matching", () => {
+  const playing = "Show.S01E02.1080p.WEB-DL.DDP5.1.H.264-NTb";
+
+  it("scores group over source over resolution", () => {
+    expect(releaseMatchScore("Show.S01E02.1080p.WEB-DL.DDP5.1.H.264-NTb.srt", playing)).toBe(7);
+    expect(releaseMatchScore("Show.S01E02.720p.WEBDL-OTHER", playing)).toBe(2);
+    expect(releaseMatchScore("Show.S01E02.1080p.BluRay.x264-GRP", playing)).toBe(1);
+    expect(releaseMatchScore("Nederlands", playing)).toBe(0);
+  });
+
+  it("refines an automatic pick among equivalent Dutch downloads", () => {
+    const tracks = [
+      track(0, "nl", { source: "downloaded", label: "Show.S01E02.720p.HDTV.x264-KILLERS" }),
+      track(1, "nl", { source: "downloaded", label: "Show.S01E02.1080p.WEB-DL.DDP5.1-NTb" }),
+      track(2, "nl", { source: "embedded", label: "Dutch" }),
+    ];
+    expect(refinePreferredMatch(0, tracks, playing)).toBe(1);
+    // The embedded pick stays: a different source is not an equivalent track.
+    expect(refinePreferredMatch(2, tracks, playing)).toBe(2);
+    expect(refinePreferredMatch(0, tracks, null)).toBe(0);
+  });
+
+  it("prefers embedded Dutch over a matching download when upgrading", () => {
+    const tracks = [
+      track(0, "en"),
+      track(1, "nl", { source: "downloaded", label: "Show.S01E02.1080p.WEB-DL-NTb" }),
+      track(2, "nl", { source: "embedded" }),
+    ];
+    expect(
+      preferredSubtitleUpgrade({ ...base, tracks, activeIndex: 0, playingRelease: playing }),
+    ).toBe(2);
   });
 });

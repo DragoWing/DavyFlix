@@ -81,6 +81,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   later binnenkomt, tenzij de kijker zelf koos (`davyflixPreferredSubtitle.ts`). Heeft het bestand er
   geen, dan zoekt de speler één keer per bestand op de achtergrond bij de ondertitelproviders, downloadt
   de beste match en activeert die (`davyflixAutoSubtitles.ts`). Bedrading in `VideoPlayer.tsx`.
+- Nederlandse keten: embedded Nederlands eerst; tussen gelijkwaardige NL-tracks wint de beste
+  release-match (`refinePreferredMatch`). Zoeken voor AIOStreams-rijen gebruikt
+  `provider_release_name` en `provider_video_hash` (`subtitle_search_virtual.go`). Vindt de
+  achtergrondzoektocht niets, dan start de speler zelf een AI-job (vertaling van een tekstspoor, embedded
+  eerst; anders Whisper + vertaling). Menuknop "AI Nederlands maken (synchroon)" vertaalt de embedded
+  track, ook als er al een NL-download is. API: `translate` met `source_index` -1 laat de server de
+  bron kiezen (embedded eerst), bedoeld voor de Android-apps.
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 

@@ -55,6 +55,8 @@ interface AutoSubtitleInput {
   /** False while the inventory is still being discovered or search is off. */
   ready: boolean;
   onDownloaded: (subtitle: StoredSubtitle | undefined) => void;
+  /** No provider had a subtitle in the language, or the search failed. */
+  onNoMatch?: () => void;
 }
 
 /** Runs the background search at most once per file per page load. */
@@ -65,11 +67,12 @@ export function useAutoSubtitleFetch({
   preferredLanguage,
   ready,
   onDownloaded,
+  onNoMatch,
 }: AutoSubtitleInput) {
   const attempted = useRef(new Set<number>());
-  const latest = useRef({ tracks, onDownloaded });
+  const latest = useRef({ tracks, onDownloaded, onNoMatch });
   useEffect(() => {
-    latest.current = { tracks, onDownloaded };
+    latest.current = { tracks, onDownloaded, onNoMatch };
   });
   const language = subtitleLanguageCode(preferredLanguage);
   const needed = ready && !!language && !hasFullTrackIn(tracks, language);
@@ -90,7 +93,11 @@ export function useAutoSubtitleFetch({
             },
           });
           const best = pickBestSubtitleResult(search?.results ?? [], language);
-          if (!best || cancelled) return;
+          if (cancelled) return;
+          if (!best) {
+            latest.current.onNoMatch?.();
+            return;
+          }
           const download = await playerV2(playerConfig, "POST /api/v2/subtitles/download", {
             body: {
               media_file_id: String(mediaFileId),
@@ -106,7 +113,8 @@ export function useAutoSubtitleFetch({
           latest.current.onDownloaded(download?.subtitle);
           toast.info(AUTO_SUBTITLE_ADDED);
         } catch {
-          // Best effort: the viewer can still search by hand.
+          // Best effort: no provider configured, or the download failed.
+          if (!cancelled) latest.current.onNoMatch?.();
         }
       })();
     }, AUTO_SEARCH_DELAY_MS);

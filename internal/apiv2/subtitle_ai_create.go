@@ -15,7 +15,7 @@ type SubtitleAICreateService interface {
 type SubtitleAICreateBody struct {
 	MediaFileID    ID      `json:"media_file_id"`
 	Kind           string  `json:"kind" enum:"translate,transcribe,transcribe_translate"`
-	SourceIndex    int     `json:"source_index" minimum:"-1"`
+	SourceIndex    int     `json:"source_index" minimum:"-1" doc:"Subtitle (translate) or audio track (transcribe) index. For kind translate, -1 lets the server pick the best text subtitle: an embedded track first, English first, never one already in the target language"`
 	SourceLanguage string  `json:"source_language" maxLength:"64" doc:"BCP 47 tag of the source language; empty or unrecognized means detect"`
 	TargetLanguage string  `json:"target_language" maxLength:"64" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"BCP 47 tag or ISO 639 code to produce; empty only for kind transcribe"`
 	SessionID      string  `json:"session_id,omitempty" maxLength:"128"`

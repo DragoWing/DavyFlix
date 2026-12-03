@@ -25,6 +25,28 @@ describe("planDutchAiSubtitles", () => {
       { kind: "existing", index: 2 },
     ],
     [
+      "translates the embedded English track before an English download",
+      {
+        tracks: [track(1, "en", { source: "downloaded" }), track(4, "eng")],
+        ...on,
+      },
+      { kind: "translate", sourceIndex: 4 },
+    ],
+    [
+      "replaces an out-of-sync Dutch download with a translation of the embedded track",
+      {
+        tracks: [track(1, "nl", { source: "downloaded" }), track(4, "eng")],
+        ...on,
+        replaceExisting: true,
+      },
+      { kind: "translate", sourceIndex: 4 },
+    ],
+    [
+      "ignores a forced Dutch track",
+      { tracks: [track(1, "nl", { forced: true }), track(3, "en")], ...on },
+      { kind: "translate", sourceIndex: 3 },
+    ],
+    [
       "ignores a live Dutch track",
       { tracks: [track(2, "nl", { live: true }), track(3, "en")], ...on },
       { kind: "translate", sourceIndex: 3 },

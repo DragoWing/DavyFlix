@@ -342,6 +342,11 @@ requests and any completion-driven UI updates.
 `source_language`, `target_language`, and nonnegative `start_position` in seconds.
 `source_index` preserves the combined subtitle ordinal for translation and the
 audio ordinal for transcription (`-1` selects the default audio track).
+DavyFlix: for `translate`, `-1` lets the server pick the text subtitle to
+translate (an embedded track first, English first, never one already in the
+target language); without one the request fails with an invalid-request
+error. A `transcribe_translate` request is answered the same way when the file
+has a text subtitle.
 Plain transcription may use an empty target language. Optional `session_id`
 requests live cues for the caller's local playback session. File authorization
 and account/profile/session matching precede enqueue; account and quota
