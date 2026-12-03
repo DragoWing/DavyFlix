@@ -1762,8 +1762,8 @@ func (f *fakeStore) ListAdmin(_ context.Context, filter ListFilter) ([]*Request,
 	var out []*Request
 	for _, req := range f.requests {
 		if req.Outcome == filter.Outcome {
-			copy := *req
-			out = append(out, &copy)
+			clone := *req
+			out = append(out, &clone)
 		}
 	}
 	return out, nil

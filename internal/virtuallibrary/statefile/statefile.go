@@ -117,7 +117,7 @@ func WriteAtomic(path string, data []byte, pattern string) error {
 		}
 	}
 	name := tmp.Name()
-	defer os.Remove(name)
+	defer func() { _ = os.Remove(name) }()
 	if _, err = tmp.Write(data); err == nil {
 		err = tmp.Sync()
 	}
@@ -135,12 +135,12 @@ func WriteAtomic(path string, data []byte, pattern string) error {
 }
 
 func copyFile(from, to string) error {
-	src, err := os.Open(from)
+	src, err := os.Open(filepath.Clean(from))
 	if err != nil {
 		return err
 	}
-	defer src.Close()
-	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	defer func() { _ = src.Close() }()
+	dst, err := os.OpenFile(filepath.Clean(to), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
