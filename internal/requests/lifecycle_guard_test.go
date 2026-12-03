@@ -564,3 +564,39 @@ func TestDeleteServerWithLiveTargetsDatabase(t *testing.T) {
 		t.Fatalf("downloading's target = %+v, want failed with a reason", targets)
 	}
 }
+
+// A target whose connection id names no saved connection (the core virtual
+// router without one) is recorded with no connection instead of failing the
+// submission on the integration foreign key; a real connection is kept.
+func TestCreateTargetDropsUnknownConnectionDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `INSERT INTO request_integrations (id, name, capability_id, enabled) VALUES ('saved', 'Saved', 'seerr', true)`); err != nil {
+		t.Fatal(err)
+	}
+	insertLifecycleRequest(t, repo, "r1", 1, 101, StatusApproved)
+	for quality, id := range map[Quality]string{Quality1080p: "virtual", Quality2160p: "saved"} {
+		if _, err := repo.CreateTarget(ctx, Target{RequestID: "r1", IntegrationID: id, Quality: quality, Status: StatusCompleted}); err != nil {
+			t.Fatalf("create target on %q: %v", id, err)
+		}
+	}
+	rows, err := pool.Query(ctx, `SELECT quality, COALESCE(integration_id, '') FROM media_request_targets WHERE request_id = 'r1'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := map[string]string{}
+	for rows.Next() {
+		var quality, id string
+		if err := rows.Scan(&quality, &id); err != nil {
+			t.Fatal(err)
+		}
+		got[quality] = id
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got[string(Quality1080p)] != "" || got[string(Quality2160p)] != "saved" {
+		t.Fatalf("stored connections = %v, want 1080p none and 2160p saved", got)
+	}
+}

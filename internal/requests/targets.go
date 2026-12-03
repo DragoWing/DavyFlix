@@ -141,6 +141,12 @@ func (r *Repository) CreateTarget(ctx context.Context, t Target) (Target, error)
 	return insertTarget(ctx, r.pool, t)
 }
 
+// insertTarget records one target. DavyFlix: integration_id is stored only
+// when it names a saved connection; any other id becomes NULL. The core
+// virtual library router has no saved connection when none is configured, and
+// its targets carried the synthetic id "virtual", which failed the insert on
+// media_request_targets_integration_id_fkey (SQLSTATE 23503) after the title
+// was already in the library.
 func insertTarget(ctx context.Context, exec requestExecutor, t Target) (Target, error) {
 	var integrationID, routeID any
 	if t.IntegrationID != "" {
@@ -153,7 +159,7 @@ func insertTarget(ctx context.Context, exec requestExecutor, t Target) (Target, 
 		INSERT INTO media_request_targets
 			(request_id, integration_id, integration_kind, quality, is_anime,
 			 external_id, external_status, status, last_error, updated_at, route_id, route_name)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), $10, $11)
+		VALUES ($1,(SELECT ri.id FROM request_integrations ri WHERE ri.id = $2::text),$3,$4,$5,$6,$7,$8,$9, now(), $10, $11)
 		RETURNING id`,
 		t.RequestID, integrationID, t.IntegrationKind, t.Quality, t.IsAnime,
 		t.ExternalID, t.ExternalStatus, t.Status, t.LastError, routeID, t.RouteName)

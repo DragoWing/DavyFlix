@@ -1761,7 +1761,7 @@ func (f *fakeStore) ListAdmin(_ context.Context, filter ListFilter) ([]*Request,
 	}
 	var out []*Request
 	for _, req := range f.requests {
-		if req.Outcome == filter.Outcome {
+		if req.Outcome == filter.Outcome && (filter.Status == "" || req.Status == filter.Status) {
 			clone := *req
 			out = append(out, &clone)
 		}
@@ -1921,6 +1921,16 @@ func (f *fakeStore) ReopenFailed(_ context.Context, id string, _ Viewer) (*Reque
 	req.NextSubmitAt = nil
 	copy := *req
 	return &copy, nil
+}
+
+func (f *fakeStore) ClearSubmitBackoff(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if req := f.lookupLocked(id); req != nil && req.Outcome == OutcomeActive && req.Status == StatusApproved {
+		req.SubmitAttempts = 0
+		req.NextSubmitAt = nil
+	}
+	return nil
 }
 
 func (f *fakeStore) ClaimSubmission(_ context.Context, id string, lease time.Duration) (*Request, bool, error) {

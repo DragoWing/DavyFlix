@@ -50,6 +50,10 @@ type Store interface {
 	// ReopenFailed moves a failed request back to active + approved with a
 	// fresh submission budget, in one guarded write.
 	ReopenFailed(ctx context.Context, id string, actor Viewer) (*Request, error)
+	// ClearSubmitBackoff lets an approved request whose last submission
+	// failed be submitted on the next pass, with a fresh attempt budget.
+	// It does nothing to a request that is not active and approved.
+	ClearSubmitBackoff(ctx context.Context, id string) error
 	// DeleteFailed removes a failed request that delivered nothing, in one
 	// guarded write; otherwise it returns ErrInvalidState.
 	DeleteFailed(ctx context.Context, id string) error

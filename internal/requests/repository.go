@@ -850,6 +850,23 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 	return req, nil
 }
 
+// ClearSubmitBackoff implements Store.
+func (r *Repository) ClearSubmitBackoff(ctx context.Context, id string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE media_requests
+		SET submit_attempts = 0,
+		    next_submit_at = NULL,
+		    updated_at = now()
+		WHERE id = $1
+		  AND outcome = 'active'
+		  AND status = 'approved'
+		  AND (submit_lease_until IS NULL OR submit_lease_until <= now())`, id)
+	if err != nil {
+		return fmt.Errorf("clear submit backoff: %w", err)
+	}
+	return nil
+}
+
 // deliveredNothing matches a media_requests row none of whose targets
 // completed. A failed request that delivered one quality keeps its failure for
 // an admin to retry: the library does not complete it, and its requester
