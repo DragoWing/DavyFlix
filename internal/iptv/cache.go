@@ -171,11 +171,12 @@ type cacheBuild[T any] func(ctx context.Context) (value T, good bool, err error)
 func loadCached[T any](s *Service, ctx context.Context, key string, fresh time.Duration, build cacheBuild[T]) (T, error) {
 	now := s.now()
 	if v, ok := s.memo.get(key); ok {
-		st := v.(*stamped[T])
-		if st.stale(now, fresh) {
-			refreshCached(s, key, fresh, build, st)
+		if st, typed := v.(*stamped[T]); typed {
+			if st.stale(now, fresh) {
+				refreshCached(s, key, fresh, build, st)
+			}
+			return st.Value, nil
 		}
-		return st.Value, nil
 	}
 	if b, ok := s.cache.Get(ctx, key); ok {
 		var st stamped[T]
@@ -194,11 +195,12 @@ func loadCached[T any](s *Service, ctx context.Context, key string, fresh time.D
 		defer cancel()
 		return rebuildCached(s, bctx, key, fresh, build, nil)
 	})
-	if err != nil {
+	st, typed := v.(*stamped[T])
+	if err != nil || !typed {
 		var zero T
 		return zero, err
 	}
-	return v.(*stamped[T]).Value, nil
+	return st.Value, nil
 }
 
 // refreshCached rebuilds a stale entry in the background, once per key at a

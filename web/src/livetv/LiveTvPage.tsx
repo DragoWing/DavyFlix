@@ -184,6 +184,7 @@ export default function LiveTvPage() {
       if (list.length === 0) return;
       const at = list.findIndex((ch) => ch.id === playingId);
       const next = list[((((at < 0 ? 0 : at) + delta) % list.length) + list.length) % list.length];
+      if (!next) return;
       setPlayingId(next.id);
       setSelection({ channelId: next.id, programme: null });
     },

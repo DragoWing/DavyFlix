@@ -2,6 +2,7 @@ package iptv
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -358,10 +359,10 @@ func TestServiceRecents(t *testing.T) {
 	if _, err := svc.SaveSource(ctx, alice, SourceInput{Kind: KindXtream, ServerURL: panel.URL, Username: "alice", Password: &pw}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.MarkWatched(ctx, alice, "x8"); err != ErrChannelNotFound {
+	if err := svc.MarkWatched(ctx, alice, "x8"); !errors.Is(err, ErrChannelNotFound) {
 		t.Fatalf("recent outside the lineup: %v", err)
 	}
-	if err := svc.MarkWatched(ctx, bob, "x7"); err != ErrNotConfigured {
+	if err := svc.MarkWatched(ctx, bob, "x7"); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("recent without a source: %v", err)
 	}
 	if err := svc.MarkWatched(ctx, alice, "x7"); err != nil {
@@ -400,7 +401,7 @@ func TestLineupServesStaleWhileRebuilding(t *testing.T) {
 			http.Error(w, "down", http.StatusBadGateway)
 			return
 		}
-		fmt.Fprintf(w, "#EXTM3U\n#EXTINF:-1 group-title=\"NL\",%s\nhttp://cdn.example/live/1.ts\n", name)
+		_, _ = fmt.Fprintf(w, "#EXTM3U\n#EXTINF:-1 group-title=\"NL\",%s\nhttp://cdn.example/live/1.ts\n", name)
 	})
 	provider := httptest.NewServer(mux)
 	t.Cleanup(provider.Close)
@@ -429,7 +430,7 @@ func TestLineupServesStaleWhileRebuilding(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("lineup never became %q", want)
 			}
-			time.Sleep(10 * time.Millisecond)
+			time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls a background rebuild, which has no event to wait on
 		}
 	}
 	if got := lineupName(); got != "Old" {
@@ -467,7 +468,7 @@ func TestLineupServesStaleWhileRebuilding(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("rebuild never ran")
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls a background rebuild, which has no event to wait on
 	}
 	if got := lineupName(); got != "New" {
 		t.Fatalf("lineup after a failed rebuild = %q", got)
