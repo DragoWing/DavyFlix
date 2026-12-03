@@ -23,9 +23,19 @@ export function subtitleLanguageCode(value: string | null | undefined): string {
   return normalizeLanguageCode(canonicalLanguageTag(raw) ?? "");
 }
 
-/** Release name of the playing version, for matching subtitle names. */
+/**
+ * Release name of the playing version, for matching subtitle names. A local
+ * file's name is its release; a virtual (AIOStreams) version's file name is
+ * only an id, so it uses the resolved release in edition_raw. The Android apps
+ * do the same (`DutchAutoSubtitles.playingRelease`).
+ */
 export function playingReleaseName(version: PlayerFileVersion | null | undefined): string | null {
-  return version?.release_name?.trim() || version?.edition_raw?.trim() || null;
+  if (!version) return null;
+  const release = version.release_name?.trim();
+  if (release) return release;
+  const edition = version.edition_raw?.trim() || null;
+  if (/^virtual:\/\//i.test(version.file_path?.trim() ?? "")) return edition;
+  return version.file_name?.trim() || edition;
 }
 
 const SOURCE_TAGS: [RegExp, string][] = [

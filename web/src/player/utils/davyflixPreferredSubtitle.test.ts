@@ -120,9 +120,14 @@ describe("pickBestSubtitleResult", () => {
     ).toBe("popular");
   });
 
-  it("puts hearing-impaired tracks last and returns null without a match", () => {
+  it("prefers the release match over a plain track, then plain over SDH", () => {
     const results = [result("sdh", { hearing_impaired: true, score: 99 }), result("plain")];
-    expect(pickBestSubtitleResult(results, "nl")?.id).toBe("plain");
+    expect(pickBestSubtitleResult(results, "nl")?.id).toBe("sdh");
+    const tie = [
+      result("sdh", { hearing_impaired: true, score: 50 }),
+      result("plain", { score: 50 }),
+    ];
+    expect(pickBestSubtitleResult(tie, "nl")?.id).toBe("plain");
     expect(pickBestSubtitleResult([result("x", { language: "en" })], "nl")).toBeNull();
   });
 });

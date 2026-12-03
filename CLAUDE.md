@@ -81,6 +81,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   later binnenkomt, tenzij de kijker zelf koos (`davyflixPreferredSubtitle.ts`). Heeft het bestand er
   geen, dan zoekt de speler één keer per bestand op de achtergrond bij de ondertitelproviders, downloadt
   de beste match en activeert die (`davyflixAutoSubtitles.ts`). Bedrading in `VideoPlayer.tsx`.
+  Is de voorkeurstaal Nederlands, dan begint dat al op de pagina van een film of aflevering:
+  `web/src/pages/ItemDetail/davyflixDutchPrefetch.ts` (aangeroepen uit `ActionBar.tsx`) laat de server
+  de beste Nederlandse ondertitel downloaden, één keer per bestand per paginalading, net als de
+  Android-apps (`DutchSubtitlePrefetchEffect`).
+- Zoekresultaten kiezen (`pickBestSubtitleResult`) gaat op web en Android in dezelfde volgorde: hoogste
+  matchscore (releasenaam/hash), dan niet-SDH, dan meeste downloads. De releasenaam van de spelende versie
+  is `release_name`, anders de bestandsnaam, en voor `virtual://`-versies `edition_raw`
+  (`playingReleaseName`, Android `DutchAutoSubtitles.playingRelease`). Wijzig je dit, pas dan beide aan.
 - Nederlandse keten: embedded Nederlands eerst; tussen gelijkwaardige NL-tracks wint de beste
   release-match (`refinePreferredMatch`). Zoeken voor AIOStreams-rijen gebruikt
   `provider_release_name` en `provider_video_hash` (`subtitle_search_virtual.go`). Vindt de
