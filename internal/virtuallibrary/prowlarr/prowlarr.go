@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/quality"
+	"github.com/Silo-Server/silo-server/internal/virtuallibrary/statefile"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/stream"
 )
 
@@ -493,6 +493,7 @@ func (c *prowlarrSearchClient) ConfigureIndexFile(path string) error {
 	if path == "" {
 		path = ".vio-virtual-library-prowlarr-index.json"
 	}
+	path = statefile.Resolve(path)
 	c.indexFile = path
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -812,23 +813,7 @@ func saveProwlarrIndex(path string, releases []prowlarrRelease) error {
 	if len(data) > maxProwlarrIndexBytes {
 		return fmt.Errorf("Prowlarr index exceeds %d bytes after retaining %d releases", maxProwlarrIndexBytes, kept)
 	}
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".silo-prowlarr-index-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if _, err = tmp.Write(data); err == nil {
-		err = tmp.Sync()
-	}
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return statefile.WriteAtomic(path, data, ".silo-prowlarr-index-*.tmp")
 }
 
 func marshalProwlarrIndex(releases []prowlarrRelease) ([]byte, int) {

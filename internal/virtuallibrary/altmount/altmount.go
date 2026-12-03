@@ -11,13 +11,13 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/virtuallibrary/statefile"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/stream"
 )
 
@@ -252,6 +252,7 @@ func (c *altmountStateClient) ConfigureIndexFile(path string) error {
 	if path == "" {
 		path = ".vio-virtual-library-altmount-state.json"
 	}
+	path = statefile.Resolve(path)
 	c.indexFile = path
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -1192,23 +1193,7 @@ func saveAltmountState(path string, snapshot altmountStateSnapshot) error {
 	if len(data) > maxAltmountStateBytes {
 		return fmt.Errorf("AltMount state exceeds %d bytes", maxAltmountStateBytes)
 	}
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".silo-altmount-state-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if _, err = tmp.Write(data); err == nil {
-		err = tmp.Sync()
-	}
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return statefile.WriteAtomic(path, data, ".silo-altmount-state-*.tmp")
 }
 
 // ClassifyCandidates applies AltMount's authoritative state: completed

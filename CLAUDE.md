@@ -103,6 +103,12 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   mappen. De rootcheck (`IsVirtualRootPath`), de scanner (`virtual_roots.go`) en Check Mount
   controleren ze nooit op schijf; een virtuele bibliotheek krijgt alleen een waarschuwing als de
   catalogus-addon (`virtual_library.manifest_url`) uit staat of niet antwoordt.
+- Requests voor de virtuele bibliotheek: de virtuele router zegt dat hij seizoenen aankan
+  (`RouterFeatures` in `internal/api/requests_wiring.go`), dus een request voor ontbrekende
+  seizoenen van een serie die er al staat voegt die afleveringen direct toe. De statusbestanden van
+  monitor, Prowlarr en AltMount gaan via `internal/virtuallibrary/statefile` naar een schrijfbare map
+  (nooit `./`); `.tmp`-bestanden wijken uit naar `/tmp`. Requests die eerder hierop faalden worden bij
+  de eerste reconcile na een start één keer heropend (`internal/requests/davyflix_virtual_retry.go`).
 - Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
   vangt dat nu op; houd die bedrading na elke sync intact.
 
