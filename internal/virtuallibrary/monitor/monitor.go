@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"regexp"
@@ -28,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/prowlarr"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/quality"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/release"
+	"github.com/Silo-Server/silo-server/internal/virtuallibrary/statefile"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/stream"
 )
 
@@ -878,32 +878,10 @@ func loadMonitorConfig(c Config) (Config, map[string]monitoredMedia, string, err
 	if c.ProwlarrIndexFile == "" {
 		c.ProwlarrIndexFile = ".vio-virtual-library-prowlarr-index.json"
 	}
-	if !filepath.IsAbs(c.File) {
-		if _, err := os.Stat(c.File); errors.Is(err, os.ErrNotExist) {
-			for _, fb := range []string{
-				filepath.Join("/var/lib/silo/plugins/com.drondeseries.vio-virtual-library", c.File),
-				filepath.Join("/var/lib/silo/plugins", c.File),
-			} {
-				if _, sErr := os.Stat(fb); sErr == nil {
-					c.File = fb
-					break
-				}
-			}
-		}
-	}
-	if !filepath.IsAbs(c.ProwlarrIndexFile) {
-		if _, err := os.Stat(c.ProwlarrIndexFile); errors.Is(err, os.ErrNotExist) {
-			for _, fb := range []string{
-				filepath.Join("/var/lib/silo/plugins/com.drondeseries.vio-virtual-library", c.ProwlarrIndexFile),
-				filepath.Join("/var/lib/silo/plugins", c.ProwlarrIndexFile),
-			} {
-				if _, sErr := os.Stat(fb); sErr == nil {
-					c.ProwlarrIndexFile = fb
-					break
-				}
-			}
-		}
-	}
+	// DavyFlix: relative names go to a writable state directory, never the
+	// (read-only) working directory of the container.
+	c.File = statefile.Resolve(c.File)
+	c.ProwlarrIndexFile = statefile.Resolve(c.ProwlarrIndexFile)
 	loaded := make(map[string]monitoredMedia)
 	cursor := ""
 	file, err := os.Open(c.File)
@@ -1254,23 +1232,7 @@ func (m *mediaMonitor) saveLocked() error {
 	if len(data)+1 > maxMonitorStateBytes {
 		return fmt.Errorf("monitored queue exceeds %d bytes", maxMonitorStateBytes)
 	}
-	dir := filepath.Dir(m.config.File)
-	tmp, err := os.CreateTemp(dir, ".silo-monitor-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if _, err = tmp.Write(append(data, '\n')); err == nil {
-		err = tmp.Sync()
-	}
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(name, m.config.File)
+	return statefile.WriteAtomic(m.config.File, append(data, '\n'), ".silo-monitor-*.tmp")
 }
 
 func validateMonitoredMedia(item monitoredMedia) error {
@@ -1698,7 +1660,17 @@ func (s *Monitor) Fulfill(ctx context.Context, req *FulfillRequest) (resp *Fulfi
 		}
 	}
 	if err := s.monitor.remember(item); err != nil {
-		return nil, fmt.Errorf("persist monitored media: %w", err)
+		if !item.Ready {
+			return nil, fmt.Errorf("persist monitored media: %w", err)
+		}
+		// DavyFlix: the title is already in the library. A state file that
+		// cannot be written must not fail the request; keep the item in
+		// memory so this process still monitors it, and the next successful
+		// write persists it.
+		s.monitor.logger.WarnContext(ctx, "virtual media registered but monitor state not persisted", "key", item.Key, "error", err)
+		s.monitor.mu.Lock()
+		s.monitor.items[item.Key] = item
+		s.monitor.mu.Unlock()
 	}
 	status, external := "queued", "monitored"
 	if item.Ready {

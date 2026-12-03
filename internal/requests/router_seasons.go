@@ -91,10 +91,17 @@ func (s *Service) routerSupportsSeasons(ctx context.Context, fc *fulfillContext,
 // capability that takes seasons. A connection bound to none cannot.
 func (s *Service) allTakeSeasons(ctx context.Context, fc *fulfillContext, conns []Integration) (bool, error) {
 	for _, in := range conns {
-		if in.InstallationID == nil || in.CapabilityID == "" {
+		installationID := 0
+		switch {
+		case in.InstallationID != nil && in.CapabilityID != "":
+			installationID = *in.InstallationID
+		case isVirtualIntegration(in.InstallationID, in.CapabilityID):
+			// DavyFlix: the core virtual library router has no plugin
+			// installation; it answers for itself (installation 0).
+		default:
 			return false, nil
 		}
-		ok, err := s.routerSupportsSeasons(ctx, fc, *in.InstallationID, in.CapabilityID)
+		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, in.CapabilityID)
 		if err != nil || !ok {
 			return false, err
 		}

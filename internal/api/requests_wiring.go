@@ -245,15 +245,27 @@ func (c *compositeRequestRouter) Validate(ctx context.Context, installationID in
 	return c.plugin.Validate(ctx, installationID, capabilityID, conn, siblings)
 }
 
+// RouterFeatures declares what the core virtual library router supports.
+//
+// DavyFlix: it takes seasons. A virtual series has no download to repeat:
+// Fulfill fetches the series' current episode list and upserts it into the
+// existing catalog item, so a request for the seasons a series in the library
+// is missing adds exactly those episodes and leaves the rest alone. Without
+// this declaration such a request failed with "cannot fetch only the missing
+// seasons of a series already in the library".
+func (v *virtualLibraryRequestRouter) RouterFeatures(context.Context, int, string) (mediarequests.RouterFeatures, error) {
+	return mediarequests.RouterFeatures{SupportsSeasons: true, APIKeyOptional: true, BaseURLOptional: true}, nil
+}
+
 // RouterFeatures forwards the optional request_router.v1 feature read to
 // the provider that owns the capability. Without this the Service sees the
 // composite wrapper — which declares nothing itself — and season- or
-// progress-capable plugins read as incapable in mixed deployments. The
-// core virtual router declares no optional features, matching the
-// pre-composite behavior where its provider never satisfied the reader
-// assertion.
+// progress-capable plugins read as incapable in mixed deployments.
 func (c *compositeRequestRouter) RouterFeatures(ctx context.Context, installationID int, capabilityID string) (mediarequests.RouterFeatures, error) {
 	if c.isVirtual(installationID, capabilityID) {
+		if reader, ok := c.virtual.(mediarequests.RouterFeatureReader); ok {
+			return reader.RouterFeatures(ctx, installationID, capabilityID)
+		}
 		return mediarequests.RouterFeatures{}, nil
 	}
 	if reader, ok := c.plugin.(mediarequests.RouterFeatureReader); ok {

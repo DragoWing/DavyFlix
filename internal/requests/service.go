@@ -1397,6 +1397,8 @@ func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileRe
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
+	// DavyFlix: see davyflix_virtual_retry.go.
+	retriedFixedVirtualFailures.Do(func() { s.reopenFixedVirtualFailures(ctx) })
 	candidates, err := s.store.ListReconciliationCandidates(ctx, limit)
 	if err != nil {
 		return ReconcileResult{}, err

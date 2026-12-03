@@ -1756,7 +1756,17 @@ func (f *fakeStore) ListAdmin(_ context.Context, filter ListFilter) ([]*Request,
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.adminFilters = append(f.adminFilters, filter)
-	return nil, nil
+	if filter.Outcome == "" || filter.Offset > 0 {
+		return nil, nil
+	}
+	var out []*Request
+	for _, req := range f.requests {
+		if req.Outcome == filter.Outcome {
+			clone := *req
+			out = append(out, &clone)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeStore) GetGroupLimit(_ context.Context, groupID int64) (*GroupLimit, error) {
