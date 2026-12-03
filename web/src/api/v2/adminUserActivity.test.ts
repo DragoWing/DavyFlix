@@ -124,7 +124,7 @@ it("reads a play's end position from watched_seconds when the server sends that 
       .mockResolvedValue(response({ items: [{ ...legacy, watched_seconds: 1200 }], page: done })),
   );
   const page = await listAdminUserPlays({ userId: 7, days: 30, limit: 25 }, ctx());
-  expect(page.items[0].end_position_seconds).toBe(1200);
+  expect(page.items[0]?.end_position_seconds).toBe(1200);
 });
 
 it.each([
