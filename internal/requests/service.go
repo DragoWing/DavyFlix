@@ -2530,7 +2530,9 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 		return nil, err
 	}
 	if len(conns) == 0 && s.hasActiveDefaultVirtualRouter() {
-		conns = []ResolvedRouterConnection{{ID: "virtual", BaseURL: VirtualLibraryBaseURL, APIKey: VirtualLibraryAPIKey}}
+		// DavyFlix: no saved connection, so the targets carry no connection
+		// id (see insertTarget).
+		conns = []ResolvedRouterConnection{{ID: "", BaseURL: VirtualLibraryBaseURL, APIKey: VirtualLibraryAPIKey}}
 		installationID, capabilityID = 0, VirtualLibraryRequestsCapability
 	}
 	if len(conns) == 0 {
@@ -3348,6 +3350,12 @@ func (s *Service) checkTargetStatuses(ctx context.Context, req Request, targets 
 		ref := RouterTargetRef{Quality: t.Quality, ConnectionID: t.IntegrationID, ExternalID: t.ExternalID}
 		if t.IntegrationID == "" {
 			conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
+			if err == nil && len(conns) == 0 && s.hasActiveDefaultVirtualRouter() {
+				// DavyFlix: a target of the core virtual router without a
+				// saved connection is checked there, as it was submitted.
+				conns = []ResolvedRouterConnection{{ID: "", BaseURL: VirtualLibraryBaseURL, APIKey: VirtualLibraryAPIKey}}
+				installationID, capabilityID = 0, VirtualLibraryRequestsCapability
+			}
 			if err != nil || len(conns) == 0 {
 				continue
 			}
