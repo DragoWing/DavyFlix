@@ -434,6 +434,10 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 		"getAdminPluginCapabilities", "listAdminPluginProvisioningStatus",
 		"getAdminDirectConnectionsCapabilities", "getAdminDirectConnectionsStatus",
 		"getAdminRequestPoster", "getProfileSectionBaseline",
+		// DavyFlix: Insights (ported from upstream).
+		"getAdminInsightsCapabilities", "getAdminInsightsActivity", "getAdminInsightsPeople",
+		"getAdminInsightsDevices", "getAdminInsightsBandwidth", "getAdminInsightsTitles",
+		"getAdminInsightsTitle", "getAdminInsightsLibrary",
 	} {
 		profileToken[id] = true
 	}

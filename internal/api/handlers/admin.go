@@ -178,7 +178,8 @@ type AdminHandler struct {
 	TopActivitySource            AdminTopActivitySource
 	TimeseriesSource             AdminTimeseriesSource
 	DownloadsStatsSource         AdminDownloadsStatsSource
-	RedisClient                  *redis.Client // health reporting only; nil means this deployment runs without Redis
+	InsightsSource               AdminInsightsSource // DavyFlix: Insights (ported from upstream #5269/#5279)
+	RedisClient                  *redis.Client       // health reporting only; nil means this deployment runs without Redis
 	Config                       *config.Config
 	ArtworkBackend               string // resolved artwork backend for the settings status; empty when unopened
 	EventBus                     cache.EventBus

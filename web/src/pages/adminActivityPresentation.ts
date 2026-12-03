@@ -196,7 +196,7 @@ export function decisionBadgeClass(decision: string): string {
  * emits is_jellyfin_client; sessions from servers without the field simply get
  * no pill.
  */
-export function isJellyfinSession(session: AdminSession): boolean {
+export function isJellyfinSession(session: Pick<AdminSession, "is_jellyfin_client">): boolean {
   return session.is_jellyfin_client === true;
 }
 
@@ -766,4 +766,24 @@ export function formatPlaybackPosition(session: AdminSession): string {
     return position;
   }
   return `${position} / ${formatClock(session.file_duration)}`;
+}
+
+/**
+ * DavyFlix: Insights' Live Activity tab (ported from upstream) shows the route
+ * column when some session runs on or streams through a proxy or transcode
+ * node, uses a non-default network, or the sessions take different routes.
+ */
+export function showsSessionRoutes(sessions: AdminSession[]): boolean {
+  const routes = new Set<string>();
+  for (const session of sessions) {
+    if (session.routing_network_provider) {
+      return true;
+    }
+    const nodes = getSessionRouteNodes(session, englishText);
+    if (nodes.some((node) => node.kind === "proxy" || node.kind === "transcode")) {
+      return true;
+    }
+    routes.add(nodes.map((node) => node.key).join(","));
+  }
+  return routes.size > 1;
 }
