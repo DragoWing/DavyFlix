@@ -593,6 +593,9 @@ func TestCreateTargetDropsUnknownConnectionDatabase(t *testing.T) {
 		}
 		got[quality] = id
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if got[string(Quality1080p)] != "" || got[string(Quality2160p)] != "saved" {
 		t.Fatalf("stored connections = %v, want 1080p none and 2160p saved", got)
 	}
