@@ -12,6 +12,8 @@ import {
   AI_DUTCH_LABEL,
   AI_DUTCH_SELECTED,
   AI_DUTCH_STARTED,
+  AI_DUTCH_SYNC_HINT,
+  AI_DUTCH_SYNC_LABEL,
   aiSubtitlesOffReasons,
   fetchAiSubtitleStatus,
   planDutchAiSubtitles,
@@ -155,55 +157,60 @@ export function SubtitleMenu({
   // selected; otherwise the server translates a text track or transcribes the
   // audio, and the player shows and selects the result as it arrives.
   const dutchAiBusy = useRef(false);
-  const handleDutchAi = useCallback(async () => {
-    if (!mediaFileId || !playerConfig || dutchAiBusy.current) return;
-    setOpen(false);
-    dutchAiBusy.current = true;
-    // Ask the server again: the admin may have changed the features since
-    // the player opened.
-    const status = await fetchAiSubtitleStatus(playerConfig);
-    setAiStatus(status);
-    dutchAiBusy.current = false;
-    const plan = planDutchAiSubtitles({ tracks, audioTracks, ...status });
-    if (plan.kind === "existing") {
-      onSelect(plan.index);
-      toast.info(AI_DUTCH_SELECTED);
-      return;
-    }
-    if (plan.kind === "unavailable") {
-      // The dialog explains what the server is missing.
-      setTranslateOpen(true);
-      return;
-    }
-    dutchAiBusy.current = true;
-    try {
-      const { jobId, resultSubtitleId } = await startDutchAiSubtitles({
-        plan,
-        mediaFileId,
-        playerConfig,
-        tracks,
-        audioTracks,
-        translateEnabled: status.translateEnabled,
-        sessionId,
-        startPosition: getSubtitleStartPosition?.() ?? 0,
-      });
-      onSubtitleJobAccepted?.(jobId, resultSubtitleId);
-      toast.info(resultSubtitleId ? AI_DUTCH_SELECTED : AI_DUTCH_STARTED);
-    } catch (err) {
-      toast.error(err instanceof Error && err.message ? err.message : AI_DUTCH_FAILED);
-    } finally {
+  // With replaceExisting the viewer swaps an out-of-sync Dutch track for a
+  // fresh translation of the embedded track.
+  const handleDutchAi = useCallback(
+    async (replaceExisting = false) => {
+      if (!mediaFileId || !playerConfig || dutchAiBusy.current) return;
+      setOpen(false);
+      dutchAiBusy.current = true;
+      // Ask the server again: the admin may have changed the features since
+      // the player opened.
+      const status = await fetchAiSubtitleStatus(playerConfig);
+      setAiStatus(status);
       dutchAiBusy.current = false;
-    }
-  }, [
-    mediaFileId,
-    playerConfig,
-    tracks,
-    audioTracks,
-    onSelect,
-    onSubtitleJobAccepted,
-    sessionId,
-    getSubtitleStartPosition,
-  ]);
+      const plan = planDutchAiSubtitles({ tracks, audioTracks, ...status, replaceExisting });
+      if (plan.kind === "existing") {
+        onSelect(plan.index);
+        toast.info(AI_DUTCH_SELECTED);
+        return;
+      }
+      if (plan.kind === "unavailable") {
+        // The dialog explains what the server is missing.
+        setTranslateOpen(true);
+        return;
+      }
+      dutchAiBusy.current = true;
+      try {
+        const { jobId, resultSubtitleId } = await startDutchAiSubtitles({
+          plan,
+          mediaFileId,
+          playerConfig,
+          tracks,
+          audioTracks,
+          translateEnabled: status.translateEnabled,
+          sessionId,
+          startPosition: getSubtitleStartPosition?.() ?? 0,
+        });
+        onSubtitleJobAccepted?.(jobId, resultSubtitleId);
+        toast.info(resultSubtitleId ? AI_DUTCH_SELECTED : AI_DUTCH_STARTED);
+      } catch (err) {
+        toast.error(err instanceof Error && err.message ? err.message : AI_DUTCH_FAILED);
+      } finally {
+        dutchAiBusy.current = false;
+      }
+    },
+    [
+      mediaFileId,
+      playerConfig,
+      tracks,
+      audioTracks,
+      onSelect,
+      onSubtitleJobAccepted,
+      sessionId,
+      getSubtitleStartPosition,
+    ],
+  );
 
   // Discover whether the server has AI subtitles configured. DavyFlix asks
   // again whenever the menu or the AI dialog opens, so a feature an admin
@@ -553,6 +560,18 @@ export function SubtitleMenu({
               >
                 <Languages className="h-3.5 w-3.5 text-white/70" />
                 {AI_DUTCH_LABEL}
+              </button>
+            )}
+            {mediaFileId && playerConfig && (
+              <button
+                role="menuitem"
+                type="button"
+                title={AI_DUTCH_SYNC_HINT}
+                className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm font-medium text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+                onClick={() => void handleDutchAi(true)}
+              >
+                <Languages className="h-3.5 w-3.5 text-white/70" />
+                {AI_DUTCH_SYNC_LABEL}
               </button>
             )}
             {mediaFileId && playerConfig && (

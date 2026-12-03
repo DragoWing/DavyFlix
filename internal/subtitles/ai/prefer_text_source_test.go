@@ -25,6 +25,8 @@ func TestPreferTextSourceRewritesTranscribeTranslate(t *testing.T) {
 	}{
 		{name: "English sidecar", external: []models.ExternalSubtitle{srt("fr", false), srt("en", false)}, kind: JobKindTranscribeTranslate, wantKind: JobKindTranslate, wantSource: 1, wantLang: "en"},
 		{name: "embedded English text track", external: []models.ExternalSubtitle{srt("de", false)}, embedded: []models.SubtitleTrack{{Language: "eng", Codec: "subrip"}}, kind: JobKindTranscribeTranslate, wantKind: JobKindTranslate, wantSource: 1, wantLang: "en"},
+		{name: "embedded English beats English sidecar", external: []models.ExternalSubtitle{srt("en", false)}, embedded: []models.SubtitleTrack{{Language: "eng", Codec: "subrip"}}, kind: JobKindTranscribeTranslate, wantKind: JobKindTranslate, wantSource: 1, wantLang: "en"},
+		{name: "server-picked translate source", external: []models.ExternalSubtitle{srt("nl", false), srt("en", false)}, embedded: []models.SubtitleTrack{{Language: "eng", Codec: "subrip"}}, kind: JobKindTranslate, wantKind: JobKindTranslate, wantSource: 2, wantLang: "en"},
 		{name: "other language when no English", external: []models.ExternalSubtitle{srt("de", false)}, kind: JobKindTranscribeTranslate, wantKind: JobKindTranslate, wantSource: 0, wantLang: "de"},
 		{name: "forced only keeps audio", external: []models.ExternalSubtitle{srt("en", true)}, kind: JobKindTranscribeTranslate, wantKind: JobKindTranscribeTranslate, wantSource: -1},
 		{name: "bitmap only keeps audio", embedded: []models.SubtitleTrack{{Language: "eng", Codec: "hdmv_pgs_subtitle"}}, kind: JobKindTranscribeTranslate, wantKind: JobKindTranscribeTranslate, wantSource: -1},

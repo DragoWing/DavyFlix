@@ -36084,7 +36084,10 @@ export interface components {
        */
       media_file_id: string;
       session_id?: string;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Subtitle (translate) or audio track (transcribe) index. For kind translate, -1 lets the server pick the best text subtitle: an embedded track first, English first, never one already in the target language
+       */
       source_index: number;
       /** @description BCP 47 tag of the source language; empty or unrecognized means detect */
       source_language: string;

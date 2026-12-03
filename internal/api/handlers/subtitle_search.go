@@ -56,6 +56,11 @@ type MediaFileMetadata struct {
 	Episode    int
 	// EpisodeEnd is the last episode a multi-episode file covers, or 0.
 	EpisodeEnd int
+	// ReleaseName is the release a virtual (AIOStreams) row last resolved to,
+	// and ProviderVideoHash the OpenSubtitles hash its addon reported. A
+	// virtual:// path carries neither. DavyFlix fork.
+	ReleaseName       string
+	ProviderVideoHash string
 }
 
 // SubtitleSearchHandler handles user-facing subtitle search operations.
@@ -194,7 +199,8 @@ func (h *SubtitleSearchHandler) searchAuthorizedSubtitles(ctx context.Context, f
 		return nil, apiError(http.StatusNotFound, "not_found", "Media file not found")
 	}
 
-	releaseInfo := subtitles.ParseReleaseInfo(meta.FilePath)
+	releaseSource, fileHash := subtitleMatchSource(meta)
+	releaseInfo := subtitles.ParseReleaseInfo(releaseSource)
 	searchReq := subtitles.SearchRequest{
 		IMDbID:    meta.IMDbID,
 		Title:     meta.Title,
@@ -202,8 +208,8 @@ func (h *SubtitleSearchHandler) searchAuthorizedSubtitles(ctx context.Context, f
 		Season:    meta.Season,
 		Episode:   meta.Episode,
 		Languages: languages,
-		Filename:  filepath.Base(meta.FilePath),
-		FileHash:  meta.FileHash,
+		Filename:  filepath.Base(releaseSource),
+		FileHash:  fileHash,
 		MediaInfo: &subtitles.MediaMatchInfo{
 			ReleaseGroup: releaseInfo.ReleaseGroup,
 			Resolution:   firstNonEmpty(meta.Resolution, releaseInfo.Resolution),
