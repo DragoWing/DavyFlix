@@ -99,7 +99,7 @@ func loadLightNodeEnv(getenv func(string) string) (lightNodeEnv, error) {
 	key := strings.TrimSpace(getenv(transcodenode.EnvNodeKey))
 	if key == "" {
 		if path := strings.TrimSpace(getenv(transcodenode.EnvNodeKey + "_FILE")); path != "" {
-			raw, err := os.ReadFile(path)
+			raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator names the key file
 			if err != nil {
 				return lightNodeEnv{}, fmt.Errorf("read %s_FILE: %w", transcodenode.EnvNodeKey, err)
 			}
@@ -145,6 +145,25 @@ type lightNodeTracker struct {
 
 func (t lightNodeTracker) NodeURL() string  { return t.remote.NodeURL() }
 func (t lightNodeTracker) NodeName() string { return t.remote.NodeName() }
+
+// startLightNodeServer builds the light node's HTTP server and starts its
+// background samplers.
+func startLightNodeServer(appCtx context.Context, env lightNodeEnv, client *nodecontrol.Client, remote *nodeconfig.Remote,
+	opener *nodesource.Opener, local *nodesessions.LocalTracker, streamTelemetry *streamtelemetry.Registry,
+) *transcodenode.Server {
+	srv := transcodenode.NewLightServer(remote, lightNodeTracker{LocalTracker: local, remote: remote})
+	srv.SetLightNode(opener, env.coreURL, env.nodeKey, remote.NodeRowID)
+	if env.declaration.MaxJobs != nil {
+		srv.SetJobCap(*env.declaration.MaxJobs)
+	}
+	srv.SetFFmpegLogSink(playback.NewSlogFFmpegLogSink(slog.Default(), remote.NodeName()))
+	srv.SetStreamTelemetry(streamTelemetry)
+	srv.StartCapabilitySnapshots(appCtx, srv.StartHardwareEncoderWarmup(appCtx))
+	srv.StartMetricsSampler(appCtx)
+	srv.StartOrphanSweeper(appCtx)
+	srv.SetDrainAnnouncer(lightNodeHealthNotifier(appCtx, client))
+	return srv
+}
 
 // runLightTranscodeNode runs this process as a light transcode node. It
 // returns when the node has shut down; a broken environment exits.
@@ -210,20 +229,8 @@ func runLightTranscodeNode() {
 	defer func() { _ = opener.Close() }()
 
 	local := nodesessions.NewLocalTracker()
-	tracker := lightNodeTracker{LocalTracker: local, remote: remote}
 	streamTelemetry := newLightNodeStreamTelemetry(nodeName)
-
-	srv := transcodenode.NewLightServer(remote, tracker)
-	srv.SetLightNode(opener, env.coreURL, env.nodeKey, remote.NodeRowID)
-	if env.declaration.MaxJobs != nil {
-		srv.SetJobCap(*env.declaration.MaxJobs)
-	}
-	srv.SetFFmpegLogSink(playback.NewSlogFFmpegLogSink(slog.Default(), nodeName))
-	srv.SetStreamTelemetry(streamTelemetry)
-	srv.StartCapabilitySnapshots(appCtx, srv.StartHardwareEncoderWarmup(appCtx))
-	srv.StartMetricsSampler(appCtx)
-	srv.StartOrphanSweeper(appCtx)
-	srv.SetDrainAnnouncer(lightNodeHealthNotifier(appCtx, client))
+	srv := startLightNodeServer(appCtx, env, client, remote, opener, local, streamTelemetry)
 
 	go remote.Run(appCtx)
 	var telemetrySweep func() streamtelemetry.Snapshot
