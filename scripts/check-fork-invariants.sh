@@ -278,7 +278,20 @@ else
   reject "virtual marker wiring missing (internal/markers/davyflix_virtual_ids.go)"
 fi
 
-# 18. Light transcode nodes: a keyed node starts without database, Redis or
+# 18. New-episode notifications for virtual series: availability in a library
+# with a virtual root follows the playable file (unaired episodes are linked
+# early), and the virtual library is checked hourly and after every monitor
+# pass, not only by the nightly scan
+# (internal/notifications/davyflix_virtual_availability.go).
+if grep -q 'return r.recordVirtualAvailabilityForLibrary(ctx, libraryID, emitEvents)' internal/notifications/release_repo.go \
+  && grep -q 'notifications.NewVirtualAvailabilityLoop(notificationSystem.Detector)' cmd/silo/main.go \
+  && grep -q 'virtualAvailability.Nudge()' cmd/silo/main.go; then
+  pass "virtual series new-episode notifications (playable-file availability, hourly loop)"
+else
+  reject "virtual new-episode notification wiring missing (internal/notifications/davyflix_virtual_availability.go)"
+fi
+
+# 19. Light transcode nodes: a keyed node starts without database, Redis or
 # SECRET_KEY, the API signs with its key and mints source grants, and virtual
 # streams reach it through the signed relay route
 # (docs/architecture/transcode-nodes.md, "DavyFlix: dual-mode nodes").

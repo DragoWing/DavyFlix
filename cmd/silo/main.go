@@ -2797,6 +2797,7 @@ func main() {
 	// wrapped so every favorites/watchlist/progress mutation (REST handlers,
 	// jellycompat, imports, playback) feeds the interest index.
 	var notificationSystem *notifications.System
+	var virtualAvailability *notifications.VirtualAvailabilityLoop // DavyFlix
 	if deps.DB != nil && userStoreProvider != nil {
 		userRepo := auth.NewUserRepository(deps.DB)
 		profileTokens := access.NewProfileTokenService(cfg.Auth.JWTSecret, 0)
@@ -2822,6 +2823,16 @@ func main() {
 		if needsWorkers {
 			notificationSystem.Start(appCtx)
 			defer notificationSystem.Wait()
+			// DavyFlix: virtual libraries get new episodes from the monitor,
+			// not from a scan; record their availability hourly and after
+			// each monitor pass (davyflix_virtual_availability.go).
+			virtualAvailability = notifications.NewVirtualAvailabilityLoop(notificationSystem.Detector)
+			virtualAvailabilityDone := make(chan struct{})
+			registerShutdownWork(virtualAvailabilityDone)
+			go func() {
+				defer close(virtualAvailabilityDone)
+				virtualAvailability.Run(appCtx)
+			}()
 		}
 	}
 
@@ -3466,7 +3477,7 @@ func main() {
 			vlMonitor := vlSvc.Monitor
 			vlInterval := time.Duration(vlCfg.ScheduleRefreshMinutes) * time.Minute
 			if vlInterval <= 0 {
-				vlInterval = 6 * time.Hour
+				vlInterval = time.Hour
 			}
 			vlDone := make(chan struct{})
 			registerShutdownWork(vlDone)
@@ -3499,6 +3510,8 @@ func main() {
 							// Full cycle done, or a pass too short to make any
 							// progress: stop draining to avoid a hot loop and
 							// let the next tick try again.
+							// DavyFlix: notify newly aired virtual episodes now.
+							virtualAvailability.Nudge()
 							return
 						}
 					}

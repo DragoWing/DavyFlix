@@ -220,7 +220,7 @@ func coreDefault(key string) string {
 	case "virtual_library.cache_ttl_minutes":
 		return "10"
 	case "virtual_library.schedule_refresh_minutes":
-		return "360"
+		return "60"
 	case "virtual_library.monitor_file":
 		return ".vio-virtual-library-monitored.json"
 	case "virtual_library.quality_preset", "virtual_library.custom_format_preset":

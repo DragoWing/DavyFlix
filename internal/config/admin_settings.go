@@ -550,7 +550,7 @@ var adminSettingDefaults = map[string]string{
 	VirtualLibraryCatalogDiscoveryBudgetMsSettingKey:  strconv.Itoa(DefaultVirtualLibraryCatalogDiscoveryBudgetMs),
 	VirtualIdentityRepairModeSettingKey:               VirtualIdentityRepairOff,
 	"virtual_library.candidate_store_hours":           "720",
-	"virtual_library.schedule_refresh_minutes":        "360",
+	"virtual_library.schedule_refresh_minutes":        "60",
 	"virtual_library.monitor_file":                    ".vio-virtual-library-monitored.json",
 	"virtual_library.enable_quality_profiles":         "false",
 	"virtual_library.quality_preset":                  "custom",
