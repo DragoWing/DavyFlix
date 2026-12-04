@@ -63,6 +63,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
+	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
@@ -1570,6 +1571,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var virtualRefreshJobs *handlers.VirtualCandidatesRefreshJobService
 	if deps.SessionMgr != nil {
 		remoteStreamRelay := remotestream.NewRelay()
+		// DavyFlix: light transcode nodes read these sources through the
+		// API server's relay route (davyflix_node_routes.go).
+		remotestream.ExposeToNodes(remoteStreamRelay)
 		if deps.AppContext != nil && deps.AppContext.Done() != nil {
 			go func() {
 				<-deps.AppContext.Done()
@@ -4065,6 +4069,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeHandler.SetConfigurationStore(nodepool.NewAdminConfigurationStore(deps.DB))
 			v2deps.AdminNodeConfiguration = nodeHandler
 		}
+		// DavyFlix light transcode nodes: Admin → Nodes issues their keys.
+		if deps.NodeKeyRegistry != nil && deps.SecretCipher != nil {
+			nodeRepo, cipher := deps.NodeRepo, deps.SecretCipher
+			nodeHandler.SetNodeKeyIssuance(func(ctx context.Context, id int) (string, error) {
+				return nodeRepo.IssueNodeKey(ctx, cipher, id)
+			})
+			nodeHandler.SetNodeKeyRegistry(deps.NodeKeyRegistry)
+			v2deps.AdminNodeKeys = nodeHandler
+		}
 	}
 	var rateLimitHandler *handlers.RateLimitHandler
 	if settingsRepo != nil {
@@ -4360,6 +4373,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	r.Handle("/api/v1/invitations/{token}", v1Tombstone)
 	r.Handle("/api/v1/invitations/{token}/*", v1Tombstone)
 
+	// DavyFlix light transcode nodes (davyflix_node_routes.go).
+	mountLightNodeRoutes(r, deps, settingsRepo, nodeHandler)
+
 	if nodeHandler != nil {
 		nodeHandler.StartConfigurationReconciliation(deps.AppContext)
 	}
@@ -4419,6 +4435,11 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 }
 
 func skipNativeMediaCompression(r *http.Request) bool {
+	// DavyFlix: node control routes stay identity-encoded; the configuration
+	// carries a strong ETag and source bytes are media.
+	if strings.HasPrefix(r.URL.Path, nodecontrol.PathPrefix) {
+		return true
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}

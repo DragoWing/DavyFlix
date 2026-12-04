@@ -291,6 +291,21 @@ else
   reject "virtual new-episode notification wiring missing (internal/notifications/davyflix_virtual_availability.go)"
 fi
 
+# 19. Light transcode nodes: a keyed node starts without database, Redis or
+# SECRET_KEY, the API signs with its key and mints source grants, and virtual
+# streams reach it through the signed relay route
+# (docs/architecture/transcode-nodes.md, "DavyFlix: dual-mode nodes").
+if grep -q 'lightTranscodeNodeMode(os.Args\[1:\])' cmd/silo/main.go \
+  && grep -q 'nodeauth.SetTranscodeKeyLookup(' cmd/silo/main.go \
+  && grep -q 'nodesource.SetDispatchAuthority(' cmd/silo/main.go \
+  && grep -q 'remotestream.ExposeToNodes(' cmd/silo/main.go \
+  && grep -q 'mountLightNodeRoutes(r, deps' internal/api/router.go \
+  && grep -q 'nodesource.GrantForNodeURL(' internal/api/handlers/playback_transport.go; then
+  pass "light transcode nodes wired (key signing, source grants, relay route)"
+else
+  reject "light transcode node wiring missing (cmd/silo/davyflix_light_node.go, internal/api/davyflix_node_routes.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

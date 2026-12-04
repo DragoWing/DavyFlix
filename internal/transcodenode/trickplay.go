@@ -92,14 +92,17 @@ func (s *Server) handleTrickplayExtract(w http.ResponseWriter, r *http.Request) 
 		writeTrickplayError(w, http.StatusBadRequest, trickplay.ExtractError{Reason: trickplayInvalidRequest, Message: "a sheets request of samples is required"})
 		return
 	}
-	if !s.requireApprovedInputPath(w, r, req.Input) {
+	approvedInput, releaseInput, approved := s.approveInput(w, r, req.Input, req.SourceGrant)
+	if !approved {
 		return
 	}
+	defer releaseInput()
+	req.Input = approvedInput
 	if s.draining() {
 		writeTrickplayError(w, http.StatusServiceUnavailable, trickplay.ExtractError{Reason: trickplay.NodeUnavailableReason, Message: errNodeDraining})
 		return
 	}
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		writeTrickplayError(w, http.StatusServiceUnavailable, trickplay.ExtractError{Reason: trickplay.NodeUnavailableReason, Message: "node not configured"})
 		return

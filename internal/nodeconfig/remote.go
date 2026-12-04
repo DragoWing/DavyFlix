@@ -336,6 +336,14 @@ func (r *Remote) NodeName() string {
 	return ""
 }
 
+// NodeURL returns the node's registered URL.
+func (r *Remote) NodeURL() string {
+	if doc := r.document(); doc != nil {
+		return doc.Node.URL
+	}
+	return ""
+}
+
 // NodeDrainRequested reports whether an administrator asked the node to
 // drain, as of the last read.
 func (r *Remote) NodeDrainRequested() bool {

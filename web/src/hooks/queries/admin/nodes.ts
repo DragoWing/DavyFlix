@@ -410,3 +410,50 @@ export function useToggleNode() {
       }),
   };
 }
+
+type IssueNodeKeyIntent = {
+  node: Pick<StreamNode, "id" | "name">;
+  authority: ProfileRequestContextSnapshot;
+  reveal: (key: string) => void;
+};
+
+/**
+ * DavyFlix light transcode nodes: issues a transcode node's key, or replaces
+ * it when one exists; the previous key stops working at once. The key is in
+ * this one response only: it goes to `reveal` and never into a query or
+ * mutation cache. Never retried, because every call rotates.
+ */
+export function useIssueNodeKey() {
+  const queryClient = useQueryClient();
+  const renderedAuthority = captureProfileRequestContext();
+  const mutation = useMutation({
+    retry: false,
+    mutationFn: async ({ node, authority, reveal }: IssueNodeKeyIntent): Promise<void> => {
+      if (!isCapturedProfileAuthorityActive(authority)) throw new StaleApiRequestContextError();
+      const result = await v2("POST /api/v2/admin/nodes/{id}/key", {
+        path: { id: String(node.id) },
+        profileContext: authority,
+        retryAuthentication: false,
+      });
+      if (!isCapturedProfileAuthorityActive(authority)) throw new StaleApiRequestContextError();
+      reveal(result.node_key);
+    },
+    onSettled: (_result, _error, intent) => {
+      if (isCapturedProfileAuthorityActive(intent.authority))
+        queryClient.invalidateQueries({ queryKey: adminKeys.nodes() });
+    },
+  });
+  return {
+    isPending: mutation.isPending,
+    error: mutation.error,
+    reset: mutation.reset,
+    mutate: (node: Pick<StreamNode, "id" | "name">, reveal: (key: string) => void) => {
+      if (!renderedAuthority || !isCapturedProfileAuthorityActive(renderedAuthority)) return;
+      mutation.mutate({
+        node: { id: node.id, name: node.name },
+        authority: renderedAuthority,
+        reveal,
+      });
+    },
+  };
+}

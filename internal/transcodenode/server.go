@@ -105,6 +105,12 @@ type TranscodeStartRequest struct {
 	// forces a wait.
 	AutoFallbackReady bool `json:"auto_fallback_ready,omitempty"`
 	ThrottleSeconds   int  `json:"throttle_seconds,omitempty"`
+	// DavyFlix light nodes: MediaFileID names the catalog file InputPath is,
+	// and SourceGrant is the API server's grant for it, which a light node
+	// opens through the API server instead of trusting InputPath. Nodes that
+	// approve inputs against the catalog ignore both.
+	MediaFileID int    `json:"media_file_id,omitempty"`
+	SourceGrant string `json:"source_grant,omitempty"`
 }
 
 // TranscodeStartResponse is the JSON response for POST /transcode/start.
@@ -332,7 +338,15 @@ type progressiveRemuxRequest struct {
 
 // Server is the HTTP handler for transcode mode.
 type Server struct {
-	watcher           *nodeconfig.Watcher
+	// runtime is where the configuration comes from: watcher, or on a light
+	// node the main server.
+	runtime RuntimeConfig
+	// watcher is the database watcher of a node that holds the database.
+	watcher *nodeconfig.Watcher
+	// light is set on a DavyFlix light node (davyflix_thin.go).
+	light             *lightNode
+	sourcesMu         sync.Mutex
+	sessionSources    map[*playback.TranscodeSession]func()
 	streamDeny        *playback.StreamDeny
 	nodeRowID         func() (int, bool)
 	registeredNodeURL func() (string, bool)
@@ -818,10 +832,31 @@ func NewServer(watcher *nodeconfig.Watcher, tracker *nodesessions.Tracker) *Serv
 	if tracker != nil {
 		trackerImpl = tracker
 	}
+	var runtime RuntimeConfig
+	if watcher != nil {
+		runtime = watcher
+	}
+	s := newServer(runtime, trackerImpl)
+	s.watcher = watcher
+	if watcher != nil {
+		s.nodeRowID = watcher.NodeRowID
+		s.registeredNodeURL = watcher.NodeRegisteredURL
+	}
+	return s
+}
+
+// NewLightServer is NewServer for a DavyFlix light node: its configuration
+// comes from the main server (runtime) and tracker keeps its sessions for its
+// reports. Call SetLightNode before serving.
+func NewLightServer(runtime RuntimeConfig, tracker sessionTracker) *Server {
+	return newServer(runtime, tracker)
+}
+
+func newServer(runtime RuntimeConfig, trackerImpl sessionTracker) *Server {
 	transcodeDir := config.DefaultTranscodeDir
 	artifactDir := ""
-	if watcher != nil {
-		if cfg := watcher.Config(); cfg != nil {
+	if runtime != nil {
+		if cfg := runtime.Config(); cfg != nil {
 			if strings.TrimSpace(cfg.Playback.TranscodeDir) != "" {
 				transcodeDir = cfg.Playback.TranscodeDir
 			}
@@ -833,7 +868,7 @@ func NewServer(watcher *nodeconfig.Watcher, tracker *nodesessions.Tracker) *Serv
 		artifactRoot = config.EffectiveDownloadArtifactDir(artifactDir, transcodeDir)
 	}
 	s := &Server{
-		watcher:                   watcher,
+		runtime:                   runtime,
 		tracker:                   trackerImpl,
 		transcodeDir:              transcodeDir,
 		artifactRoot:              artifactRoot,
@@ -843,10 +878,6 @@ func NewServer(watcher *nodeconfig.Watcher, tracker *nodesessions.Tracker) *Serv
 		stoppedProgressiveRemuxes: make(map[string]time.Time),
 		stoppedTranscodes:         make(map[string]time.Time),
 		lastAccess:                make(map[string]time.Time),
-	}
-	if watcher != nil {
-		s.nodeRowID = watcher.NodeRowID
-		s.registeredNodeURL = watcher.NodeRegisteredURL
 	}
 	return s
 }
@@ -892,11 +923,11 @@ func (s *Server) StartOrphanSweeper(ctx context.Context) {
 // snapshot — can wait for it instead of racing it.
 func (s *Server) StartHardwareEncoderWarmup(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
-	if s == nil || s.watcher == nil || ctx == nil {
+	if s == nil || s.runtime == nil || ctx == nil {
 		close(done)
 		return done
 	}
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		close(done)
 		return done
@@ -1099,7 +1130,10 @@ func (s *Server) reapSession(sessionID string, session *playback.TranscodeSessio
 // encoder is counted by nothing and a re-probe admitted in the gap smoke-encodes
 // beside it.
 func (s *Server) closeSessionOffGPU(session *playback.TranscodeSession) error {
-	return s.retireGPUSession(session.Close)
+	err := s.retireGPUSession(session.Close)
+	// DavyFlix light node: the session's granted source ends with it.
+	s.releaseSessionSource(session)
+	return err
 }
 
 // retireGPUSession drops the node's job count and runs one session's teardown
@@ -1308,15 +1342,18 @@ func (s *Server) handleDownloadPrepare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		http.Error(w, "node not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if !s.requireApprovedInputPath(w, r, req.InputPath) {
+	prepareInput, releasePrepareInput, approved := s.approveInput(w, r, req.InputPath, req.SourceGrant)
+	if !approved {
 		return
 	}
+	defer releasePrepareInput()
 	opts := req.TranscodeOpts(cfg.Playback.FFmpegPath, cfg.Playback.HWAccel, cfg.Playback.HWDevice, s.ffmpegSink)
+	opts.InputPath = prepareInput
 	artifactRoot := s.artifactRoot
 	if err := os.MkdirAll(artifactRoot, 0o755); err != nil {
 		http.Error(w, "artifact directory unavailable", http.StatusInternalServerError)
@@ -1555,7 +1592,7 @@ func (s *Server) handleDownloadArtifact(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		http.Error(w, "node not configured", http.StatusServiceUnavailable)
 		return
@@ -1597,7 +1634,7 @@ func (s *Server) handleDeleteDownloadArtifact(w http.ResponseWriter, r *http.Req
 		http.NotFound(w, r)
 		return
 	}
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		http.Error(w, "node not configured", http.StatusServiceUnavailable)
 		return
@@ -1741,7 +1778,7 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	ffmpegPath := ""
 	configuredHWAccel := playback.HWAccelNone
 	hwDevice := ""
-	if cfg := s.watcher.Config(); cfg != nil {
+	if cfg := s.runtime.Config(); cfg != nil {
 		ffmpegPath = cfg.Playback.FFmpegPath
 		configuredHWAccel = cfg.Playback.HWAccel
 		hwDevice = cfg.Playback.HWDevice
@@ -1870,15 +1907,18 @@ func (s *Server) handleChapterThumbnailExtract(w http.ResponseWriter, r *http.Re
 		writeChapterThumbnailError(w, http.StatusBadRequest, "invalid_request", "input_path is required")
 		return
 	}
-	if !s.requireApprovedInputPath(w, r, req.InputPath) {
+	chapterInput, releaseChapterInput, approved := s.approveInput(w, r, req.InputPath, req.SourceGrant)
+	if !approved {
 		return
 	}
+	defer releaseChapterInput()
+	req.InputPath = chapterInput
 	if s.draining() {
 		writeChapterThumbnailError(w, http.StatusServiceUnavailable, "node_unavailable", errNodeDraining)
 		return
 	}
 
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		writeChapterThumbnailError(w, http.StatusServiceUnavailable, "node_unavailable", "node not configured")
 		return
@@ -1927,12 +1967,12 @@ func writeChapterThumbnailError(w http.ResponseWriter, status int, reason string
 func (s *Server) requireBearer(next http.Handler) http.Handler {
 	next = telemetry.TrustedHTTPHandler("worker", next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cfg := s.watcher.Config()
+		cfg := s.runtime.Config()
 		if cfg == nil {
 			http.Error(w, "node not configured", http.StatusServiceUnavailable)
 			return
 		}
-		if nodeauth.Verify(r, cfg.Auth.JWTSecret) != nil {
+		if nodeauth.Verify(r, s.verificationKey(cfg)) != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -1970,9 +2010,18 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid copy-fmp4 recipe", http.StatusBadRequest)
 		return
 	}
-	if !s.requireApprovedInputPath(w, r, req.InputPath) {
+	input, releaseInput, approved := s.approveInput(w, r, req.InputPath, req.SourceGrant)
+	if !approved {
 		return
 	}
+	// Until the session is published the start owns the source; afterwards
+	// the session does (holdSessionSource).
+	inputOwned := true
+	defer func() {
+		if inputOwned {
+			releaseInput()
+		}
+	}()
 	// A draining node starts no new transcode, but it still replaces one it
 	// runs: a Jellyfin audio-track switch re-posts the same session id here,
 	// and refusing it would end the stream it is meant to keep alive. A start
@@ -1982,7 +2031,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errNodeDraining, http.StatusServiceUnavailable)
 		return
 	}
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		http.Error(w, "node not configured", http.StatusServiceUnavailable)
 		return
@@ -1999,7 +2048,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	outputDir := s.sessionOutputDir(req.SessionID)
 
 	opts := playback.TranscodeOpts{
-		InputPath:                  req.InputPath,
+		InputPath:                  input,
 		OutputDir:                  outputDir,
 		SessionID:                  req.SessionID,
 		SourceVideoCodec:           req.SourceVideoCodec,
@@ -2072,7 +2121,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "node is shutting down", http.StatusServiceUnavailable)
 		return
 	}
-	if s.watcher.Config() != cfg {
+	if s.runtime.Config() != cfg {
 		http.Error(w, "node configuration changed", http.StatusServiceUnavailable)
 		return
 	}
@@ -2204,6 +2253,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}
 
+	s.holdSessionSource(session, releaseInput)
+	inputOwned = false
 	s.mu.Lock()
 	s.sessions[req.SessionID] = session
 	// A start is the API choosing this transport again (a Jellyfin retry or
@@ -2304,7 +2355,7 @@ func (s *Server) reconstructFromToken(r *http.Request, sessionID string, request
 	var card playback.RecipeCard
 	tokenComplete := false
 	if tokenStr := httpheader.GetStreamToken(r.Header); tokenStr != "" {
-		cfg := s.watcher.Config()
+		cfg := s.runtime.Config()
 		if cfg == nil {
 			return nil, nil
 		}
@@ -2449,7 +2500,7 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 	if ok {
 		return existing, nil
 	}
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		return nil, nil
 	}
@@ -2494,7 +2545,7 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 	if s.shuttingDown || s.reportedDrained() {
 		return nil, nil
 	}
-	if s.watcher.Config() != cfg {
+	if s.runtime.Config() != cfg {
 		return nil, nil
 	}
 
@@ -2719,7 +2770,7 @@ func (s *Server) acquireReconstructSlot(ctx context.Context) (func(), bool) {
 func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 	inFlightDone := s.trackInFlight()
 	defer inFlightDone()
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil || cfg.Auth.JWTSecret == "" {
 		http.Error(w, "node not configured", http.StatusServiceUnavailable)
 		return
@@ -2796,7 +2847,7 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errNodeDraining, http.StatusServiceUnavailable)
 		return
 	}
-	if s.watcher.Config() != cfg {
+	if s.runtime.Config() != cfg {
 		s.reloadMu.RUnlock()
 		http.Error(w, "node configuration changed", http.StatusServiceUnavailable)
 		return
@@ -3671,7 +3722,7 @@ func (s *Server) handleReloadConfig(w http.ResponseWriter, r *http.Request) {
 	// against a config this reload is in the middle of replacing.
 	s.reloadMu.Lock()
 	defer s.reloadMu.Unlock()
-	if err := s.watcher.ForceReload(r.Context()); err != nil {
+	if err := s.runtime.ForceReload(r.Context()); err != nil {
 		http.Error(w, "reload failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -3690,7 +3741,7 @@ func (s *Server) handleForceReload(w http.ResponseWriter, r *http.Request) {
 	if s.nodeRowID != nil {
 		previousNodeID, _ = s.nodeRowID()
 	}
-	if err := s.watcher.ForceReload(r.Context()); err != nil {
+	if err := s.runtime.ForceReload(r.Context()); err != nil {
 		http.Error(w, "reload failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

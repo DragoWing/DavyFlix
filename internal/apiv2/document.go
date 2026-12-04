@@ -653,6 +653,7 @@ func registerAll(reg *Registry) {
 	registerAdminNodeDrain(reg)
 	registerAdminNodeReload(reg)
 	registerAdminNodeConfiguration(reg)
+	registerAdminNodeKey(reg) // DavyFlix light transcode nodes
 	registerAdminServerStatus(reg)
 	registerAdminBrandingAssets(reg)
 	registerOverlayImages(reg)

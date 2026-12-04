@@ -17,6 +17,52 @@ describes the node's routes one by one, [node drain](node-drain.md) the drain
 protocol, and [node failure detection](node-failure-detection.md) how placement
 reacts to a node that stops answering. Paths are repository-relative.
 
+## DavyFlix: dual-mode nodes
+
+The fork runs this design next to its older database-backed node instead of
+replacing it. Which one a transcode node is depends on whether it has a key:
+
+- **Light node.** Admin → Nodes → "Generate key" issues a key
+  (`POST /api/v2/admin/nodes/{id}/key`, shown once). A container with
+  `MODE=transcode`, `SILO_CORE_URL` and `SILO_NODE_KEY` then starts through
+  `cmd/silo/davyflix_light_node.go` (`lightTranscodeNodeMode`, checked before
+  flag parsing in `main`), reads its configuration from the API and needs no
+  database, Redis or `SECRET_KEY`. The API servers sign calls to it with its
+  key (`nodeauth.SetTranscodeKeyLookup`, fed by `nodepool.KeyRegistry`) and
+  mint a source grant for every job (`nodesource.SetDispatchAuthority`,
+  `GrantForNodeURL`, `ThinNodeGranter`). The node opens a grant through
+  `sources/open` and reads local files from the API ([Core source
+  access](#core-source-access)) or from its own mount (`source_access`
+  `local`), chosen per node in Admin → Nodes.
+- **Database node.** A transcode node with no key keeps the fork's shared
+  `auth.jwt_secret` signing and approves its input with
+  `CatalogPathAuthorizer`. Issuing a key turns it into a light node.
+
+Virtual streams (`virtual://`, AIOStreams/Real-Debrid) arrive at a node as the
+API server's loopback relay URL. A light node cannot reach that loopback, so
+`transcodenode.approveInput` rewrites it onto
+`{SILO_CORE_URL}/api/internal/nodes/relay/source/<token>/<name>`, signed with
+the node's key for at most `MaxGrantAge` (`nodesource.RelayURL`). The API
+verifies the signature (`VerifyRelayRequest`) and serves the bytes from the
+relay that holds the token (`remotestream.ServeToNode`), so the node gets the
+same resolved stream the API would have transcoded itself. Routes:
+`internal/api/davyflix_node_routes.go`.
+
+Limits of the fork's light node:
+
+- Progressive remux and the subtitle-sync media sample still run where the
+  file is readable without a grant; a light node refuses a sample it has no
+  grant for, and the API falls back to sampling locally.
+- An HLS playlist source is not rewritten through the relay; only the
+  single-file relay URL is.
+- A light node does not rebuild a lost session after it restarts; the player
+  restarts the transcode.
+- Deployment-declared nodes (`SILO_TRANSCODE_NODES`) are not wired; issue
+  keys from Admin → Nodes.
+- The API servers must reach the node's URL and the node must reach
+  `SILO_CORE_URL` (for example over a VPN). Example compose file:
+  `deploy/davyflix/transcode-node.compose.yml`.
+
 ## Model
 
 There is one transcode node type and no legacy mode. A node from before this

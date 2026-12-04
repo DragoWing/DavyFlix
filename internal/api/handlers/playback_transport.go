@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/remotestream"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -1678,6 +1679,13 @@ func (h *PlaybackHandler) startRemotePlaybackTransport(ctx context.Context, node
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(request.InputPath)), virtualPlaybackPrefix) {
 		return transcodenode.TranscodeStartResponse{}, 0, errors.New("unresolved virtual sources require an integrated transcode transport")
 	}
+	// DavyFlix: a light transcode node reads a local file only through the
+	// grant minted here.
+	grant, err := nodesource.GrantForNodeURL(ctx, nodeURL, request.MediaFileID, request.InputPath)
+	if err != nil {
+		return transcodenode.TranscodeStartResponse{}, 0, fmt.Errorf("grant the transcode node its source: %w", err)
+	}
+	request.SourceGrant = grant
 	body, err := json.Marshal(request)
 	if err != nil {
 		return transcodenode.TranscodeStartResponse{}, 0, err

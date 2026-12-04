@@ -179,6 +179,7 @@ func newTestServer(t *testing.T) *Server {
 	w.SetConfigForTest(cfg)
 	return &Server{
 		watcher:                   w,
+		runtime:                   w,
 		inputPaths:                allowInputPaths{},
 		transcodeDir:              cfg.Playback.TranscodeDir,
 		artifactRoot:              filepath.Join(cfg.Playback.TranscodeDir, downloadprepare.ArtifactDirectoryName),

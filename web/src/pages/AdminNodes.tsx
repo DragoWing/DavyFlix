@@ -79,6 +79,7 @@ import {
   parseHWDeviceOverride,
 } from "./adminNodesPresentation";
 import { NodeRoutingSettings } from "@/pages/admin-settings/NodeRoutingSettings";
+import { DavyFlixLightNodePanel } from "@/pages/davyflixNodeKeys";
 
 type NodeType = "proxy" | "transcode";
 
@@ -720,6 +721,8 @@ function NodeUnit({
         <NodeLoadBlock node={node} />
         <NodeCapacityBlock node={node} showEgress={showEgress} />
       </div>
+      {/* DavyFlix: light transcode nodes (key, source access). */}
+      <DavyFlixLightNodePanel node={node} />
     </div>
   );
 }
