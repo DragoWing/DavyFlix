@@ -224,6 +224,19 @@ export function useMarkIptvWatched() {
   });
 }
 
+/** Empties this profile's "Recently watched" list (web and Android). */
+export function useClearIptvRecents() {
+  const queryClient = useQueryClient();
+  const profile = useProfileKey();
+  const key = liveTvKeys.recents(profile);
+  return useMutation({
+    mutationFn: () => v2("DELETE /api/v2/iptv/recent"),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
 export function useSaveIptvSource() {
   const queryClient = useQueryClient();
   const profile = useProfileKey();

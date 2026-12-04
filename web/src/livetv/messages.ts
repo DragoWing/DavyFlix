@@ -69,6 +69,9 @@ const en = {
   "groups.categories": "Groups",
   "groups.region": "Region",
   "recent.empty": "Channels you watch show up here.",
+  "recent.clear": "Clear list",
+  "recent.cleared": "Recently watched is cleared.",
+  "recent.clearFailed": "Clearing the list failed.",
   "settings.title": "Live TV",
   "settings.description": "Your own IPTV provider for Live TV",
   "settings.subtitle":
@@ -170,6 +173,9 @@ const nl: Record<LiveTvTextKey, string> = {
   "groups.categories": "Groepen",
   "groups.region": "Regio",
   "recent.empty": "Zenders die je kijkt, verschijnen hier.",
+  "recent.clear": "Lijst wissen",
+  "recent.cleared": "Recent bekeken is gewist.",
+  "recent.clearFailed": "Wissen lukt niet.",
   "settings.title": "Live TV",
   "settings.description": "Je eigen IPTV-provider voor Live TV",
   "settings.subtitle":
