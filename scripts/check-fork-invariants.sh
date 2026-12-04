@@ -267,6 +267,17 @@ else
   reject "watch-provider export catch-up wiring missing (internal/watchsync/davyflix_watched_catchup.go)"
 fi
 
+# 17. Online markers (TheIntroDB "Skip intro") work for virtual AIOStreams
+# episodes: the population identity ignores a virtual file's probe-driven
+# duration/size (else the lookup is discarded mid-playback), and missing
+# series IDs are filled from TMDB (internal/markers/davyflix_virtual_ids.go).
+if grep -q 'virtualMarkerFileIdentity(file), ids, revisions' internal/markers/population.go \
+  && grep -q 'markers.NewVirtualIDResolver(' cmd/silo/main.go; then
+  pass "virtual episodes keep online marker lookups (identity + TMDB ID fill)"
+else
+  reject "virtual marker wiring missing (internal/markers/davyflix_virtual_ids.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

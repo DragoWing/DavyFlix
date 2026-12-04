@@ -112,6 +112,16 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
   vangt dat nu op; houd die bedrading na elke sync intact.
 
+## Intro overslaan voor virtuele afleveringen (DavyFlix-afwijking)
+
+- TheIntroDB-markers werken ook voor `virtual://`-bestanden. De identiteit van een markerlookup negeert
+  bij virtuele bestanden duur, grootte en hash (`virtualMarkerFileIdentity`), want de stream-probe bij
+  het starten van het afspelen herschrijft die terwijl de lookup loopt; anders gooide de server het
+  antwoord weg. Ontbrekende TMDB/IMDb/TVDB-ID's van een virtuele serie haalt
+  `markers.VirtualIDResolver` op via TMDB (find + external_ids, alleen in geheugen); een virtuele
+  aflevering telt als TVDB-genummerd, tenzij de serie `tmdb`-nummering heeft.
+- `scripts/check-fork-invariants.sh` (check 17) bewaakt dit na een sync.
+
 ## Insights (overgenomen van Silo)
 
 - Admin → Monitor → Insights is Silo's Insights (upstream #5269/#5279), gebouwd op onze eigen

@@ -598,7 +598,7 @@ func populationIdentity(file *models.MediaFile, ids ExternalIDs, entries []fetch
 		File      string
 		IDs       ExternalIDs
 		Providers [][2]string
-	}{models.MarkerFileIdentity(file), ids, revisions})
+	}{virtualMarkerFileIdentity(file), ids, revisions}) // DavyFlix: stable identity for virtual files
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])
 }
