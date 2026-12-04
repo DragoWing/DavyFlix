@@ -115,6 +115,19 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
   vangt dat nu op; houd die bedrading na elke sync intact.
 
+## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
+
+- Een virtuele serie koppelt al haar afleveringen aan de bibliotheek, ook die nog niet zijn uitgezonden;
+  het afspeelbare `virtual://`-bestand komt pas bij uitzending. In een bibliotheek met een virtuele root
+  telt een aflevering daarom pas als beschikbaar met een aanwezig bestand, en "nieuw" (14-dagenvenster)
+  rekent vanaf dat bestand (`internal/notifications/davyflix_virtual_availability.go`, haak in
+  `RecordAvailabilityForLibrary`). Upstream nam niet-uitgezonden afleveringen al op, waardoor een nieuwe
+  aflevering nooit een melding gaf.
+- `VirtualAvailabilityLoop` controleert de virtuele bibliotheken elk uur en na elke monitorpass (niet alleen
+  bij de nachtelijke scan); de monitor ververst standaard elke 60 minuten.
+- `scripts/check-fork-invariants.sh` (check 18) en `TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB`
+  bewaken dit na een sync.
+
 ## Intro overslaan voor virtuele afleveringen (DavyFlix-afwijking)
 
 - TheIntroDB-markers werken ook voor `virtual://`-bestanden. De identiteit van een markerlookup negeert

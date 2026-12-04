@@ -278,6 +278,19 @@ else
   reject "virtual marker wiring missing (internal/markers/davyflix_virtual_ids.go)"
 fi
 
+# 18. New-episode notifications for virtual series: availability in a library
+# with a virtual root follows the playable file (unaired episodes are linked
+# early), and the virtual library is checked hourly and after every monitor
+# pass, not only by the nightly scan
+# (internal/notifications/davyflix_virtual_availability.go).
+if grep -q 'return r.recordVirtualAvailabilityForLibrary(ctx, libraryID, emitEvents)' internal/notifications/release_repo.go \
+  && grep -q 'notifications.NewVirtualAvailabilityLoop(notificationSystem.Detector)' cmd/silo/main.go \
+  && grep -q 'virtualAvailability.Nudge()' cmd/silo/main.go; then
+  pass "virtual series new-episode notifications (playable-file availability, hourly loop)"
+else
+  reject "virtual new-episode notification wiring missing (internal/notifications/davyflix_virtual_availability.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
