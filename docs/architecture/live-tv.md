@@ -107,7 +107,8 @@ records the invariants a change must keep.
   channel with `PUT /api/v2/iptv/recent/{channel_id}` once it has played for
   a few seconds (zapping past a channel does not count), read it with
   `GET /api/v2/iptv/recent` or `listIPTVChannels?recent=true` (newest
-  first), and clear it with `DELETE /api/v2/iptv/recent`. Deleting the source
+  first), and clear it with `DELETE /api/v2/iptv/recent` (web: "Clear list"
+  above the Recently watched group; Android: "Wissen"). Deleting the source
   clears it; backups leave it out.
 
 ## Guide layout

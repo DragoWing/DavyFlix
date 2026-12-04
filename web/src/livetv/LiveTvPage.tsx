@@ -9,6 +9,7 @@ import {
   Play,
   Search,
   Settings2,
+  Trash2,
   Tv,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import {
   isNotConfigured,
+  useClearIptvRecents,
   useIptvCategories,
   useIptvChannels,
   useIptvRecents,
@@ -89,6 +91,7 @@ export default function LiveTvPage() {
   const channels = useIptvChannels(configured);
   const recents = useIptvRecents(configured);
   const markWatched = useMarkIptvWatched();
+  const clearRecents = useClearIptvRecents();
   const setFavorite = useSetIptvFavorite();
 
   const [group, setGroup] = useState<Group>(readGroup);
@@ -330,6 +333,24 @@ export default function LiveTvPage() {
                     </option>
                   ))}
                 </select>
+                {group.kind === "recent" && !search.trim() && recentChannels.length > 0 ? (
+                  <div className="flex justify-end px-3 pt-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={clearRecents.isPending}
+                      onClick={() =>
+                        clearRecents.mutate(undefined, {
+                          onSuccess: () => toast.success(text("recent.cleared")),
+                          onError: () => toast.error(text("recent.clearFailed")),
+                        })
+                      }
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      {text("recent.clear")}
+                    </Button>
+                  </div>
+                ) : null}
                 <div className="min-h-0 flex-1">
                   {filtered.length === 0 ? (
                     <p className="px-6 py-16 text-center text-sm text-white/50">
