@@ -225,6 +225,7 @@ var secretTables = []secretTable{
 	{name: "iptv_sources", handling: secretLeftOut, why: "a profile's IPTV provider login"},
 	// Its channel ids belong to the IPTV source a restore leaves out.
 	{name: "iptv_favorites", handling: secretLeftOut, why: "channel ids of a profile's IPTV source, which a restore leaves out"},
+	{name: "iptv_recents", handling: secretLeftOut, why: "channel ids of a profile's IPTV source, which a restore leaves out"},
 	{name: "backup_status", handling: secretLeftOut, why: "describes the backup being taken, which would read as a stale run after a restore"},
 
 	{name: tableAPIKeys, handling: secretCarried, why: "API keys", carry: &carrySpec{

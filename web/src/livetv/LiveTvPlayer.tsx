@@ -23,7 +23,7 @@ import {
   type CaptionChoice,
 } from "./captions";
 import { useLiveTvText } from "./messages";
-import { formatTime } from "./time";
+import { currentProgrammes, formatTime, programmeProgress, useNow } from "./time";
 
 type MpegtsModule = typeof import("mpegts.js").default;
 type MpegtsPlayer = ReturnType<MpegtsModule["createPlayer"]>;
@@ -31,6 +31,17 @@ type MpegtsPlayer = ReturnType<MpegtsModule["createPlayer"]>;
 interface LiveTvPlayerProps {
   channel: IptvChannel;
   onClose: () => void;
+  /**
+   * Small preview above the guide: the bar under the picture shows only the
+   * buttons, since the info panel next to it names the channel.
+   */
+  compact?: boolean;
+  /** Zap by delta places in the guide's list (+1 is the next channel). */
+  onZap?: (delta: number) => void;
+  /** Called once per channel after it played for WATCHED_MS. */
+  onWatched?: (channelId: string) => void;
+  /** Bumped by the page to open full screen (a second click on the playing channel). */
+  fullscreenRequest?: number;
 }
 
 /** Automatic re-tunes in a row before the player gives up and shows Retry. */
@@ -39,6 +50,10 @@ const MAX_RECONNECTS = 6;
 const STABLE_MS = 30_000;
 /** A playing stream whose clock stands still this long is re-tuned. */
 const STALL_MS = 25_000;
+/** Playback this long counts as watched (zapping past a channel does not). */
+const WATCHED_MS = 8_000;
+/** How long the info bar stays up after a zap in full screen. */
+const INFO_BAR_MS = 4_000;
 
 /**
  * hls.js tuned for live channels: keep a few segments behind the live edge,
@@ -107,7 +122,14 @@ function backoff(n: number): number {
  * channel with a fresh stream link, with backoff, instead of leaving a frozen
  * frame behind.
  */
-export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
+export function LiveTvPlayer({
+  channel,
+  onClose,
+  compact = false,
+  onZap,
+  onWatched,
+  fullscreenRequest = 0,
+}: LiveTvPlayerProps) {
   const text = useLiveTvText();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<IptvStream | null>(null);
@@ -129,6 +151,39 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
   const tracks = useCaptionTracks(videoRef, playKey);
   const cueText = useActiveCueText(videoRef, captionChoice, tracks);
   const live = useLiveCaptions(videoRef, captionChoice.kind === "live", liveLanguage, playKey);
+
+  // The player stays mounted while zapping, so full screen survives a channel
+  // change; each channel starts with a full reconnect budget.
+  const [infoUntil, setInfoUntil] = useState(0);
+  useEffect(() => {
+    reconnects.current = 0;
+    setStatus("loading");
+    setStream(null);
+    setInfoUntil(Date.now() + INFO_BAR_MS);
+  }, [channel.id]);
+
+  const watchedRef = useRef(onWatched);
+  useEffect(() => {
+    watchedRef.current = onWatched;
+  }, [onWatched]);
+  const isPlaying = status === "playing";
+  useEffect(() => {
+    if (!isPlaying) return;
+    const id = window.setTimeout(() => watchedRef.current?.(channel.id), WATCHED_MS);
+    return () => window.clearTimeout(id);
+  }, [isPlaying, channel.id]);
+
+  useEffect(() => {
+    if (infoUntil <= Date.now()) return;
+    const id = window.setTimeout(() => setInfoUntil(0), infoUntil - Date.now());
+    return () => window.clearTimeout(id);
+  }, [infoUntil]);
+
+  useEffect(() => {
+    if (fullscreenRequest > 0 && document.fullscreenElement !== sectionRef.current) {
+      void sectionRef.current?.requestFullscreen().catch(() => undefined);
+    }
+  }, [fullscreenRequest]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -402,12 +457,36 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
 
   const now = channel.now;
 
+  // TV-remote keys while full screen: up/down zap, OK or i shows the info bar.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!fullscreen || menuOpen || styleOpen) return;
+    // Up and down move through the list like a set-top box guide (up is the
+    // channel above); Channel/Page Up goes to the next number.
+    const delta =
+      e.key === "ArrowDown" || e.key === "PageUp" || e.key === "ChannelUp"
+        ? 1
+        : e.key === "ArrowUp" || e.key === "PageDown" || e.key === "ChannelDown"
+          ? -1
+          : 0;
+    if (delta !== 0 && onZap) {
+      e.preventDefault();
+      onZap(delta);
+      return;
+    }
+    if (e.key === "Enter" || e.key === "i" || e.key === "Info") {
+      e.preventDefault();
+      setInfoUntil(Date.now() + INFO_BAR_MS);
+    }
+  };
+
   return (
     <section
       ref={sectionRef}
       aria-label={channel.name}
+      onKeyDown={onKeyDown}
       className={cn(
-        "surface-panel overflow-hidden rounded-2xl border shadow-lg",
+        "surface-panel overflow-hidden border shadow-lg",
+        compact ? "rounded-xl" : "rounded-2xl",
         fullscreen && "flex flex-col rounded-none border-0",
       )}
     >
@@ -438,6 +517,7 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
             {text(status === "loading" ? "player.loading" : "player.reconnecting")}
           </div>
         ) : null}
+        {fullscreen && infoUntil > 0 ? <InfoBar channel={channel} /> : null}
         {status === "error" ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 p-4 text-center text-sm text-white">
             <p>{text("player.error")}</p>
@@ -448,23 +528,39 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
           </div>
         ) : null}
       </div>
-      <div className="relative flex flex-wrap items-center gap-3 p-3 sm:p-4">
-        {channel.logo_url ? (
-          <img
-            src={channel.logo_url}
-            alt=""
-            className="h-10 w-14 shrink-0 object-contain"
-            loading="lazy"
-          />
-        ) : null}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{channel.name}</p>
-          {now ? (
-            <p className="text-muted-foreground truncate text-sm">
-              {formatTime(now.start)}–{formatTime(now.end)} · {now.title}
-            </p>
-          ) : null}
-        </div>
+      <div
+        className={cn(
+          "relative flex flex-wrap items-center",
+          compact ? "gap-1 px-2 py-1" : "gap-3 p-3 sm:p-4",
+        )}
+      >
+        {compact ? (
+          <p className="min-w-0 flex-1 truncate ps-1 text-xs font-medium">
+            {channel.number ? (
+              <span className="text-muted-foreground me-1.5 tabular-nums">{channel.number}</span>
+            ) : null}
+            {channel.name}
+          </p>
+        ) : (
+          <>
+            {channel.logo_url ? (
+              <img
+                src={channel.logo_url}
+                alt=""
+                className="h-10 w-14 shrink-0 object-contain"
+                loading="lazy"
+              />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold">{channel.name}</p>
+              {now ? (
+                <p className="text-muted-foreground truncate text-sm">
+                  {formatTime(now.start)}–{formatTime(now.end)} · {now.title}
+                </p>
+              ) : null}
+            </div>
+          </>
+        )}
         <Button
           size="sm"
           variant="ghost"
@@ -531,5 +627,61 @@ export function LiveTvPlayer({ channel, onClose }: LiveTvPlayerProps) {
       </div>
       <SubtitleAppearancePanel open={styleOpen} onClose={() => setStyleOpen(false)} />
     </section>
+  );
+}
+
+/**
+ * The bar a zap shows over the full-screen picture: logo, number and name,
+ * the programme on now with its progress, and what comes next.
+ */
+function InfoBar({ channel }: { channel: IptvChannel }) {
+  const text = useLiveTvText();
+  const nowMs = useNow(15_000);
+  const { now, next } = currentProgrammes(channel, nowMs);
+  const progress = now ? programmeProgress(now, nowMs) : 0;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-8 pt-16 pb-8 text-white">
+      <div className="flex items-center gap-5">
+        <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg bg-white/10 p-2">
+          {channel.logo_url ? (
+            <img src={channel.logo_url} alt="" className="max-h-full max-w-full object-contain" />
+          ) : null}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex items-baseline gap-3">
+            {channel.number ? (
+              <span className="text-2xl font-bold text-white/70 tabular-nums">
+                {channel.number}
+              </span>
+            ) : null}
+            <span className="truncate text-2xl font-semibold">{channel.name}</span>
+            <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold tracking-wide uppercase">
+              Live
+            </span>
+          </div>
+          {now ? (
+            <>
+              <p className="truncate text-base">
+                <span className="text-white/60 tabular-nums">
+                  {formatTime(now.start)}–{formatTime(now.end)}
+                </span>{" "}
+                {now.title}
+              </p>
+              <div className="h-1 w-full max-w-xl overflow-hidden rounded-full bg-white/20">
+                <div className="h-full bg-red-500" style={{ width: `${progress * 100}%` }} />
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-white/60">{text("guide.noInfo")}</p>
+          )}
+          {next ? (
+            <p className="truncate text-sm text-white/60">
+              {text("guide.next")} <span className="tabular-nums">{formatTime(next.start)}</span>{" "}
+              {next.title}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -74,8 +74,16 @@ records the invariants a change must keep.
   is set.
 - XMLTV is streamed (gzip detected), matched by `tvg-id` and then by
   normalized display name, and kept for a window of 3 hours back to 36 hours
-  ahead. Lineups are cached for 1 hour and guides for 4 hours (10 minutes after
-  a failed guide), in Redis when configured, otherwise in process.
+  ahead. Playlists without channel numbers are numbered by position from 1.
+- Lineups and guides are cached per profile and source version, in Redis when
+  configured (otherwise in process), plus the decoded form of the most recent
+  ones on each node. A lineup is fresh for 1 hour and a guide for 4 hours;
+  after that the cached copy is still served at once and rebuilt in the
+  background (stale-while-revalidate, kept up to 24 hours), so opening the
+  guide never waits on the provider once the server has a copy. A rebuild that
+  fails, or a guide that comes back empty, keeps the previous copy and is
+  tried again after 10 minutes. Saving a source builds its lineup and guide in
+  the background right away.
 
 ## Favourites
 
@@ -91,6 +99,26 @@ records the invariants a change must keep.
   channels. A profile has at most 1000.
 - Backups leave the table out with `iptv_sources`: the ids mean nothing without
   the source.
+
+## Recently watched
+
+- `iptv_recents` holds a profile's last 50 watched channel ids with
+  `watched_at`, keyed and isolated like `iptv_favorites`. Clients record a
+  channel with `PUT /api/v2/iptv/recent/{channel_id}` once it has played for
+  a few seconds (zapping past a channel does not count), read it with
+  `GET /api/v2/iptv/recent` or `listIPTVChannels?recent=true` (newest
+  first), and clear it with `DELETE /api/v2/iptv/recent`. Deleting the source
+  clears it; backups leave it out.
+
+## Guide layout
+
+- The web page (`web/src/livetv/LiveTvPage.tsx`, `LiveTvGuide.tsx`) and the
+  Android apps use the set-top-box layout: an info panel and a live preview of
+  the playing channel on top, channel groups (Favourites, Recently watched,
+  All channels, the provider's groups) on the left, and the guide as a
+  horizontal timeline with a red line at the current time. Choosing the
+  playing channel again opens it full screen, where up and down zap through
+  the list the guide shows.
 
 ## Subtitles
 
@@ -111,11 +139,12 @@ records the invariants a change must keep.
 ## Where the code lives
 
 Own files: `internal/iptv/`, `internal/apiv2/iptv.go`, the
-`*_add_iptv_sources.sql` and `*_add_iptv_favorites.sql` migrations, and `web/src/livetv/` (including its own
+`*_add_iptv_sources.sql`, `*_add_iptv_favorites.sql` and `*_add_iptv_recents.sql` migrations, and `web/src/livetv/` (including its own
 Dutch/English text, since `web/src/locales/` is regenerated on every sync).
 Shared files carry only wiring: `internal/api/router.go` (service),
 `internal/apiv2/router.go` and `document.go` (dependency and registration),
 `internal/apiv2/document_test.go` (profile-token list),
 `internal/backup/credentials.go` and `users_registry.go` (table
-classification of `iptv_sources` and `iptv_favorites`), `web/src/App.tsx` (routes), `web/src/components/AppSidebar.tsx`
+classification of `iptv_sources`, `iptv_favorites` and `iptv_recents`),
+`internal/contractledger/ledger_test.go` (v2-only mutations), `web/src/App.tsx` (routes), `web/src/components/AppSidebar.tsx`
 (sidebar row) and `web/src/lib/userSettingsNav.ts` (settings entry).

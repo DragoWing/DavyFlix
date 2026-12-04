@@ -458,6 +458,7 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 		"getIPTVSource", "updateIPTVSource", "deleteIPTVSource", "testIPTVSource",
 		"listIPTVCategories", "listIPTVChannels", "getIPTVGuide", "getIPTVChannelStream",
 		"listIPTVFavorites", "addIPTVFavorite", "deleteIPTVFavorite",
+		"listIPTVRecents", "addIPTVRecent", "clearIPTVRecents",
 	} {
 		profileToken[id] = true
 	}

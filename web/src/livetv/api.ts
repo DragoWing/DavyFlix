@@ -30,6 +30,7 @@ export const liveTvKeys = {
   source: (profile: string) => ["livetv", profile, "source"] as const,
   categories: (profile: string) => ["livetv", profile, "categories"] as const,
   channels: (profile: string) => ["livetv", profile, "channels"] as const,
+  recents: (profile: string) => ["livetv", profile, "recents"] as const,
   guide: (profile: string, ids: string, hours: number) =>
     ["livetv", profile, "guide", ids, hours] as const,
 };
@@ -175,6 +176,47 @@ export function useSetIptvFavorite() {
     },
     onError: (_error, _vars, context) => {
       if (context?.previous) queryClient.setQueryData(key, context.previous);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/** The channels this profile watched last, newest first (shared with Android). */
+export function useIptvRecents(enabled: boolean) {
+  const profile = useProfileKey();
+  return useQuery({
+    queryKey: liveTvKeys.recents(profile),
+    queryFn: ({ signal }) => v2("GET /api/v2/iptv/recent", { signal }),
+    enabled: enabled && profile !== "",
+    staleTime: 60_000,
+    select: (data) => data.items.map((r) => r.channel_id),
+  });
+}
+
+/**
+ * Records a channel as watched once it has played a few seconds. The list
+ * updates at once; a failure is ignored, since it is only history.
+ */
+export function useMarkIptvWatched() {
+  const queryClient = useQueryClient();
+  const profile = useProfileKey();
+  const key = liveTvKeys.recents(profile);
+  return useMutation({
+    mutationFn: (channelId: string) =>
+      v2("PUT /api/v2/iptv/recent/{channel_id}", { path: { channel_id: channelId } }),
+    onMutate: (channelId) => {
+      const previous = queryClient.getQueryData<V2Result<"GET /api/v2/iptv/recent">>(key);
+      if (previous) {
+        queryClient.setQueryData<V2Result<"GET /api/v2/iptv/recent">>(key, {
+          ...previous,
+          items: [
+            { channel_id: channelId },
+            ...previous.items.filter((r) => r.channel_id !== channelId),
+          ],
+        });
+      }
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });

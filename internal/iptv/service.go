@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -13,11 +14,16 @@ import (
 
 // Cache lifetimes. Providers change lineups rarely and guides a few times a
 // day; a source change gets a new cache key at once (Source.fingerprint).
+// After lineupTTL or guideTTL a copy is still served at once while a fresh
+// one is built in the background; keepTTL is how long the shared cache keeps
+// a copy at all, and staleRetry how soon a failed rebuild is tried again.
 const (
-	lineupTTL      = time.Hour
-	guideTTL       = 4 * time.Hour
-	guideFailedTTL = 10 * time.Minute
-	buildTimeout   = 3 * time.Minute
+	lineupTTL    = time.Hour
+	guideTTL     = 4 * time.Hour
+	staleRetry   = 10 * time.Minute
+	keepTTL      = 24 * time.Hour
+	buildTimeout = 3 * time.Minute
+	warmTimeout  = 5 * time.Minute
 )
 
 // SourceStore is the persistence the service needs; *Store implements it.
@@ -39,15 +45,32 @@ type FavoriteStore interface {
 // grow the table without bound.
 const MaxFavorites = 1000
 
+// RecentStore keeps the channels each profile watched last; *Store
+// implements it.
+type RecentStore interface {
+	Recents(ctx context.Context, o Owner) ([]string, error)
+	AddRecent(ctx context.Context, o Owner, channelID string) error
+	ClearRecents(ctx context.Context, o Owner) error
+}
+
+// MaxRecents is how many recently watched channels a profile keeps.
+const MaxRecents = 50
+
 // Service is DavyFlix's Live TV backend for one server.
 type Service struct {
-	store  SourceStore
-	favs   FavoriteStore
-	cache  Cache
-	fetch  *fetcher
-	tokens tokenCodec
-	now    func() time.Time
-	builds singleflight.Group
+	store   SourceStore
+	favs    FavoriteStore
+	recents RecentStore
+	cache   Cache
+	memo    *memo
+	fetch   *fetcher
+	tokens  tokenCodec
+	now     func() time.Time
+	builds  singleflight.Group
+	// refreshing holds the cache keys being rebuilt in the background.
+	refreshing sync.Map
+	// noWarm turns off background warm-ups (tests that count provider calls).
+	noWarm bool
 }
 
 // Config wires a Service.
@@ -55,7 +78,9 @@ type Config struct {
 	Store SourceStore
 	// Favorites keeps favourite channels; nil turns favourites off.
 	Favorites FavoriteStore
-	Cache     Cache
+	// Recents keeps recently watched channels; nil turns them off.
+	Recents RecentStore
+	Cache   Cache
 	// Tokens seals play tokens; required.
 	Tokens Sealer
 	// LogoKey signs logo URLs; required, and the same on every API node.
@@ -72,12 +97,14 @@ func NewService(cfg Config) *Service {
 		cache = NewCache(nil)
 	}
 	return &Service{
-		store:  cfg.Store,
-		favs:   cfg.Favorites,
-		cache:  cache,
-		fetch:  newFetcher(cfg.Client),
-		tokens: tokenCodec{cipher: cfg.Tokens, logoKey: cfg.LogoKey},
-		now:    time.Now,
+		store:   cfg.Store,
+		favs:    cfg.Favorites,
+		recents: cfg.Recents,
+		cache:   cache,
+		memo:    newMemo(),
+		fetch:   newFetcher(cfg.Client),
+		tokens:  tokenCodec{cipher: cfg.Tokens, logoKey: cfg.LogoKey},
+		now:     time.Now,
 	}
 }
 
@@ -124,6 +151,8 @@ func (s *Service) SaveSource(ctx context.Context, o Owner, in SourceInput) (Sour
 	if err != nil {
 		return SourceView{}, err
 	}
+	// Load the new lineup and guide now, so Live TV opens without waiting.
+	s.warm(o)
 	return saved.View(), nil
 }
 
@@ -138,9 +167,68 @@ func (s *Service) DeleteSource(ctx context.Context, o Owner) error {
 	// Channel ids belong to the provider: another source would reuse them
 	// for other channels.
 	if s.favs != nil {
-		return s.favs.ClearFavorites(ctx, o)
+		if err := s.favs.ClearFavorites(ctx, o); err != nil {
+			return err
+		}
+	}
+	if s.recents != nil {
+		return s.recents.ClearRecents(ctx, o)
 	}
 	return nil
+}
+
+// warm builds the profile's lineup and guide in the background.
+func (s *Service) warm(o Owner) {
+	if s.noWarm {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), warmTimeout)
+		defer cancel()
+		_, _ = s.Guide(ctx, o)
+	}()
+}
+
+// Recents returns the profile's recently watched channel ids, newest first.
+func (s *Service) Recents(ctx context.Context, o Owner) ([]string, error) {
+	if !o.valid() {
+		return nil, ErrNotConfigured
+	}
+	if s.recents == nil {
+		return []string{}, nil
+	}
+	ids, err := s.recents.Recents(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		ids = []string{}
+	}
+	return ids, nil
+}
+
+// MarkWatched puts a channel of the profile's lineup at the front of its
+// recently watched channels.
+func (s *Service) MarkWatched(ctx context.Context, o Owner, channelID string) error {
+	if !o.valid() || s.recents == nil {
+		return ErrNotConfigured
+	}
+	lineup, err := s.Lineup(ctx, o)
+	if err != nil {
+		return err
+	}
+	if _, ok := lineup.Find(channelID); !ok {
+		return ErrChannelNotFound
+	}
+	return s.recents.AddRecent(ctx, o, channelID)
+}
+
+// ClearRecents forgets the profile's recently watched channels.
+func (s *Service) ClearRecents(ctx context.Context, o Owner) error {
+	if !o.valid() || s.recents == nil {
+		return ErrNotConfigured
+	}
+	return s.recents.ClearRecents(ctx, o)
 }
 
 // Favorites returns the profile's favourite channel ids, oldest first. Ids
@@ -271,32 +359,13 @@ func (s *Service) Lineup(ctx context.Context, o Owner) (*Lineup, error) {
 }
 
 func (s *Service) lineup(ctx context.Context, o Owner, src *Source) (*cachedLineup, error) {
-	key := cacheKey("lineup", o, src)
-	if b, ok := s.cache.Get(ctx, key); ok {
-		var cl cachedLineup
-		if decodeCached(b, &cl) == nil {
-			return &cl, nil
-		}
-	}
-	v, err, _ := s.builds.Do(key, func() (any, error) {
-		// Detached from the request so a client that navigates away does
-		// not waste a build another request is waiting on.
-		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), buildTimeout)
-		defer cancel()
-		lineup, guideURL, err := s.buildLineup(bctx, src)
+	return loadCached(s, ctx, cacheKey("lineup", o, src), lineupTTL, func(ctx context.Context) (*cachedLineup, bool, error) {
+		lineup, guideURL, err := s.buildLineup(ctx, src)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		cl := &cachedLineup{Lineup: lineup, GuideURL: guideURL}
-		if b, err := encodeCached(cl); err == nil {
-			s.cache.Set(bctx, key, b, lineupTTL)
-		}
-		return cl, nil
+		return &cachedLineup{Lineup: lineup, GuideURL: guideURL}, true, nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return v.(*cachedLineup), nil
 }
 
 func (s *Service) buildLineup(ctx context.Context, src *Source) (Lineup, string, error) {
@@ -341,27 +410,11 @@ func (s *Service) Guide(ctx context.Context, o Owner) (Guide, error) {
 	if cl.GuideURL == "" {
 		return Guide{}, nil
 	}
-	key := cacheKey("guide", o, src)
-	if b, ok := s.cache.Get(ctx, key); ok {
-		var g Guide
-		if decodeCached(b, &g) == nil {
-			return g, nil
-		}
-	}
-	v, _, _ := s.builds.Do(key, func() (any, error) {
-		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), buildTimeout)
-		defer cancel()
-		g, ttl := s.buildGuide(bctx, cl), guideTTL
-		if len(g) == 0 {
-			ttl = guideFailedTTL
-		}
-		if b, err := encodeCached(g); err == nil {
-			s.cache.Set(bctx, key, b, ttl)
-		}
-		return g, nil
+	g, err := loadCached(s, ctx, cacheKey("guide", o, src), guideTTL, func(ctx context.Context) (Guide, bool, error) {
+		g := s.buildGuide(ctx, cl)
+		return g, len(g) > 0, nil
 	})
-	g, _ := v.(Guide)
-	if g == nil {
+	if g == nil || err != nil {
 		g = Guide{}
 	}
 	return g, nil
