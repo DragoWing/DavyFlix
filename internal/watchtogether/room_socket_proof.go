@@ -6,7 +6,9 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const RoomSocketProtocol = "vio.room.v2"
+// DavyFlix: upstream (kipsilabs/vio) renamed this to "vio.room.v2", but the web
+// player and the DavyFlix Android apps speak "silo.room.v2". Keep it.
+const RoomSocketProtocol = "silo.room.v2"
 
 // ValidateSocketProof requires the server's current signing algorithm and a
 // signed expiry, without changing frozen v1 room-token validation.

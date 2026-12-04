@@ -242,6 +242,15 @@ else
   reject "withResumeEpisodeBackdrop no longer applied to Continue Watching / Next Up cards"
 fi
 
+# 15. Watch Party room sockets speak "silo.room.v2". The web player and the
+# DavyFlix Android apps require that name; upstream (kipsilabs/vio) renamed it
+# to "vio.room.v2", which made both report "server does not support Watch Party".
+if grep -q '^const RoomSocketProtocol = "silo.room.v2"$' internal/watchtogether/room_socket_proof.go; then
+  pass "Watch Party room socket protocol is silo.room.v2"
+else
+  reject "RoomSocketProtocol in internal/watchtogether/room_socket_proof.go is not \"silo.room.v2\""
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
