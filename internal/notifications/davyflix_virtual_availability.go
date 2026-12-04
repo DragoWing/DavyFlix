@@ -112,22 +112,27 @@ func (r *ReleaseRepository) recordVirtualAvailabilityForLibrary(ctx context.Cont
 		return 0, 0, fmt.Errorf("read virtual availability: %w", err)
 	}
 
-	events := 0
-	if len(inserted) > 0 {
-		releases, err := markVirtualReleasedAvailability(ctx, tx, libraryID, emitEvents, inserted)
-		if err != nil {
-			return 0, 0, err
-		}
-		if emitEvents && len(releases) > 0 {
-			if events, err = insertReleaseEvents(ctx, tx, libraryID, releases); err != nil {
-				return 0, 0, err
-			}
-		}
+	events, err := virtualReleaseEvents(ctx, tx, libraryID, emitEvents, inserted)
+	if err != nil {
+		return 0, 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, 0, fmt.Errorf("commit virtual availability tx: %w", err)
 	}
 	return len(inserted), events, nil
+}
+
+// virtualReleaseEvents marks the releases among the inserted rows and, when
+// emitEvents is set, creates their release events.
+func virtualReleaseEvents(ctx context.Context, tx pgx.Tx, libraryID int, emitEvents bool, inserted []newAvailability) (int, error) {
+	if len(inserted) == 0 {
+		return 0, nil
+	}
+	releases, err := markVirtualReleasedAvailability(ctx, tx, libraryID, emitEvents, inserted)
+	if err != nil || !emitEvents || len(releases) == 0 {
+		return 0, err
+	}
+	return insertReleaseEvents(ctx, tx, libraryID, releases)
 }
 
 // markVirtualReleasedAvailability is markReleasedAvailability with the

@@ -2,6 +2,8 @@ package notifications
 
 import (
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB covers new-episode
@@ -47,7 +49,8 @@ func TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB(t *testing.T) {
 	detector.RecordVirtualLibraries(ctx)
 
 	type availability struct {
-		released bool
+		EpisodeID string
+		Released  bool
 	}
 	readAvailability := func() map[string]availability {
 		t.Helper()
@@ -55,15 +58,13 @@ func TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer rows.Close()
+		list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[availability])
+		if err != nil {
+			t.Fatal(err)
+		}
 		out := map[string]availability{}
-		for rows.Next() {
-			var id string
-			var released bool
-			if err := rows.Scan(&id, &released); err != nil {
-				t.Fatal(err)
-			}
-			out[id] = availability{released: released}
+		for _, row := range list {
+			out[row.EpisodeID] = row
 		}
 		return out
 	}
@@ -73,20 +74,15 @@ func TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				t.Fatal(err)
-			}
-			out = append(out, id)
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
 		}
 		return out
 	}
 
 	got := readAvailability()
-	if len(got) != 2 || got["ep-1"].released || !got["ep-2"].released {
+	if len(got) != 2 || got["ep-1"].Released || !got["ep-2"].Released {
 		t.Fatalf("availability after first pass = %+v, want ep-1 silent and ep-2 released, ep-3 absent", got)
 	}
 	if events := readEvents(); len(events) != 1 || events[0] != "ep-2" {
@@ -100,7 +96,7 @@ func TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	detector.RecordVirtualLibraries(ctx)
-	if got := readAvailability(); !got["ep-3"].released {
+	if got := readAvailability(); !got["ep-3"].Released {
 		t.Fatalf("availability after ep-3 aired = %+v, want ep-3 released", got)
 	}
 	if events := readEvents(); len(events) != 2 || events[1] != "ep-3" {
