@@ -55,7 +55,7 @@ const en = {
   "guide.noProgrammes": "No programmes",
   "guide.title": "TV guide",
   "guide.hint":
-    "Hover over or move to a programme to see what it is about. Choose a channel to watch it here; choose it again for full screen, where the arrow keys switch channels.",
+    "Hover over or move to a programme to see what it is about. Choose a channel to watch it here; choose it again for full screen, where the arrow keys switch channels and Enter or Esc goes back.",
   "guide.next": "Next",
   "guide.noInfo": "No programme information",
   "preview.empty": "Choose a channel in the guide to watch it here while you browse.",
@@ -159,7 +159,7 @@ const nl: Record<LiveTvTextKey, string> = {
   "guide.noProgrammes": "Geen programma's",
   "guide.title": "Tv-gids",
   "guide.hint":
-    "Ga met de muis of de pijltjes naar een programma om te zien waar het over gaat. Kies een zender om hem hier te kijken; kies hem nog eens voor volledig scherm, waar je met de pijltjes zapt.",
+    "Ga met de muis of de pijltjes naar een programma om te zien waar het over gaat. Kies een zender om hem hier te kijken; kies hem nog eens voor volledig scherm, waar je met de pijltjes zapt en met Enter of Esc teruggaat.",
   "guide.next": "Straks",
   "guide.noInfo": "Geen programma-info",
   "preview.empty": "Kies een zender in de gids om hem hier te kijken terwijl je bladert.",
