@@ -137,6 +137,13 @@ describe("hasFullTrackIn", () => {
     expect(hasFullTrackIn([track(1, "nl", { forced: true })], "nl")).toBe(false);
     expect(hasFullTrackIn([track(1, "Nederlands")], "nl")).toBe(true);
   });
+
+  it("does not count unnamed, unknown or failed tracks", () => {
+    expect(hasFullTrackIn([track(2, "", { label: "Subtitle 2" })], "en")).toBe(false);
+    expect(hasFullTrackIn([track(2, "und", { label: "Subtitle 2" })], "en")).toBe(false);
+    expect(hasFullTrackIn([track(1, "eng")], "en", new Set([1]))).toBe(false);
+    expect(hasFullTrackIn([track(1, "eng"), track(2, "en")], "en", new Set([1]))).toBe(true);
+  });
 });
 
 describe("release matching", () => {

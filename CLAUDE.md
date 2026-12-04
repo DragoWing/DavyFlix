@@ -80,7 +80,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Voorkeurstaal voor ondertitels: de webspeler schakelt over naar een volledig spoor in die taal dat
   later binnenkomt, tenzij de kijker zelf koos (`davyflixPreferredSubtitle.ts`). Heeft het bestand er
   geen, dan zoekt de speler één keer per bestand op de achtergrond bij de ondertitelproviders, downloadt
-  de beste match en activeert die (`davyflixAutoSubtitles.ts`). Bedrading in `VideoPlayer.tsx`.
+  de beste match en activeert die (`davyflixAutoSubtitles.ts`). Alleen een volledig spoor met een echte taalcode in de
+  voorkeurstaal telt als "er is al een ondertitel": een naamloos of onbekend spoor ("Subtitle 2", `und`)
+  of een spoor dat niet laadt (`failedTracks`) houdt het zoeken niet tegen. Dat geldt voor elke taal;
+  alleen Nederlands heeft daarna nog het AI-vangnet. Bedrading in `VideoPlayer.tsx`.
   Is de voorkeurstaal Nederlands, dan begint dat al op de pagina van een film of aflevering:
   `web/src/pages/ItemDetail/davyflixDutchPrefetch.ts` (aangeroepen uit `ActionBar.tsx`) laat de server
   de beste Nederlandse ondertitel downloaden, één keer per bestand per paginalading, net als de

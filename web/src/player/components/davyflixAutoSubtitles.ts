@@ -13,14 +13,27 @@ import { playerV2 } from "../player-v2";
 import type { PlayerSubtitleInfo } from "../types";
 import { subtitleLanguageCode } from "../utils/davyflixPreferredSubtitle";
 
-export const AUTO_SUBTITLE_ADDED = "Nederlandse ondertitel automatisch toegevoegd.";
+export const AUTO_SUBTITLE_ADDED = "Ondertitel in je voorkeurstaal automatisch toegevoegd.";
 /** Wait for the track inventory to settle before deciding a search is needed. */
 const AUTO_SEARCH_DELAY_MS = 3000;
 
-/** True when the file already has a full (not forced) track in the language. */
-export function hasFullTrackIn(tracks: PlayerSubtitleInfo[], language: string): boolean {
+/**
+ * True when the file already has a usable full (not forced) track in the
+ * language. Only a real language code counts: an unnamed or unknown track
+ * ("Subtitle 2", "und") is no reason to skip the search, and neither is a
+ * track that failed to load ([failed], by index).
+ */
+export function hasFullTrackIn(
+  tracks: PlayerSubtitleInfo[],
+  language: string,
+  failed: ReadonlySet<number> = new Set(),
+): boolean {
   return tracks.some(
-    (track) => !track.live && !track.forced && subtitleLanguageCode(track.language) === language,
+    (track) =>
+      !track.live &&
+      !track.forced &&
+      !failed.has(track.index) &&
+      subtitleLanguageCode(track.language) === language,
   );
 }
 
@@ -59,7 +72,11 @@ interface AutoSubtitleInput {
   onDownloaded: (subtitle: StoredSubtitle | undefined) => void;
   /** No provider had a subtitle in the language, or the search failed. */
   onNoMatch?: () => void;
+  /** Tracks (by index) that failed to load; they don't count as a subtitle. */
+  failedTracks?: ReadonlySet<number>;
 }
+
+const NO_FAILED_TRACKS: ReadonlySet<number> = new Set();
 
 /** Runs the background search at most once per file per page load. */
 export function useAutoSubtitleFetch({
@@ -70,21 +87,24 @@ export function useAutoSubtitleFetch({
   ready,
   onDownloaded,
   onNoMatch,
+  failedTracks,
 }: AutoSubtitleInput) {
   const attempted = useRef(new Set<number>());
-  const latest = useRef({ tracks, onDownloaded, onNoMatch });
+  const failed = failedTracks ?? NO_FAILED_TRACKS;
+  const latest = useRef({ tracks, onDownloaded, onNoMatch, failed });
   useEffect(() => {
-    latest.current = { tracks, onDownloaded, onNoMatch };
+    latest.current = { tracks, onDownloaded, onNoMatch, failed };
   });
   const language = subtitleLanguageCode(preferredLanguage);
-  const needed = ready && !!language && !hasFullTrackIn(tracks, language);
+  const needed = ready && !!language && !hasFullTrackIn(tracks, language, failed);
 
   useEffect(() => {
     if (!playerConfig || !mediaFileId || !needed || attempted.current.has(mediaFileId)) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       // The inventory may have grown while we waited.
-      if (cancelled || hasFullTrackIn(latest.current.tracks, language)) return;
+      if (cancelled || hasFullTrackIn(latest.current.tracks, language, latest.current.failed))
+        return;
       attempted.current.add(mediaFileId);
       void (async () => {
         try {
