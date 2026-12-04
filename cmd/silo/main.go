@@ -2902,6 +2902,9 @@ func main() {
 				}, nil
 			}).
 			WithWatchState(watchstate.NewService(userStoreProvider).WithStableIdentityResolver(historyIdentity)).
+			// DavyFlix: watched items without a play, and plays without
+			// provider IDs, still reach watch providers.
+			WithWatchedHistoryBackfill(watchstate.NewService(userStoreProvider).WithStableIdentityResolver(historyIdentity)).
 			WithUserStoreProvider(userStoreProvider).
 			WithRatingStore(catalog.NewRatingsRepo(deps.DB)).
 			WithDroppedStore(notifications.TrackDroppedSeries(catalog.NewDroppedSeriesRepo(deps.DB), notificationSystem))
@@ -2928,6 +2931,11 @@ func main() {
 			maintainer.WithListEventDispatcher(watchProviderService)
 		}
 		deps.WatchCompletionObserver = maintainer
+	}
+	// DavyFlix: every completion (playback, mark watched, Jellyfin clients)
+	// also goes to the watch providers right away.
+	if watchProviderService != nil {
+		deps.WatchCompletionObserver = watchstate.CompletionObservers{deps.WatchCompletionObserver, watchProviderService}
 	}
 	deps.SessionMgr = sessionMgr
 	deps.PlaybackRealtimeHub = playback.NewRealtimeHub()

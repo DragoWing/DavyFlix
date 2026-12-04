@@ -892,6 +892,10 @@
 # cleared, and a connection disconnected meanwhile is not restored.
 ./internal/watchsync TestConnectionSyncStateUpdatesDB
 
+# DavyFlix: a history export that failed five times is retried daily, and a
+# rejected one is queued again once its item resolves to another key.
+./internal/watchsync TestDavyFlixHistoryExportRetryQueueDB
+
 # Plugin event deliveries: a claim takes at most its limit, never shares a row,
 # and only the latest claim records the outcome.
 ./internal/plugins TestEventDeliveryOutboxPostgres

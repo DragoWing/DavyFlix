@@ -277,7 +277,7 @@ first, in calls of at most the plugin's `max_batch_size` plays. Each call's
 per-play results are stored before the next call, so a run that stops partway
 keeps its progress. The run pages the backlog by `(watched_at, id)`, so a play
 that fails waits for the next sync instead of being retried within the same
-run; a play stops being retried after five failed attempts. A rate-limit fault
+run; after five failed attempts a play is retried once a day (DavyFlix; upstream drops it). A rate-limit fault
 ends the run and defers the connection until the provider's retry time. A run
 with a deadline (a manual sync) stops starting calls three minutes before it,
 and an export created after the run read local history waits for the next run

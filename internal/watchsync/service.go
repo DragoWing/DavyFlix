@@ -31,6 +31,8 @@ type Service struct {
 	titles         atomic.Pointer[watchlistTitlesRef]
 	locks          sync.Map
 	scrobbleQueues sync.Map
+	// DavyFlix: export catch-up state (davyflix_watched_catchup.go).
+	davyflixState davyflixState
 }
 
 type scrobbleQueue struct {
@@ -470,7 +472,14 @@ func (s *Service) processLocalWatchEvent(ctx context.Context, event LocalWatchEv
 				s.recordLocalWatchEventError(ctx, conn, err)
 				continue
 			}
-			if err := s.exportLocalPlays(ctx, conn, cfg, exporter, plays); err != nil {
+			// DavyFlix: skip plays this connection must not get, and send
+			// one live export per connection at a time
+			// (davyflix_watched_catchup.go).
+			plays = davyflixPlaysForConnection(conn, provider, exporter, event, plays)
+			unlock := s.lockLocalExport(conn.ID)
+			err = s.exportLocalPlays(ctx, conn, cfg, exporter, plays)
+			unlock()
+			if err != nil {
 				s.recordLocalExportError(ctx, conn, err)
 			}
 		}
@@ -946,6 +955,9 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 		}
 	}
 	if !halted() && conn.ExportWatchedEnabled && provider.Capabilities().ExportWatched {
+		// DavyFlix: give watched items without a play one first, so the
+		// export below sends them (davyflix_watched_catchup.go).
+		s.catchUpWatchedHistory(ctx, conn)
 		exporter, ok := provider.(WatchedExporter)
 		if !ok {
 			flowErrors = append(flowErrors, fmt.Sprintf("provider %q does not implement watched export", conn.Provider))
@@ -1869,14 +1881,9 @@ func (s *Service) ExportWatched(
 	if err != nil {
 		return result, err
 	}
-	local := make([]LocalPlay, 0, len(historyRows))
-	for _, row := range historyRows {
-		play, ok := localPlayFromHistory(row)
-		if !ok {
-			continue
-		}
-		local = append(local, play)
-	}
+	// DavyFlix: a row without provider IDs takes the item's current catalog
+	// identity instead of being skipped (davyflix_watched_catchup.go).
+	local := s.localPlaysResolvingIdentity(ctx, historyRows)
 	result.LocalFound = len(local)
 
 	exports := reconcileHistoryExports(conn.ID, local, remote, historyMatchPrecision(exporter))

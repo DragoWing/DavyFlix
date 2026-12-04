@@ -1346,11 +1346,23 @@ func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports [
 			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (connection_id, history_id) DO UPDATE SET
 				provider_item_key = EXCLUDED.provider_item_key,
+				-- DavyFlix: a play the provider rejected or kept failing on is
+				-- tried again, from zero attempts, once its item resolves to
+				-- another provider item key (better IDs after a refresh).
 				status = CASE
+					WHEN watch_provider_history_exports.status IN ('not_found', 'failed')
+						AND watch_provider_history_exports.provider_item_key <> EXCLUDED.provider_item_key
+					THEN EXCLUDED.status
 					WHEN watch_provider_history_exports.status IN ('sent', 'satisfied_by_scrobble', 'not_found')
 						OR watch_provider_history_exports.attempt_count >= 5
 					THEN watch_provider_history_exports.status
 					ELSE EXCLUDED.status
+				END,
+				attempt_count = CASE
+					WHEN watch_provider_history_exports.status IN ('not_found', 'failed')
+						AND watch_provider_history_exports.provider_item_key <> EXCLUDED.provider_item_key
+					THEN 0
+					ELSE watch_provider_history_exports.attempt_count
 				END,
 				updated_at = now()
 		`, export.ConnectionID, export.HistoryID, export.MediaItemID, export.WatchedAt, export.ProviderItemKey,
@@ -1381,7 +1393,9 @@ func (r *PostgresRepository) ListPendingHistoryExports(
 		FROM watch_provider_history_exports
 		WHERE connection_id = $1::uuid
 		  AND status IN ('pending', 'failed')
-		  AND attempt_count < 5
+		  -- DavyFlix: past five attempts a play is retried once a day
+		  -- instead of dropped for good.
+		  AND (attempt_count < 5 OR last_attempt_at IS NULL OR last_attempt_at < now() - interval '24 hours')
 		  AND ($3::uuid IS NULL OR (watched_at, id) > ($4::timestamptz, $3::uuid))
 		-- Qualified: a bare "id" would sort by the id::text output column,
 		-- not the uuid the cursor compares.
@@ -1438,7 +1452,8 @@ func (r *PostgresRepository) ListPendingHistoryExportsByHistoryIDs(
 		WHERE connection_id = $1::uuid
 		  AND history_id = ANY($2::text[])
 		  AND status IN ('pending', 'failed')
-		  AND attempt_count < 5
+		  -- DavyFlix: see ListPendingHistoryExports.
+		  AND (attempt_count < 5 OR last_attempt_at IS NULL OR last_attempt_at < now() - interval '24 hours')
 		ORDER BY watched_at ASC
 		LIMIT $3
 	`, connectionID, historyIDs, limit)

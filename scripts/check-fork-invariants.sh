@@ -251,6 +251,22 @@ else
   reject "RoomSocketProtocol in internal/watchtogether/room_socket_proof.go is not \"silo.room.v2\""
 fi
 
+# 16. Every watched item reaches the watch providers (Simkl and other
+# trackers). Watched items without a play get one before each export, a
+# completion exports right away, plays without stored provider IDs take the
+# catalog's, and failed exports are retried daily instead of dropped.
+if grep -q 's.catchUpWatchedHistory(ctx, conn)' internal/watchsync/service.go \
+  && grep -q 'local := s.localPlaysResolvingIdentity(ctx, historyRows)' internal/watchsync/service.go \
+  && grep -q 'plays = davyflixPlaysForConnection(conn, provider, exporter, event, plays)' internal/watchsync/service.go \
+  && grep -q 's.notifyAlreadyCompleted(ctx, userID, profileID, requested, targets)' internal/watchstate/service.go \
+  && grep -q 'WithWatchedHistoryBackfill(' cmd/silo/main.go \
+  && grep -q 'watchstate.CompletionObservers{deps.WatchCompletionObserver, watchProviderService}' cmd/silo/main.go \
+  && [ "$(grep -c "last_attempt_at < now() - interval '24 hours'" internal/watchsync/repository.go)" -ge 2 ]; then
+  pass "watched items reach watch providers (catch-up, live export, daily retry)"
+else
+  reject "watch-provider export catch-up wiring missing (internal/watchsync/davyflix_watched_catchup.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
