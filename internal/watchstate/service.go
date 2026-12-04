@@ -551,10 +551,15 @@ func (s *Service) recordMarkWatched(
 	// resume position: it records another play and clears the position, so a
 	// repeat records again only if playback set a new position in between.
 	// An unmark clears the completed state, so the next mark records again.
+	requested := targets
 	targets, err = s.dropCompletedTargets(ctx, store, profileID, targets)
 	if err != nil {
 		return ManualMarkResult{}, err
 	}
+	// DavyFlix: a mark on an item that already counts as watched still
+	// reaches the completion observers, so watch providers get a play that
+	// never reached them (davyflix_watched_backfill.go).
+	s.notifyAlreadyCompleted(ctx, userID, profileID, requested, targets)
 	if len(targets) == 0 {
 		return ManualMarkResult{}, nil
 	}

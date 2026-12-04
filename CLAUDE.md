@@ -133,6 +133,21 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   profiel en dezelfde titel niet opnieuw (`adminTopActivityPlaysCTE`).
 - `scripts/check-fork-invariants.sh` (check 12) en `TestAdminHistoryMergesPlaysDB` bewaken dit na een sync.
 
+## Sync naar Simkl en andere trackers (DavyFlix-afwijking)
+
+- Alles wat in DavyFlix Watched is, gaat naar elke gekoppelde tracker (Simkl en de andere
+  watch-sync-plugins). Code: `internal/watchsync/davyflix_watched_catchup.go` en
+  `internal/watchstate/davyflix_watched_backfill.go`.
+- Elke voltooiing (afspelen, Mark as watched, Jellyfin-clients, ook op een item dat al Watched was)
+  gaat direct naar de trackers via de completion observers (`watchstate.CompletionObservers` in
+  `cmd/silo/main.go`). Een play die de scrobble al levert en een play die van die tracker zelf kwam,
+  gaan niet nog eens.
+- Inhaalslag vóór elke export: een item dat Watched is zonder play in de geschiedenis (bijv. voltooid
+  via een voortgangsmelding) krijgt er een; een play zonder provider-ID's krijgt die van de catalogus.
+- Wachtrij: na vijf mislukte pogingen wordt een export dagelijks opnieuw geprobeerd in plaats van
+  opgegeven; `not_found`/`failed` met een nieuwe provider-sleutel begint opnieuw.
+- `scripts/check-fork-invariants.sh` (check 16) en `TestDavyFlixHistoryExportRetryQueueDB` bewaken dit.
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar

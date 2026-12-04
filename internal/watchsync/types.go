@@ -666,6 +666,8 @@ type LocalWatchEvent struct {
 	UserID    int
 	ProfileID string
 	Plays     []LocalPlay
+	// DavyFlix: set for a completion event (davyflix_watched_catchup.go).
+	completion bool
 }
 
 type ListChange string
