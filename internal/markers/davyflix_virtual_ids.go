@@ -26,8 +26,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -53,12 +53,17 @@ func virtualMarkerFileIdentity(file *models.MediaFile) string {
 	if !isVirtualMarkerFile(file) {
 		return models.MarkerFileIdentity(file)
 	}
-	identity, _ := json.Marshal([]any{
-		"virtual", file.ID, file.ContentID, file.EpisodeID, file.ExtraID, file.SeasonNumber, file.EpisodeNumber,
-	})
-	hash := sha256.Sum256(identity)
+	identity := fmt.Sprintf("virtual\x00%d\x00%q\x00%q\x00%q\x00%d\x00%d",
+		file.ID, file.ContentID, file.EpisodeID, file.ExtraID, file.SeasonNumber, file.EpisodeNumber)
+	hash := sha256.Sum256([]byte(identity))
 	return hex.EncodeToString(hash[:])
 }
+
+// Kinds a VirtualIDLookup is asked for.
+const (
+	VirtualKindSeries = "series"
+	VirtualKindMovie  = "movie"
+)
 
 // VirtualIDs are provider IDs found for a virtual item.
 type VirtualIDs struct {
@@ -122,9 +127,9 @@ func (r *VirtualIDResolver) ResolveForFile(ctx context.Context, file *models.Med
 		}
 		return ids, err
 	}
-	kind := "series"
+	kind := VirtualKindSeries
 	if ids.Kind == ItemKindMovie {
-		kind = "movie"
+		kind = VirtualKindMovie
 	}
 	ids = r.complete(ctx, contentID, kind, ids)
 	if ids.Kind == ItemKindEpisode && ids.EpisodeNumbering == "" {
@@ -166,30 +171,8 @@ func (r *VirtualIDResolver) complete(ctx context.Context, contentID, kind string
 	entry, ok := r.cache[key]
 	r.mu.Unlock()
 	if !ok || !entry.expires.After(now) {
-		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), virtualIDTimeout)
-		found, err := r.lookup(lookupCtx, kind, known)
-		cancel()
-		ttl := virtualIDHitTTL
-		if err != nil {
-			slog.InfoContext(ctx, "virtual marker ids: TMDB lookup failed", "component", "markers",
-				"content_id", contentID, "error", err)
-			found = VirtualIDs{}
-			ttl = virtualIDMissTTL
-		}
-		entry = virtualIDCacheEntry{ids: found, expires: now.Add(ttl)}
-		r.mu.Lock()
-		if len(r.cache) >= virtualIDMaxKeys {
-			for k, v := range r.cache {
-				if !v.expires.After(now) {
-					delete(r.cache, k)
-				}
-			}
-			if len(r.cache) >= virtualIDMaxKeys {
-				r.cache = make(map[string]virtualIDCacheEntry)
-			}
-		}
-		r.cache[key] = entry
-		r.mu.Unlock()
+		entry = r.fetch(ctx, contentID, kind, known, now)
+		r.store(key, entry, now)
 	}
 	if ids.TmdbID == "" {
 		ids.TmdbID = strings.TrimSpace(entry.ids.TmdbID)
@@ -201,4 +184,35 @@ func (r *VirtualIDResolver) complete(ctx context.Context, contentID, kind string
 		ids.TvdbID = strings.TrimSpace(entry.ids.TvdbID)
 	}
 	return ids
+}
+
+// fetch asks the lookup once; a failure is remembered for an hour as "nothing
+// found".
+func (r *VirtualIDResolver) fetch(ctx context.Context, contentID, kind string, known VirtualIDs, now time.Time) virtualIDCacheEntry {
+	lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), virtualIDTimeout)
+	defer cancel()
+	found, err := r.lookup(lookupCtx, kind, known)
+	if err != nil {
+		slog.InfoContext(ctx, "virtual marker ids: TMDB lookup failed", "component", "markers",
+			"content_id", contentID, "error", err)
+		return virtualIDCacheEntry{expires: now.Add(virtualIDMissTTL)}
+	}
+	return virtualIDCacheEntry{ids: found, expires: now.Add(virtualIDHitTTL)}
+}
+
+// store caches entry, dropping expired entries (or all) when the cache is full.
+func (r *VirtualIDResolver) store(key string, entry virtualIDCacheEntry, now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.cache) >= virtualIDMaxKeys {
+		for k, v := range r.cache {
+			if !v.expires.After(now) {
+				delete(r.cache, k)
+			}
+		}
+	}
+	if len(r.cache) >= virtualIDMaxKeys {
+		r.cache = make(map[string]virtualIDCacheEntry)
+	}
+	r.cache[key] = entry
 }

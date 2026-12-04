@@ -21,49 +21,27 @@ func davyflixVirtualMarkerIDLookup(client *tmdb.Client) markers.VirtualIDLookup 
 		found := markers.VirtualIDs{}
 		tmdbID := strings.TrimSpace(known.TmdbID)
 		if tmdbID == "" {
-			for _, source := range []struct{ name, id string }{
-				{tmdb.ExternalSourceIMDb, known.ImdbID},
-				{tmdb.ExternalSourceTVDB, known.TvdbID},
-			} {
-				if strings.TrimSpace(source.id) == "" {
-					continue
-				}
-				results, err := client.FindByExternalIDCached(ctx, source.name, source.id)
-				if err != nil {
-					return found, err
-				}
-				for _, result := range results {
-					if result.MediaType == kind && result.ID > 0 {
-						tmdbID = strconv.Itoa(result.ID)
-						break
-					}
-				}
-				if tmdbID != "" {
-					break
-				}
+			id, err := davyflixFindTMDBID(ctx, client, kind, known)
+			if err != nil || id == "" {
+				return found, err
 			}
-			if tmdbID == "" {
-				return found, nil
-			}
-			found.TmdbID = tmdbID
+			tmdbID = id
+			found.TmdbID = id
 		}
-		id, err := strconv.Atoi(tmdbID)
-		if err != nil || id <= 0 {
+		id, _ := strconv.Atoi(tmdbID)
+		if id <= 0 {
 			return found, nil
 		}
 		mediaType := "tv"
-		if kind == "movie" {
-			mediaType = "movie"
+		if kind == markers.VirtualKindMovie {
+			mediaType = markers.VirtualKindMovie
 		}
 		external, err := client.GetExternalIDs(ctx, mediaType, id)
-		if err != nil {
-			// Keep the TMDB ID found above; it is already usable.
-			if found.TmdbID != "" {
-				return found, nil
-			}
+		if err != nil && found.TmdbID == "" {
 			return found, err
 		}
-		if external != nil {
+		// A failed external_ids read keeps the TMDB ID found above.
+		if err == nil && external != nil {
 			found.ImdbID = strings.TrimSpace(external.IMDbID)
 			if external.TVDBID > 0 {
 				found.TvdbID = strconv.Itoa(external.TVDBID)
@@ -71,4 +49,26 @@ func davyflixVirtualMarkerIDLookup(client *tmdb.Client) markers.VirtualIDLookup 
 		}
 		return found, nil
 	}
+}
+
+// davyflixFindTMDBID finds kind's TMDB ID by its IMDb ID, then its TVDB ID.
+func davyflixFindTMDBID(ctx context.Context, client *tmdb.Client, kind string, known markers.VirtualIDs) (string, error) {
+	for _, source := range []struct{ name, id string }{
+		{tmdb.ExternalSourceIMDb, known.ImdbID},
+		{tmdb.ExternalSourceTVDB, known.TvdbID},
+	} {
+		if strings.TrimSpace(source.id) == "" {
+			continue
+		}
+		results, err := client.FindByExternalIDCached(ctx, source.name, source.id)
+		if err != nil {
+			return "", err
+		}
+		for _, result := range results {
+			if result.MediaType == kind && result.ID > 0 {
+				return strconv.Itoa(result.ID), nil
+			}
+		}
+	}
+	return "", nil
 }
