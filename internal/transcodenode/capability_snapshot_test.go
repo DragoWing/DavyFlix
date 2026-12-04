@@ -34,7 +34,7 @@ func newCapabilityTestServer(t *testing.T) (*Server, string) {
 	cfg.Playback.TranscodeDir = t.TempDir()
 	cfg.Playback.FFmpegPath = ffmpegPath
 	watcher.SetConfigForTest(cfg)
-	return &Server{watcher: watcher, sessions: make(map[string]*playback.TranscodeSession)}, logPath
+	return &Server{watcher: watcher, runtime: watcher, sessions: make(map[string]*playback.TranscodeSession)}, logPath
 }
 
 // newProbingTestServer builds a node whose configured ffmpeg answers every

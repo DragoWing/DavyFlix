@@ -56,7 +56,9 @@ type NodeCapabilityRefresher interface {
 
 // NodeHandler handles CRUD operations and health checks for stream nodes.
 type NodeHandler struct {
-	configuration     AdminNodeConfigurationStore
+	configuration AdminNodeConfigurationStore
+	// keys is the DavyFlix light-node key wiring (davyflix_node_keys.go).
+	keys              nodeKeyWiring
 	configurationWake chan struct{}
 	repo              NodeRepository
 	proxyPool         *nodepool.ProxyPool

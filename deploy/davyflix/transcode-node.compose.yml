@@ -1,0 +1,35 @@
+# DavyFlix: light transcode node, e.g. a home server with an Intel GPU
+# (QuickSync). It needs no database, Redis or SECRET_KEY: only the address of
+# the main DavyFlix server and its own node key.
+#
+# 1. Admin -> Nodes -> add a transcode node with this machine's URL
+#    (for example http://192.0.2.10:8080; the main server must reach it).
+# 2. "Generate key" on that node, copy the key into .env as SILO_NODE_KEY.
+# 3. Choose "Sources": "Stream from the main server" if this machine has no
+#    copy of the media, or "Own library mount" if it mounts the same paths.
+#    Virtual (AIOStreams) streams always come through the main server.
+# 4. docker compose -f deploy/davyflix/transcode-node.compose.yml up -d
+#
+# Replacing the key in Admin -> Nodes stops this node until it restarts with
+# the new key.
+services:
+  davyflix-node:
+    image: ghcr.io/dragowing/davyflix:latest
+    restart: unless-stopped
+    environment:
+      MODE: transcode
+      # Address of the main DavyFlix server, reachable from this machine.
+      SILO_CORE_URL: ${SILO_CORE_URL:?set SILO_CORE_URL}
+      SILO_NODE_KEY: ${SILO_NODE_KEY:?set SILO_NODE_KEY}
+      # Optional: let the node declare its own hardware acceleration.
+      SILO_NODE_HW_ACCEL: ${SILO_NODE_HW_ACCEL:-qsv}
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+    devices:
+      # Intel GPU for QuickSync / VAAPI.
+      - /dev/dri:/dev/dri
+    # Only for "Own library mount": mount the media at the same paths as the
+    # main server.
+    # volumes:
+    #   - /mnt/media:/media:ro

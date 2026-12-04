@@ -38,6 +38,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -1859,6 +1860,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	reqBody := transcodenode.TranscodeStartRequest{
 		SessionID:              upstreamSessionID,
 		InputPath:              file.FilePath,
+		MediaFileID:            file.ID,
 		SourceVideoCodec:       sourceVideoCodec,
 		SourceVideoProfile:     sourceVideoProfile,
 		SourceVideoBitDepth:    sourceVideoBitDepth,
@@ -1923,6 +1925,13 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	reqBody.AutoFallbackReady = compatRemoteAutoFallbackEligible(reqBody)
 
 	dispatch := func(request transcodenode.TranscodeStartRequest) (transcodenode.TranscodeStartResponse, int, bool, error) {
+		// DavyFlix: a light transcode node reads a local file only through
+		// the grant minted here.
+		grant, err := nodesource.GrantForNodeURL(ctx, transcodeNodeURL, request.MediaFileID, request.InputPath)
+		if err != nil {
+			return transcodenode.TranscodeStartResponse{}, 0, false, fmt.Errorf("grant the transcode node its source: %w", err)
+		}
+		request.SourceGrant = grant
 		body, err := json.Marshal(request)
 		if err != nil {
 			return transcodenode.TranscodeStartResponse{}, 0, false, fmt.Errorf("marshal transcode request: %w", err)

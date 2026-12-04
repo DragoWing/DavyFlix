@@ -36,14 +36,17 @@ func (s *Server) handleMediaSample(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if cfg == nil {
 		writeMediaSampleError(w, http.StatusServiceUnavailable, mediasample.ReasonNodeUnavailable, "node not configured")
 		return
 	}
-	if !s.requireApprovedInputPath(w, r, req.Input) {
+	approvedInput, releaseInput, approved := s.approveInput(w, r, req.Input, req.SourceGrant)
+	if !approved {
 		return
 	}
+	defer releaseInput()
+	req.Input = approvedInput
 	if s.draining() {
 		writeMediaSampleError(w, http.StatusServiceUnavailable, mediasample.ReasonNodeUnavailable, errNodeDraining)
 		return

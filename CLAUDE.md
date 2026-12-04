@@ -125,6 +125,22 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   aflevering telt als TVDB-genummerd, tenzij de serie `tmdb`-nummering heeft.
 - `scripts/check-fork-invariants.sh` (check 17) bewaakt dit na een sync.
 
+## Lichte Transcode Nodes (DavyFlix-afwijking)
+
+- Upstreams lichte nodes zijn overgenomen naast de oude database-node. Admin → Nodes → "Sleutel maken"
+  geeft een transcode-node een eigen key (`POST /api/v2/admin/nodes/{id}/key`, één keer
+  getoond). Een container met `MODE=transcode`, `SILO_CORE_URL` en `SILO_NODE_KEY` start dan
+  zonder PostgreSQL, Redis of `SECRET_KEY` (`cmd/silo/davyflix_light_node.go`). Een node zonder
+  key blijft de database-node met het gedeelde geheim en `CatalogPathAuthorizer`.
+- Bronnen: per node "Streamen vanaf de hoofdserver" (`source_access` `core`) of "Eigen
+  mediamap" (`local`). Virtuele streams (AIOStreams) gaan altijd via de hoofdserver: de node
+  herschrijft de loopback-relay-URL naar `/api/internal/nodes/relay/...`, getekend met zijn key
+  (`internal/nodesource/davyflix_dispatch.go`, `internal/remotestream/davyflix_node_access.go`,
+  `internal/api/davyflix_node_routes.go`).
+- Voorbeeld voor een thuisserver met Intel GPU: `deploy/davyflix/transcode-node.compose.yml`.
+  Details en beperkingen: "DavyFlix: dual-mode nodes" in `docs/architecture/transcode-nodes.md`.
+- `scripts/check-fork-invariants.sh` (check 18) bewaakt de bedrading na een sync.
+
 ## Insights (overgenomen van Silo)
 
 - Admin → Monitor → Insights is Silo's Insights (upstream #5269/#5279), gebouwd op onze eigen

@@ -112,6 +112,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/partman"
@@ -851,6 +852,13 @@ func main() {
 			fmt.Fprintf(os.Stderr, "silo node: %v\n", err)
 			os.Exit(1)
 		}
+		return
+	}
+
+	// DavyFlix: MODE=transcode with SILO_NODE_KEY is a light transcode node,
+	// which reads no database, Redis or secret key (davyflix_light_node.go).
+	if lightTranscodeNodeMode(os.Args[1:]) {
+		runLightTranscodeNode()
 		return
 	}
 
@@ -1751,6 +1759,26 @@ func main() {
 		// be the deadline that fires first on a node with many devices.
 		healthChecker.SetCapabilityFetchBudget(capabilityBudget)
 		deps.NodeHealthChecker = healthChecker
+		// DavyFlix light transcode nodes: every node with a key issued in
+		// Admin → Nodes is signed for with that key, takes a source grant for
+		// every local file and reads virtual streams through the relay route.
+		// Nodes without a key keep the shared secret and their own catalog
+		// check (davyflix_light_node.go, internal/nodesource/davyflix_dispatch.go).
+		nodeKeyRegistry := nodepool.NewKeyRegistry(nodeRepo, dataCipher)
+		if err := nodeKeyRegistry.Refresh(appCtx); err != nil {
+			slog.Warn("load transcode node keys; retrying in the background", "error", err)
+		}
+		nodeKeyRegistry.Start(appCtx)
+		nodeauth.SetTranscodeKeyLookup(nodeKeyRegistry.TranscodeKeyForURL)
+		sourceGrants := nodesource.NewGrants(func() string {
+			if live := configWatcher.Config(); live != nil {
+				return live.Auth.JWTSecret
+			}
+			return cfg.Auth.JWTSecret
+		})
+		nodesource.SetDispatchAuthority(nodeKeyRegistry, sourceGrants)
+		deps.NodeKeyRegistry = nodeKeyRegistry
+		deps.SourceGrants = sourceGrants
 		healthChecker.Start(appCtx)
 		subscribeNodeDrainChanges(appCtx, eventBus, healthChecker)
 		slog.Info("node pools initialized", "proxy_nodes", len(proxyNodes), "transcode_nodes", len(transcodeNodes))
@@ -1795,6 +1823,7 @@ func main() {
 				}
 				proxyPool.SetNodes(pNodes)
 				transcodePool.SetNodes(tNodes)
+				nodeKeyRegistry.ReloadSoon()
 				slog.Info("node pools reloaded from event", "proxy", len(pNodes), "transcode", len(tNodes))
 			}
 		})
@@ -1895,6 +1924,8 @@ func main() {
 			cfg.Playback.ChapterThumbnailWorkers,
 		)
 		if chapterThumbService != nil {
+			// DavyFlix: light transcode nodes take a source grant per frame.
+			chapterThumbService.SetSourceGrants(nodesource.ThinNodeGranter{})
 			if queue := blobgc.NewQueue(deps.DB); queue != nil {
 				chapterThumbService.SetBlobQueue(queue)
 			}
@@ -3659,6 +3690,8 @@ func main() {
 				taskMgr.Register(tasks.NewSweepOrphanedMediaImagesTask(sweeper))
 			}
 			trickplayExtractor := trickplay.NewNodeExtractor(trickplay.NewLocalExtractor(settingsRepo), deps.NodePlanner, settingsRepo, nil)
+			// DavyFlix: light transcode nodes take a source grant per run.
+			trickplayExtractor.SetSourceGrants(nodesource.ThinNodeGranter{})
 			if trickplayService := trickplay.NewService(deps.DB, deps.Blobs.Assets, settingsRepo, trickplayExtractor, deps.NodeID); trickplayService != nil {
 				trickplayReader := trickplay.NewReader(deps.DB, deps.Blobs.Assets, trickplayURLResolver(&deps))
 				if checker, ok := deps.Blobs.Assets.(trickplay.DeliveryChecker); ok && deps.ArtworkDelivery.External {
@@ -3742,6 +3775,8 @@ func main() {
 				downloadWorkPlanner = deps.NodePlanner
 			}
 			preparer := downloads.NewNodeAwarePreparer(downloads.NewPlaybackPreparer(), downloadWorkPlanner, liveDownloadConfig)
+			// DavyFlix: light transcode nodes take a source grant per download.
+			preparer.SetSourceGrants(nodesource.ThinNodeGranter{})
 			if deps.NodeRepo != nil {
 				preparer.SetOriginLookup(deps.NodeRepo)
 			}
@@ -4392,6 +4427,9 @@ func main() {
 		}
 		if vlActive && vlSvc != nil {
 			virtualRelay := remotestream.NewRelay()
+			// DavyFlix: light transcode nodes read these sources through the
+			// API server's relay route (davyflix_node_routes.go).
+			remotestream.ExposeToNodes(virtualRelay)
 			compatDeps.RemoteStreamRelay = virtualRelay
 			go func() {
 				<-appCtx.Done()

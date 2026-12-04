@@ -453,6 +453,8 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 	} {
 		profileToken[id] = true
 	}
+	// DavyFlix fork: light transcode node keys.
+	profileToken["issueAdminNodeKey"] = true
 	// DavyFlix fork: Live TV / IPTV operations are profile scoped.
 	for _, id := range []string{
 		"getIPTVSource", "updateIPTVSource", "deleteIPTVSource", "testIPTVSource",

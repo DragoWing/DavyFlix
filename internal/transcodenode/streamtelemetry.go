@@ -14,11 +14,11 @@ import (
 // verify twice.
 func (s *Server) canonicalSessionID(r *http.Request, transportID string) (string, *streamtoken.Claims) {
 	fallback := "node-transport:" + transportID
-	if r == nil || s.watcher == nil {
+	if r == nil || s.runtime == nil {
 		return fallback, nil
 	}
 	tokenStr := httpheader.GetStreamToken(r.Header)
-	cfg := s.watcher.Config()
+	cfg := s.runtime.Config()
 	if tokenStr == "" || cfg == nil {
 		return fallback, nil
 	}

@@ -222,6 +222,7 @@ type Dependencies struct {
 	AdminNodeDrain                AdminNodeDrainService
 	AdminNodeReload               AdminNodeReloadService
 	AdminNodeConfiguration        AdminNodeConfigurationService
+	AdminNodeKeys                 AdminNodeKeysService // DavyFlix light transcode nodes
 	AdminServerStatus             AdminServerStatusService
 	AdminServerRestart            AdminServerRestartService
 	AdminBrandingAssets           AdminBrandingAssetService
