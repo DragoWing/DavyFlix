@@ -1679,7 +1679,8 @@ func main() {
 		}
 		deps.MarkerProviderConfig = markerProviderConfig
 		deps.MarkerRegistry = markerRegistry
-		markerResolver := markers.NewDBExternalIDResolver(deps.DB)
+		// DavyFlix: virtual (AIOStreams) items get their missing series IDs from TMDB.
+		markerResolver := markers.NewVirtualIDResolver(markers.NewDBExternalIDResolver(deps.DB), deps.DB, davyflixVirtualMarkerIDLookup(tmdbClient))
 		deps.MarkerResolver = markerResolver
 		markerContributionStore := markers.NewContributionStore(deps.DB)
 		deps.MarkerContributionStore = markerContributionStore
