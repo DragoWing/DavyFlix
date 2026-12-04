@@ -83,6 +83,13 @@ const presentEpisodeFileSQL = `EXISTS (
 // emitEvents is true, creates release events for the newly inserted rows.
 // Returns (availability rows inserted, release events created).
 func (r *ReleaseRepository) RecordAvailabilityForLibrary(ctx context.Context, libraryID int, emitEvents bool) (int, int, error) {
+	// DavyFlix: a virtual library lists unaired episodes; availability
+	// follows the playable file there (davyflix_virtual_availability.go).
+	if virtual, err := r.isVirtualLibrary(ctx, libraryID); err != nil {
+		return 0, 0, err
+	} else if virtual {
+		return r.recordVirtualAvailabilityForLibrary(ctx, libraryID, emitEvents)
+	}
 	query := `
 		INSERT INTO episode_availability
 			(library_id, episode_id, series_id, season_number, episode_number, episode_key)

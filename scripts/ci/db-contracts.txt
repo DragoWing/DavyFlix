@@ -1681,3 +1681,7 @@
 ./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
 ./migrations TestRequestIntegrationPluginIDBackfillPostgres
 ./internal/webhooksync TestWebhookSyncStoresTextPostgresRefusesDB
+
+# DavyFlix: a virtual series notifies a new episode when its playable file
+# appears, not when the addon lists it before it airs.
+./internal/notifications TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB
