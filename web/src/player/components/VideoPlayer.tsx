@@ -5749,6 +5749,21 @@ export function VideoPlayer({
     : isPGSActive
       ? pgsSubtitleState
       : textSubtitleState;
+  // DavyFlix: a track that failed to load is no subtitle; the background
+  // search then looks for one in the preferred language (davyflixAutoSubtitles).
+  const [failedSubtitleIndexes, setFailedSubtitleIndexes] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  useEffect(() => {
+    setFailedSubtitleIndexes(new Set());
+  }, [activeFileId]);
+  useEffect(() => {
+    if (activeSubtitleIndex === null) return;
+    if (subtitleLoadState !== "error" && subtitleLoadState !== "unavailable") return;
+    setFailedSubtitleIndexes((previous) =>
+      previous.has(activeSubtitleIndex) ? previous : new Set(previous).add(activeSubtitleIndex),
+    );
+  }, [activeSubtitleIndex, subtitleLoadState]);
   const subtitleSyncFeedback = useSubtitleSyncFeedback({
     sync: subtitleSync,
     tracks: subtitleUrls,
@@ -6484,6 +6499,7 @@ export function VideoPlayer({
     playerConfig,
     mediaFileId: activeFileId ?? undefined,
     tracks: effectiveSubtitleTracks,
+    failedTracks: failedSubtitleIndexes,
     preferredLanguage:
       normalizeSubtitleMode(subtitleMode) === "off" ? null : preferredSubtitleLanguage,
     ready: isPlayerReady && !isDetached && !inventoryPending && !subtitleInventoryProvisional,
