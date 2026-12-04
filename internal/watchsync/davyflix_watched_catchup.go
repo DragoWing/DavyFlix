@@ -61,13 +61,15 @@ func (s *Service) WithWatchedHistoryBackfill(backfill watchedHistoryBackfiller) 
 // any completion (playback, a mark watched, a Jellyfin client, also on an
 // item that was already watched) sends its plays to the connected providers
 // right away instead of waiting for the hourly export.
-func (s *Service) HandleWatchedCompleted(_ context.Context, userID int, profileID string, mediaItemIDs []string) {
+func (s *Service) HandleWatchedCompleted(ctx context.Context, userID int, profileID string, mediaItemIDs []string) {
 	if s == nil || userID == 0 || profileID == "" || len(mediaItemIDs) == 0 {
 		return
 	}
 	ids := append([]string(nil), mediaItemIDs...)
+	// Detached from the caller, which answers before the export finishes.
+	detached := context.WithoutCancel(ctx)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), completionExportTimeout)
+		ctx, cancel := context.WithTimeout(detached, completionExportTimeout)
 		defer cancel()
 		if err := s.exportCompletedItems(ctx, userID, profileID, ids); err != nil {
 			slog.WarnContext(ctx, "failed to export completed watch to providers; the hourly sync retries it",
