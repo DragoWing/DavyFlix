@@ -179,11 +179,20 @@ export function LiveTvPlayer({
     return () => window.clearTimeout(id);
   }, [infoUntil]);
 
+  // Where the player sat before it went full screen, for the zoom (FLIP).
+  const smallRectRef = useRef<DOMRect | null>(null);
+  const enterFullscreen = useCallback(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    smallRectRef.current = section.getBoundingClientRect();
+    void section.requestFullscreen().catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     if (fullscreenRequest > 0 && document.fullscreenElement !== sectionRef.current) {
-      void sectionRef.current?.requestFullscreen().catch(() => undefined);
+      enterFullscreen();
     }
-  }, [fullscreenRequest]);
+  }, [fullscreenRequest, enterFullscreen]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -403,7 +412,17 @@ export function LiveTvPlayer({
   }, [channel.id, attempt, preferHls]);
 
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === sectionRef.current);
+    const onChange = () => {
+      const section = sectionRef.current;
+      const isFull = document.fullscreenElement === section;
+      setFullscreen(isFull);
+      if (!section) return;
+      // The same <video> keeps playing; only its box changes. Zoom from the
+      // old box to the new one, like a set-top box growing its preview.
+      const viewport = new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+      const from = isFull ? smallRectRef.current : viewport;
+      requestAnimationFrame(() => zoomFrom(section, from));
+    };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
@@ -412,9 +431,9 @@ export function LiveTvPlayer({
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => undefined);
     } else {
-      void sectionRef.current?.requestFullscreen().catch(() => undefined);
+      enterFullscreen();
     }
-  }, []);
+  }, [enterFullscreen]);
 
   const chooseCaptions = useCallback((next: CaptionChoice) => {
     setCaptionChoice(next);
@@ -460,6 +479,9 @@ export function LiveTvPlayer({
   // TV-remote keys while full screen: up/down zap, OK or i shows the info bar.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!fullscreen || menuOpen || styleOpen) return;
+    // Keys on the control bar's buttons (subtitles, full screen…) are theirs.
+    const target = e.target as HTMLElement;
+    if (target !== e.currentTarget && target.tagName !== "VIDEO") return;
     // Up and down move through the list like a set-top box guide (up is the
     // channel above); Channel/Page Up goes to the next number.
     const delta =
@@ -473,7 +495,13 @@ export function LiveTvPlayer({
       onZap(delta);
       return;
     }
-    if (e.key === "Enter" || e.key === "i" || e.key === "Info") {
+    if (e.key === "Enter") {
+      // OK goes back to the guide: the picture shrinks into the preview.
+      e.preventDefault();
+      void document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    if (e.key === "i" || e.key === "Info") {
       e.preventDefault();
       setInfoUntil(Date.now() + INFO_BAR_MS);
     }
@@ -683,5 +711,26 @@ function InfoBar({ channel }: { channel: IptvChannel }) {
         </div>
       </div>
     </div>
+  );
+}
+
+const ZOOM_MS = 320;
+
+/** Animates [element] from the box [from] to where it is now (FLIP). */
+function zoomFrom(element: HTMLElement, from: DOMRect | null) {
+  if (!from || from.width === 0 || from.height === 0) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const to = element.getBoundingClientRect();
+  if (to.width === 0 || to.height === 0) return;
+  const sx = from.width / to.width;
+  const sy = from.height / to.height;
+  const dx = from.left - to.left;
+  const dy = from.top - to.top;
+  element.animate(
+    [
+      { transformOrigin: "top left", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+      { transformOrigin: "top left", transform: "none" },
+    ],
+    { duration: ZOOM_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
   );
 }
