@@ -105,13 +105,27 @@ func AudioLanguageBase(value string) string {
 	if base, ok := audioLanguageWords[lower]; ok {
 		return base
 	}
-	if base := CanonicalLanguageBase(value); base != "" && base != "und" && base != "mul" {
+	if base := CanonicalLanguageBase(value); knownAudioLanguageBase(base) {
 		return base
 	}
-	if base := strings.ToLower(lang.PrimaryLanguage(strings.ReplaceAll(value, "_", "-"))); base != "" && base != "und" && base != "mul" && len(base) <= 3 {
+	if base := strings.ToLower(lang.PrimaryLanguage(strings.ReplaceAll(value, "_", "-"))); knownAudioLanguageBase(base) && len(base) <= 3 {
 		return base
 	}
 	return ""
+}
+
+const (
+	languageUndetermined = "und"
+	languageMultiple     = "mul"
+)
+
+// knownAudioLanguageBase rejects empty, undetermined and "multiple" codes.
+func knownAudioLanguageBase(base string) bool {
+	switch base {
+	case "", languageUndetermined, languageMultiple:
+		return false
+	}
+	return true
 }
 
 // PreferredAudioLanguageRank ranks one candidate for the preferred audio
@@ -319,7 +333,7 @@ var audioLanguageWords = map[string]string{
 	"french": "fr", "francais": "fr", "français": "fr", "frans": "fr", "truefrench": "fr", "vff": "fr", "vfq": "fr", "vf": "fr", "vf2": "fr",
 	"spanish": "es", "espanol": "es", "español": "es", "castellano": "es", "latino": "es", "spaans": "es",
 	"italian": "it", "italiano": "it", "italiaans": "it",
-	"portuguese": "pt", "portugues": "pt", "português": "pt", "brazilian": "pt",
+	"portuguese": "pt", "português": "pt", "brazilian": "pt",
 	"polish": "pl", "polski": "pl", "russian": "ru", "russisch": "ru", "ukrainian": "uk",
 	"japanese": "ja", "korean": "ko", "chinese": "zh", "mandarin": "zh", "cantonese": "zh",
 	"hindi": "hi", "tamil": "ta", "telugu": "te", "arabic": "ar", "turkish": "tr", "turkce": "tr", "türkçe": "tr",

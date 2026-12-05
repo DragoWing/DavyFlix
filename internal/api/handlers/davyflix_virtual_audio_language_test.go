@@ -1,6 +1,9 @@
 package handlers
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDavyFlixPreferVirtualStreamsByAudioLanguage(t *testing.T) {
 	streams := []VirtualPlaybackStream{
@@ -11,11 +14,11 @@ func TestDavyFlixPreferVirtualStreamsByAudioLanguage(t *testing.T) {
 		{URI: "e", Label: "Movie 720p", AudioLanguages: []string{"DEU"}},
 	}
 	order := func(list []VirtualPlaybackStream) string {
-		out := ""
+		var out strings.Builder
 		for _, s := range list {
-			out += s.URI
+			out.WriteString(s.URI)
 		}
-		return out
+		return out.String()
 	}
 	cases := []struct {
 		name string
