@@ -202,14 +202,7 @@ func runTranscodeNode() {
 	tracker := nodesessions.NewLocalTracker()
 	streamTelemetry := newNodeStreamTelemetry(nodeName)
 
-	srv := transcodenode.NewServer(remote, nodeSessionTracker{LocalTracker: tracker, remote: remote})
-	applyDeclaredLimits(srv, env.declaration)
-	srv.SetNodeKey(env.nodeKey)
-	srv.SetCore(client)
-	srv.SetSourceOpener(opener)
-	// DavyFlix: virtual (AIOStreams) streams play through the core's relay
-	// route, signed with this node's key (davyflix_virtual_relay.go).
-	srv.SetCoreURL(env.coreURL)
+	srv := newTranscodeNodeServer(env, remote, tracker, client, opener)
 	srv.SetFFmpegLogSink(playback.NewSlogFFmpegLogSink(slog.Default(), nodeName))
 	srv.SetStreamTelemetry(streamTelemetry)
 	// The first capability snapshot waits on warmup so it measures a primed
@@ -313,6 +306,23 @@ func applyDeclaredLimits(srv *transcodenode.Server, declaration nodepool.UpdateN
 	if declaration.MaxJobs != nil {
 		srv.SetJobCap(*declaration.MaxJobs)
 	}
+}
+
+// newTranscodeNodeServer builds the node's server: it verifies the core's
+// requests with the node's key and takes its recipes and sources from the
+// core.
+func newTranscodeNodeServer(env transcodeNodeEnv, remote *nodeconfig.Remote, tracker *nodesessions.LocalTracker,
+	client *nodecontrol.Client, opener *nodesource.Opener,
+) *transcodenode.Server {
+	srv := transcodenode.NewServer(remote, nodeSessionTracker{LocalTracker: tracker, remote: remote})
+	applyDeclaredLimits(srv, env.declaration)
+	srv.SetNodeKey(env.nodeKey)
+	srv.SetCore(client)
+	srv.SetSourceOpener(opener)
+	// DavyFlix: virtual (AIOStreams) streams play through the core's relay
+	// route, signed with this node's key (davyflix_virtual_relay.go).
+	srv.SetCoreURL(env.coreURL)
+	return srv
 }
 
 // nodeSessionTracker is the node's session record: kept in memory and

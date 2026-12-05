@@ -2220,28 +2220,9 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 		return nil, nil
 	}
 	defer s.gpu.endWork()
-	outputDir := s.sessionOutputDir(sessionID)
-	opts := card.TranscodeOpts(outputDir, cfg.Playback.FFmpegPath, s.ffmpegSink)
-	opts.SessionID = sessionID
-	opts.Reconstructed = true
-	// Recipe cards preserve the original launch tuning, but reconstruction must
-	// retain the normal manifest cushion rather than the fresh-start fast path.
-	opts.FastStart = false
-	// Re-resolve environment-specific encode knobs from this node's live config; the
-	// token deliberately omits HWAccel/HWDevice so an operator change applies on
-	// rebuild. Run as a transcode node, not integrated (card.TranscodeOpts defaults).
-	opts.HWAccel = cfg.Playback.HWAccel
-	opts.HWDevice = cfg.Playback.HWDevice
-	opts.SegmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
-	opts.NodeType = nodeTypeTranscode
-	opts.ExecutionMode = "transcode_node"
-	if toneMapRecipeRequested(opts) {
-		err := s.resolveToneMapRecipe(context.WithoutCancel(r.Context()), &opts)
-		if err != nil {
-			slog.ErrorContext(r.Context(), "transcode node reconstruct tone-map recipe unavailable", "component", "transcodenode", "error", err,
-				"session", sessionID, "playback_session_id", sessionID)
-			return nil, err
-		}
+	opts, err := s.reconstructOpts(r, sessionID, card, cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	s.reloadMu.RLock()
@@ -2317,6 +2298,53 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 		return nil, err
 	}
 
+	session, err = s.retryReconstructInSoftware(r, sessionID, cfg, opts, adaptive, session)
+	if err != nil {
+		return nil, err
+	}
+
+	registered, held := s.registerReconstructed(r, sessionID, requestedSegment, opts.StartSegmentNumber, card, session, releaseInput)
+	if held {
+		inputOwned = false
+	}
+	return registered, nil
+}
+
+// reconstructOpts builds the ffmpeg options for rebuilding a lost session
+// from its recipe card, with this node's live encode settings.
+func (s *Server) reconstructOpts(r *http.Request, sessionID string, card playback.RecipeCard, cfg *config.Config) (playback.TranscodeOpts, error) {
+	outputDir := s.sessionOutputDir(sessionID)
+	opts := card.TranscodeOpts(outputDir, cfg.Playback.FFmpegPath, s.ffmpegSink)
+	opts.SessionID = sessionID
+	opts.Reconstructed = true
+	// Recipe cards preserve the original launch tuning, but reconstruction must
+	// retain the normal manifest cushion rather than the fresh-start fast path.
+	opts.FastStart = false
+	// Re-resolve environment-specific encode knobs from this node's live config; the
+	// token deliberately omits HWAccel/HWDevice so an operator change applies on
+	// rebuild. Run as a transcode node, not integrated (card.TranscodeOpts defaults).
+	opts.HWAccel = cfg.Playback.HWAccel
+	opts.HWDevice = cfg.Playback.HWDevice
+	opts.SegmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
+	opts.NodeType = nodeTypeTranscode
+	opts.ExecutionMode = "transcode_node"
+	if toneMapRecipeRequested(opts) {
+		err := s.resolveToneMapRecipe(context.WithoutCancel(r.Context()), &opts)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "transcode node reconstruct tone-map recipe unavailable", "component", "transcodenode", "error", err,
+				"session", sessionID, "playback_session_id", sessionID)
+			return opts, err
+		}
+	}
+	return opts, nil
+}
+
+// retryReconstructInSoftware waits for a rebuilt session's manifest when a
+// software retry could change its accel, and restarts it in software when the
+// hardware session died during startup. It returns the session to register.
+func (s *Server) retryReconstructInSoftware(r *http.Request, sessionID string, cfg *config.Config, opts playback.TranscodeOpts,
+	adaptive bool, session *playback.TranscodeSession,
+) (*playback.TranscodeSession, error) {
 	// Readiness is normally the caller's concern, but a VideoToolbox session
 	// can die at encoder init (e.g. a session the hardware cannot create at
 	// these dimensions), and registering the dead session would serve this
@@ -2347,12 +2375,13 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 					"component", "transcodenode", "error", waitErr, "session", sessionID, "playback_session_id", sessionID)
 				retryOpts := opts
 				retryOpts.HWAccel = retryAccel
-				session, err = playback.StartTranscode(context.WithoutCancel(r.Context()), retryOpts)
+				retried, err := playback.StartTranscode(context.WithoutCancel(r.Context()), retryOpts)
 				if err != nil {
 					slog.ErrorContext(r.Context(), "transcode node reconstruct retry failed", "component", "transcodenode", "error", err,
 						"session", sessionID, "playback_session_id", sessionID)
 					return nil, err
 				}
+				session = retried
 				if _, retryErr := session.WaitForManifest(playback.ManifestStartupTimeout); retryErr != nil {
 					_ = session.Close()
 					slog.ErrorContext(r.Context(), "reconstructed software retry failed readiness check", "component", "transcodenode", "error", retryErr,
@@ -2362,17 +2391,24 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 			}
 		}
 	}
+	return session, nil
+}
 
+// registerReconstructed publishes a rebuilt session, unless another path
+// registered one first: then it closes only the duplicate ffmpeg and returns
+// the winner. held reports whether the session took over releaseInput.
+func (s *Server) registerReconstructed(r *http.Request, sessionID string, requestedSegment, startSegment int, card playback.RecipeCard,
+	session *playback.TranscodeSession, releaseInput func(),
+) (registered *playback.TranscodeSession, held bool) {
 	// Yield to a winner registered by another path; close only the duplicate ffmpeg,
 	// never the shared output directory the winner is actively serving.
 	s.mu.Lock()
 	if existing, ok := s.sessions[sessionID]; ok {
 		s.mu.Unlock()
 		_ = session.CloseProcess()
-		return existing, nil
+		return existing, false
 	}
 	s.holdSessionSource(session, releaseInput)
-	inputOwned = false
 	s.sessions[sessionID] = session
 	s.setIdentityLocked(sessionID, sessionIdentity{playbackSessionID: card.SessionID})
 	s.noteSessionAccessLocked(sessionID)
@@ -2399,8 +2435,8 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 
 	slog.InfoContext(r.Context(), "transcode node session reconstructed from token", "component", "transcodenode",
 		"session", sessionID, "playback_session_id", sessionID,
-		"requested_segment", requestedSegment, "start_segment_number", opts.StartSegmentNumber)
-	return session, nil
+		"requested_segment", requestedSegment, "start_segment_number", startSegment)
+	return session, true
 }
 
 // Shutdown prevents new sessions from registering, then closes every session

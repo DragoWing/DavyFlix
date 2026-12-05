@@ -162,6 +162,9 @@ import (
 	siloweb "github.com/Silo-Server/silo-server/web"
 )
 
+// serverModeProxy is MODE for a standalone proxy.
+const serverModeProxy = "proxy"
+
 // nodeBuildOnly is what a node build answers anything but a transcode node
 // run or a "silo node" subcommand.
 const nodeBuildOnly = "this silo build runs only as a transcode node: install it with `silo node install`, or set MODE=transcode"
@@ -1283,7 +1286,7 @@ func main() {
 
 	// Proxy mode runs with DB + Redis for hot-reload. Transcode nodes never
 	// reach here: they branch before the bootstrap (runTranscodeNode).
-	if mode == "proxy" {
+	if mode == serverModeProxy { //nolint:nestif // the proxy wiring predates this branch; splitting it out is a separate change
 		// Delivery writes run in the background with a short deadline. Honor it
 		// on the sockets too, so a stalled Redis cannot retain their connections.
 		redisClient, err := cache.NewDeadlineRedisClientForRole(cfg.Redis, "worker")
@@ -1338,7 +1341,7 @@ func main() {
 		var handler http.Handler
 		var shutdownStandalone func(context.Context) error
 		var standaloneHooks standaloneServerHooks
-		if mode == "proxy" {
+		if mode == serverModeProxy {
 			srv := proxy.NewServer(watcher, tracker)
 			srv.SetDownloadBandwidth(pool, redisClient)
 			proxyIPResolver, resolverErr := clientIPResolverFromConfig(watcher.Config())
@@ -5015,7 +5018,7 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 	// that exists.
 	var listener net.Listener
 	var listenErr error
-	if mode == "proxy" {
+	if mode == serverModeProxy {
 		listener, _, listenErr = tcpcongestion.Listen(context.Background(), "tcp", addr, tcpcongestion.ListenerProxy, opts)
 	} else {
 		var config net.ListenConfig

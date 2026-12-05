@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"io/fs"
 	"net/http"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
