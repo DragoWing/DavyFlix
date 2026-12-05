@@ -377,12 +377,8 @@ type Server struct {
 	mu              sync.RWMutex
 	// reloadMu keeps force-reload teardown atomic with session creation and
 	// reconstruction. It is always acquired before lifecycleMu or mu.
-	reloadMu sync.RWMutex
-	// pendingAuthorityRevocations retains normalized node URLs whose generation
-	// bump failed during a force reload. Guarded by reloadMu; the next operator
-	// retry must revisit them even if the watcher has already adopted a new URL.
-	pendingAuthorityRevocations []string
-	activeJobs                  atomic.Int32
+	reloadMu   sync.RWMutex
+	activeJobs atomic.Int32
 	// inFlight counts requests for work activeJobs does not count; see
 	// trackInFlight.
 	inFlight atomic.Int32

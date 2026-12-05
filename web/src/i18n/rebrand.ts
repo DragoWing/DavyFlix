@@ -9,7 +9,7 @@ import type { MessageFormatElement } from "react-intl";
  * Mentions of things that really are Silo's stay: the Silo mobile apps, Silo's
  * push relay and marker service, and the Silo maintainers who review plugins.
  */
-export const PRODUCT_NAME = "DavyFlix";
+const PRODUCT_NAME = "DavyFlix";
 
 /** Messages whose subject is a Silo-run service or Silo's own review process. */
 const KEPT_MESSAGE_PREFIXES = ["web.notifications.pushPrivacy.", "web.admin.plugins."];
@@ -20,7 +20,7 @@ const KEPT_PHRASE =
 
 const PRODUCT_WORD = /\b(?:Silo|Vio|SILO|VIO)\b/g;
 
-export function rebrandText(text: string): string {
+function rebrandText(text: string): string {
   return text.replace(PRODUCT_WORD, (match, offset: number) =>
     KEPT_PHRASE.test(text.slice(offset)) ? match : PRODUCT_NAME,
   );
