@@ -33,6 +33,26 @@ const recentTVMembershipJoinSQL = "LEFT JOIN episode_aliases ea_recent ON ea_rec
 // row joined through recentTVMembershipJoinSQL.
 const recentTVCanonicalEpisodeIDSQL = "COALESCE(ea_recent.canonical_episode_id, el.episode_id)"
 
+// recentTVSeriesMembershipSQL is a condition that keeps only the
+// episode_libraries rows that can resolve to an episode of seriesExpr: the
+// series' own episodes and the aliases whose canonical episode is one of
+// them. It changes no result, since the caller still joins each row to its
+// canonical episode and checks its series. It lets the planner read one
+// show's rows through the episode_libraries primary key instead of scanning
+// every membership row for each show: the canonical join on COALESCE gives it
+// no index path from episodes to episode_libraries, so a per-show lateral or
+// anti-join otherwise scans the whole table once per show.
+func recentTVSeriesMembershipSQL(seriesExpr string) string {
+	return `el.episode_id IN (
+				SELECT es.content_id FROM episodes es WHERE es.series_id = ` + seriesExpr + `
+				UNION ALL
+				SELECT ea_series.alias_episode_id
+				FROM episode_aliases ea_series
+				JOIN episodes ec ON ec.content_id = ea_series.canonical_episode_id
+				WHERE ec.series_id = ` + seriesExpr + ` AND ea_series.alias_episode_id IS NOT NULL
+			)`
+}
+
 // RecentTVTarget is one card-producing TV availability event: a run of a
 // show's episode arrivals with no gap longer than recentTVArrivalGap. An event
 // with one episode targets that episode; a larger event targets the series. By
@@ -687,6 +707,7 @@ func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any)
 			`+recentTVMembershipJoinSQL+`
 			JOIN episodes e ON e.content_id = `+recentTVCanonicalEpisodeIDSQL+`
 			WHERE e.series_id = active.series_id
+			  AND `+recentTVSeriesMembershipSQL("active.series_id")+`
 			  AND %[1]s
 			GROUP BY `+recentTVCanonicalEpisodeIDSQL+`, el.media_folder_id`, c.episodeRows)
 	arrivalRows := `SELECT active.series_id, history.episode_id, history.first_seen_at
@@ -708,7 +729,7 @@ func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any)
 		// canonical episode, matching the arrival rows above.
 		seriesWithoutEpisodesSQL: recentTVSeriesWithoutEpisodesSQL(recentSeries,
 			"SELECT 1 "+recentTVAvailabilityFromSQL()+
-				" WHERE e.series_id = mi.content_id AND "+c.episodeRows),
+				" WHERE e.series_id = mi.content_id AND "+recentTVSeriesMembershipSQL("mi.content_id")+" AND "+c.episodeRows),
 		limitIdx:      limitIdx,
 		offsetIdx:     offsetIdx,
 		fromClause:    "FROM page",
@@ -938,12 +959,14 @@ func buildRecentTVNoPrefixQuery(k recentTVKeysQuery) string {
 			JOIN episodes e ON e.content_id = %[10]s
 			WHERE pk.target_type = 'series'
 			  AND e.series_id = pk.series_id
+			  AND %[12]s
 			  AND el.first_seen_at BETWEEN pk.event_start AND pk.added_at
 			  AND %[1]s
 		) anchor ON true
 	)
 	`, k.episodeConditions, k.eventKeyFilter, k.seriesWithoutEpisodesSQL, k.limitIdx, k.offsetIdx, k.totalsCTE, selection, k.pageWhere,
-		recentTVArrivalEventsSQL(k.arrivalRowsSQL), recentTVCanonicalEpisodeIDSQL, recentTVMembershipJoinSQL) + buildRecentTVResultQuery(k.totalColumn, k.fromClause)
+		recentTVArrivalEventsSQL(k.arrivalRowsSQL), recentTVCanonicalEpisodeIDSQL, recentTVMembershipJoinSQL,
+		recentTVSeriesMembershipSQL("pk.series_id")) + buildRecentTVResultQuery(k.totalColumn, k.fromClause)
 }
 
 // recentTVSeriesWithoutEpisodesSQL selects series memberships that have no
