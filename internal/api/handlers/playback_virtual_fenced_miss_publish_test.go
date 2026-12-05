@@ -27,7 +27,7 @@ func TestFencedUpdateMissIsNotAnAdoptionOrCachePublish(t *testing.T) {
 	// the sticky pin with the rejected candidate. Model the publish decision the
 	// way a serve-side caller makes it and assert the miss blocks both.
 	cache := NewVirtualBestResultCache(0, 0)
-	h := NewPlaybackHandler(nil, nil)
+	h := newKeyedPlaybackHandler(nil, nil)
 	const (
 		key       = "fenced-miss"
 		neutral   = "virtual://movie/tt-fenced-miss"

@@ -60,7 +60,7 @@ func TestVirtualColdSessionSeekReanchorStaysOnPinnedCandidate(t *testing.T) {
 	source.Resolution = "1080p"
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, &coldCatalogResolver{file: *source})
+	handler := newKeyedPlaybackHandler(manager, &coldCatalogResolver{file: *source})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))

@@ -18,6 +18,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // headerAuthRestartFixtureV3 starts a header-authenticated transcode on a
@@ -77,6 +79,7 @@ func newHeaderAuthRestartFixtureV3(t *testing.T, startOpts ...func(*playback.Sta
 	f.configure = func(handler *PlaybackHandler) {
 		handler.fileResolver = testPlaybackFileResolver{file: file}
 		handler.JWTSecret = "test-secret"
+		handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 		handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "true", "allow_4k_transcode": "true"}}
 		handler.ItemAccess = allowAllPlaybackItemAccess{}
 		handler.PlaybackConfig = playbackTestConfig(ffmpeg, transcodeDir)
@@ -90,7 +93,7 @@ func newHeaderAuthRestartFixtureV3(t *testing.T, startOpts ...func(*playback.Sta
 			{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
 		})
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	f.configure(handler)
 
 	start := v3HandlerStartRequest()
@@ -120,7 +123,7 @@ func newHeaderAuthRestartFixtureV3(t *testing.T, startOpts ...func(*playback.Sta
 
 // restart is the API process after a restart: nothing in memory.
 func (f headerAuthRestartFixtureV3) restart() *PlaybackHandler {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	f.configure(handler)
 	return handler
 }
@@ -293,8 +296,9 @@ func TestHeaderAuthenticatedDirectStreamRecoversAfterAnAPIRestart(t *testing.T) 
 	file := v3HandlerFixtureFile(t)
 	attempts := playback.NewMemoryPlanStoreV3()
 	recipes := &recordingRecipeCardStoreV3{}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlanStoreV3 = attempts
@@ -311,7 +315,7 @@ func TestHeaderAuthenticatedDirectStreamRecoversAfterAnAPIRestart(t *testing.T) 
 	}
 
 	manager := playback.NewSessionManager(0, 0)
-	restarted := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	restarted := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	stream := NewStreamHandler(manager, testPlaybackFileResolver{file: file})
 	stream.TM = restarted.TranscodeManager()
 	stream.PlanStoreV3 = attempts
@@ -392,7 +396,7 @@ func TestSessionRecipeRetentionOnStop(t *testing.T) {
 			manager := playback.NewSessionManager(0, 0)
 			manager.RegisterReconstructed(&playback.Session{ID: "session-recipe-stop", UserID: 1, ProfileID: "profile-1", PlayMethod: playback.PlayTranscode, RequireMediaAuthorization: true,
 				TranscodeNodeURL: test.nodeURL, TranscodeTransportID: "session-recipe-stop-transport"})
-			handler := NewPlaybackHandler(manager)
+			handler := newKeyedPlaybackHandler(manager)
 			recipes := &recordingRecipeCardStoreV3{cards: map[string]playback.RecipeCard{
 				"session-recipe-stop": {SessionID: "session-recipe-stop", UserID: 1, PlanID: "plan:current", RequireMediaAuthorization: true},
 			}}

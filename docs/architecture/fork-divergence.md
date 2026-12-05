@@ -58,15 +58,15 @@ that before it ships.
   session does not yet end the Jellyfin play attached to it.
 - Upstream-added tests whose subject the fork does not implement were dropped;
   tests for surfaces upstream retired with `/api/v1` were removed with them.
-- Signed node source grants, per-node keys and light (thin) transcode nodes
-  are adopted in dual-mode form: a transcode node with an issued key runs as
-  upstream's light node (grants, `sources/open`, core source access, signed
-  with its key), and one without a key keeps the fork's shared-secret signing
-  and `CatalogPathAuthorizer` (`internal/transcodenode/path_authorizer.go`).
-  Virtual sources reach a light node through the fork's signed relay route
-  instead of upstream's loopback relay. See "DavyFlix: dual-mode nodes" in
-  `docs/architecture/transcode-nodes.md`; code in
-  `cmd/silo/davyflix_light_node.go`, `internal/transcodenode/davyflix_thin.go`,
+- Signed node source grants, per-node keys and light transcode nodes are
+  adopted as upstream has them: every transcode node is light, and the
+  shared-secret database node and `CatalogPathAuthorizer` were removed. The
+  fork keeps its own playback engine, so a start's grant is minted by node URL
+  (`nodesource.GrantForNodeURL`), and virtual sources reach a node through the
+  fork's signed relay route instead of upstream's loopback relay. Progressive
+  remux and theme audio stay on the API server. See "DavyFlix: light nodes"
+  in `docs/architecture/transcode-nodes.md`; code in
+  `cmd/silo/transcode_node.go`, `internal/transcodenode/davyflix_virtual_relay.go`,
   `internal/nodesource/davyflix_dispatch.go`,
   `internal/remotestream/davyflix_node_access.go`,
   `internal/api/davyflix_node_routes.go` and
@@ -78,14 +78,9 @@ that before it ships.
   (`copy_fmp4.go`, `copy_group_assembler.go`, `copy_keyframe_resume_test.go`)
   are not carried. The deferral preserves the fork's segment numbering and
   seek-anchor behavior; porting the assembler is a separate project.
-- A node without a key keeps the shared `auth.jwt_secret` for worker calls.
-  `nodeauth.Sign` and `SignWith` sign with a light node's key when
-  `nodeauth.SetTranscodeKeyLookup` knows one, and otherwise send an unsigned
-  request instead of refusing it, and `nodepool.TranscodePool.HasKey` treats every node as
-  signable while no key check is wired. Do not reintroduce a hard failure
-  there: it would leave every transcode node filtered out of route planning on
-  a deployment without node keys. Node result headers keep the fork's
-  `X-Vio-*` names (see `internal/downloadprepare`).
+- Worker calls are signed as upstream signs them: a transcode node with its
+  own key, a proxy with the shared secret (`nodeauth.Keyring`). Node result
+  headers keep the fork's `X-Vio-*` names (see `internal/downloadprepare`).
 - The fork's start-ready pipeline (`transcode_startup.go`, `prepare_file.go`,
   `prepare_progress.go`) and its tests are the ones to keep on a merge:
   upstream's rework there changes when a transcode is declared ready and how a
@@ -171,7 +166,7 @@ Deferred upstream projects:
 - Playback engine and session handling: #5269, #5293, #5412, #5438, #4641,
   #4604, #4639, #5117, #4476, #4572, #5180, #4621, #4478, #4620, #5144, #5133.
 - Transcode-node job admission: #5446, #4504. (Light nodes themselves are
-  adopted in dual-mode form; see above.)
+  adopted; see above.)
 - The Playback History rework of #5269 (session detail sheet, route facts the
   history writer records). Admin Insights itself is adopted on the fork's own
   history; see "Admin Insights on the fork's history" below.

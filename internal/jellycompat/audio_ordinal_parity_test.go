@@ -74,7 +74,7 @@ func TestEnsureTranscodeSession_MultiAudioUsesContainerOrdinal(t *testing.T) {
 		TranscodeDir: t.TempDir(),
 		FFmpegPath:   writeCompatArgsRecordingFFmpeg(t, argsPath),
 		HWAccel:      playback.HWAccelNone,
-		tm:           playback.NewTranscodeManager(),
+		tm:           keyedTestTranscodeManager(),
 	}
 
 	transcodeSession, err := handler.ensureTranscodeSession(context.Background(), "play-1", "upstream-1", source)
@@ -172,7 +172,7 @@ func TestEnsureTranscodeSession_MultiAudioSameSourceDedupes(t *testing.T) {
 		TranscodeDir: t.TempDir(),
 		FFmpegPath:   writeCompatTestFFmpeg(t),
 		HWAccel:      playback.HWAccelNone,
-		tm:           playback.NewTranscodeManager(),
+		tm:           keyedTestTranscodeManager(),
 	}
 
 	first, err := handler.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)

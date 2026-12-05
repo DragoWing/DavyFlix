@@ -50,7 +50,7 @@ func (s contextCheckingSaveAttemptPlanStoreV3) SaveAttempt(ctx context.Context, 
 // retryable by definition; it must answer the retryable 503 instead.
 func TestHandleStartPlaybackV3ServerFaultAnswersRetryableNotTerminal(t *testing.T) {
 	source := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlanStoreV3 = &failingSaveAttemptPlanStoreV3{PlanStoreV3: handler.PlanStoreV3, err: errors.New("database unavailable")}
 
@@ -96,7 +96,7 @@ func TestHandleStartPlaybackV3ExhaustedResolveBudgetAnswersRetryable(t *testing.
 	// the branch that narrows the request onto the start phase.
 	source.ProbeUpdatedAt = nil
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
 	handler.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(context.Context, string, int, int, string, bool, []string, string) (ResolvedVirtualMedia, error) {
@@ -153,7 +153,7 @@ func TestHandleStartPlaybackV3ExhaustedTransportPhaseAnswersRetryable(t *testing
 	source.FilePath = "virtual://movie/transport-phase-budget"
 	source.VirtualOwnerInstallationID = 5
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	// The fake FFmpeg starts and never writes a manifest, so the start can only
 	// end at a deadline.
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegStall(t), t.TempDir())
@@ -212,7 +212,7 @@ func TestHandleStartPlaybackV3RetryableStartTimeoutAnswers503(t *testing.T) {
 	if _, err := manager.StartSession(1, "profile-1", 99, playback.PlayDirect, false); err != nil {
 		t.Fatalf("seed session: %v", err)
 	}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlanStoreV3 = &failingSaveAttemptPlanStoreV3{PlanStoreV3: handler.PlanStoreV3, err: context.DeadlineExceeded}
 
@@ -266,7 +266,7 @@ func TestHandleStartPlaybackV3NonRetryablePersistFaultAnswers500(t *testing.T) {
 		FrameRate: "24000/1001", Bitrate: 8_000, BitDepth: 8, VideoRange: videoRangeSDR, VideoRangeType: videoRangeSDR,
 	}}
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, alternate},
 	}}

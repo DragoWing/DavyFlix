@@ -14,6 +14,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
@@ -130,11 +131,11 @@ func newCompatMoveFixtureOn(t *testing.T, oldNodeURL string, withLiveNode bool, 
 	}}
 	f.recipes = &stubRecipeNodeStore{cards: map[string]playback.RecipeCard{"upstream-1": card}}
 	f.handler = &PlaybackHandler{
-		playbackStore:   f.store,
-		sessionMgr:      f.sessions,
-		fileResolver:    testCompatFileResolver{file: &models.MediaFile{ID: source.FileID, FilePath: "/media/movie.mkv"}},
-		tm:              playback.NewTranscodeManager(),
-		JWTSecret:       "test-secret",
+		playbackStore: f.store,
+		sessionMgr:    f.sessions,
+		fileResolver:  testCompatFileResolver{file: &models.MediaFile{ID: source.FileID, FilePath: "/media/movie.mkv"}},
+		tm:            keyedTestTranscodeManager(),
+		JWTSecret:     "test-secret", NodeKeys: nodeauthtest.SameKey("test-secret"),
 		RecipeNodeStore: f.recipes,
 		NodePlanner:     nodepool.NewPlanner(proxies, transcodes),
 	}

@@ -28,7 +28,7 @@ func TestRenegotiateAutoFallbackV3(t *testing.T) {
 	if err := manager.SetAutoFallback(session.ID, false); err != nil {
 		t.Fatalf("SetAutoFallback off: %v", err)
 	}
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	record := &playback.AttemptRecordV3{SessionID: session.ID}
 
 	enabled := true
@@ -65,7 +65,7 @@ func TestReconstructedSessionKeepsNegotiatedAutoFallbackV3(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartSession: %v", err)
 	}
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	record := &playback.AttemptRecordV3{
 		SessionID:         session.ID,
 		NormalizedRequest: playback.StartRequestV3{FileSelection: playback.FileSelectionExplicitV3},
@@ -102,7 +102,7 @@ func TestReconstructedSessionKeepsNegotiatedAutoFallbackV3(t *testing.T) {
 // continuing with a policy the session will not honor.
 func TestRenegotiateAutoFallbackV3FailsClosed(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	record := &playback.AttemptRecordV3{}
 	enabled := true
 
@@ -111,7 +111,7 @@ func TestRenegotiateAutoFallbackV3FailsClosed(t *testing.T) {
 		t.Fatalf("missing session err = %v, want ErrSessionNotFound", err)
 	}
 
-	unsupported := NewPlaybackHandler(nil)
+	unsupported := newKeyedPlaybackHandler(nil)
 	err = unsupported.renegotiateAutoFallbackV3("any-session", record, playback.ReplanRequestV3{AutoFallback: &enabled})
 	if !errors.Is(err, errAutoFallbackUnsupportedV3) {
 		t.Fatalf("unsupported manager err = %v, want errAutoFallbackUnsupportedV3", err)
@@ -135,7 +135,7 @@ func TestHandleReplanPlaybackV3FailsClosedWhenAutoFallbackSetFails(t *testing.T)
 	base := playback.NewSessionManager(0, 0)
 	manager := autoFallbackSetFailManager{SessionManager: base}
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 
 	live, err := base.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
 	if err != nil {
@@ -232,7 +232,7 @@ func TestHandleReplanPlaybackV3FailedReplanKeepsOriginalAutoFallbackPolicy(t *te
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			manager := playback.NewSessionManager(0, 0)
-			handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+			handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 
 			live, err := manager.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
 			if err != nil {

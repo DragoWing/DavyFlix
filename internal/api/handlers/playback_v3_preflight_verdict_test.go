@@ -15,6 +15,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 func preflightRejectedTransportErrorV3() *transportErrorV3 {
@@ -145,7 +147,7 @@ func TestValidateLocalTransportCapabilitiesV3MarksOnlyDefiniteMismatchIneligible
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.PlaybackConfig = func() config.PlaybackConfig {
 				return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true}
 			}
@@ -203,8 +205,9 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 
 	transcodes := nodepool.NewTranscodePool()
 	transcodes.SetNodes([]*nodepool.Node{{URL: node.URL, Enabled: true, Healthy: true}})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true, Routing: config.DefaultPlaybackRoutingPolicy()}

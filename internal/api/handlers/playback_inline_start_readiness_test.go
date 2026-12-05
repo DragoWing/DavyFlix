@@ -80,7 +80,7 @@ func newInlineStartRequest() *http.Request {
 
 func inlineStartHandler(t *testing.T) *PlaybackHandler {
 	t.Helper()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{
 			TranscodeDir:     t.TempDir(),
@@ -166,7 +166,7 @@ func TestInlineEncoderFailureStaysNonRetryable(t *testing.T) {
 // line the failure cases use.
 func TestSuccessfulStartKeepsStartupTimingFields(t *testing.T) {
 	_, readLog := captureStartupTimingLog(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	tempDir := t.TempDir()
 	handler.StartTranscodeFunc = func(_ context.Context, opts playback.TranscodeOpts) (*playback.TranscodeSession, error) {
 		return playback.NewReadyTranscodeSessionForTesting(tempDir, opts)

@@ -13,6 +13,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 const (
@@ -46,7 +48,7 @@ func assertForeignSessionDecisionRefused(t *testing.T, response playback.Decisio
 func TestStartPlaybackV3ConcurrentReplayRejectsForeignPlanSession(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	startRequest := v3HandlerStartRequest()
@@ -182,8 +184,9 @@ func TestHandleReplanPlaybackV3CompletedLeaseForeignSessionNotReplayed(t *testin
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "spa"})
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}

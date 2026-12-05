@@ -45,7 +45,7 @@ func TestTranscodeSegmentServedFromRetainedSwitchoverGeneration(t *testing.T) {
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 	handler.TranscodeManager().RetireTranscodeSessionPredecessor(sessionID, old, playback.RetainedGenerationRetention)
 
@@ -106,7 +106,7 @@ func TestTranscodeSegmentWithoutRetainedGenerationStaysNotFound(t *testing.T) {
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 
 	rec := httptest.NewRecorder()
@@ -174,7 +174,7 @@ func newTranscodeAudioSwitchFixtureV3(t *testing.T) *transcodeAudioSwitchFixture
 		{Index: 1, Language: "eng", Codec: "aac", Channels: 2, Layout: "stereo", Default: true},
 		{Index: 2, Language: "fra", Codec: "aac", Channels: 2, Layout: "stereo"},
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 	handler.PlaybackConfig = playbackTestConfig(writeTranscodeAudioSwitchFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},

@@ -47,7 +47,7 @@ func newDeferredGateFixture(t *testing.T, fileID int) *deferredGateFixture {
 	source.ProbeUpdatedAt = nil
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: source})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -577,7 +577,7 @@ func seedTerminalSaveCollisionStore(t *testing.T, record playback.AttemptRecordV
 		MediaFileID: record.EffectiveMediaFileID, RequestedMediaFileID: record.RequestedMediaFileID,
 		PlayMethod: playback.PlayDirect,
 	})
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	if err := handler.PlanStoreV3.SaveAttempt(context.Background(), record); err != nil {
 		t.Fatalf("seed attempt: %v", err)
 	}

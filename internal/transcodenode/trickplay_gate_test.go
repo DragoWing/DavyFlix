@@ -9,7 +9,7 @@ import (
 
 func TestTrickplayRejectsReprobeBeforeResolvingHardware(t *testing.T) {
 	server := newTrickplayTestServer(t, "ffmpeg")
-	server.watcher.Config().Playback.HWAccel = "auto"
+	watcherOf(server).Config().Playback.HWAccel = "auto"
 	calls := 0
 	server.trickplay.resolver().Resolve = func(context.Context, string, string, string) string {
 		calls++
@@ -33,7 +33,7 @@ func TestTrickplayRejectsReprobeBeforeResolvingHardware(t *testing.T) {
 
 func TestTrickplayResolutionHoldsAndReleasesGPUAdmission(t *testing.T) {
 	server := newTrickplayTestServer(t, "ffmpeg")
-	server.watcher.Config().Playback.HWAccel = "auto"
+	watcherOf(server).Config().Playback.HWAccel = "auto"
 	calls := 0
 	server.trickplay.resolver().Resolve = func(context.Context, string, string, string) string {
 		calls++

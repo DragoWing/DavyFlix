@@ -11,6 +11,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // TestHLSToneMapCapabilityInventoryV3CachesLocalProbeAcrossStarts proves a
@@ -18,7 +20,7 @@ import (
 // used to pay for it on every start; the inventory is now process-lifetime,
 // mirroring transformationRegistryV3.
 func TestHLSToneMapCapabilityInventoryV3CachesLocalProbeAcrossStarts(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var probes atomic.Int32
 	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
 		probes.Add(1)
@@ -54,7 +56,7 @@ func completeSoftwareCapabilities() tonemap.Capabilities {
 // must not be frozen for the process lifetime. It is reused only inside the
 // negative TTL, then retried so recovery is picked up.
 func TestLocalToneMapCapabilitiesCachedV3DoesNotLifetimeCacheIncomplete(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var calls atomic.Int32
 	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
 		calls.Add(1)
@@ -104,7 +106,7 @@ func TestLocalToneMapCapabilitiesCachedV3DoesNotLifetimeCacheIncomplete(t *testi
 // has to stay retryable or a busy encoder at startup would freeze the server at
 // software-only for the process lifetime.
 func TestLocalToneMapCapabilitiesCachedV3RetriesAfterFailure(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	want := tonemap.Capabilities{{
 		Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware,
 		Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
@@ -134,7 +136,7 @@ func TestLocalToneMapCapabilitiesCachedV3RetriesAfterFailure(t *testing.T) {
 
 func TestNodeCapabilityExpiringV3(t *testing.T) {
 	now := time.Now()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	const nodeURL = "http://node.example"
 
 	if !handler.nodeCapabilityExpiringV3(nodeURL, now) {
@@ -173,8 +175,9 @@ func TestRefreshStaleNodeCapabilitiesV3RefreshesOnlyDueNodes(t *testing.T) {
 	}))
 	defer fresh.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = enumeratingNodePlannerV3{urls: []string{stale.URL, fresh.URL}}
 	handler.v3NodeCapabilities = map[string]v3NodeCapabilityCache{
 		fresh.URL: {expiresAt: time.Now().Add(v3NodeCapabilityTTL)},

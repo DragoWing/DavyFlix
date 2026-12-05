@@ -76,7 +76,7 @@ func assertLocalStreamRouteV3(t *testing.T, response playback.DecisionResponseV3
 // the local transcode spawn, even when a spawn is gated shut.
 func TestStartPlaybackV3LocalDirectDoesNotWaitForTransportReadiness(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 
@@ -105,7 +105,7 @@ func TestStartPlaybackV3LocalProgressiveDoesNotWaitForTransportReadiness(t *test
 	file := v3HandlerFixtureFile(t)
 	file.Container = "mkv"
 	file.FilePath = writePlaybackTestMediaFile(t, "movie.mkv")
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}

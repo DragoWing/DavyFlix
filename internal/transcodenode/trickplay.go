@@ -92,7 +92,7 @@ func (s *Server) handleTrickplayExtract(w http.ResponseWriter, r *http.Request) 
 		writeTrickplayError(w, http.StatusBadRequest, trickplay.ExtractError{Reason: trickplayInvalidRequest, Message: "a sheets request of samples is required"})
 		return
 	}
-	approvedInput, releaseInput, approved := s.approveInput(w, r, req.Input, req.SourceGrant)
+	approvedInput, releaseInput, approved := s.approveRequestInput(w, r, req.Input, req.SourceGrant)
 	if !approved {
 		return
 	}

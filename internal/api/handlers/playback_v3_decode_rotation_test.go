@@ -171,7 +171,7 @@ func newDecodeRotationFixture(t *testing.T, opt decodeRotationOptions) *decodeRo
 		source.LastDeliveredAt = &delivered
 	}
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	decodeBeforeFFmpeg := writePlaybackTestFFmpegDecodeFailureBeforeManifest(t)
 	rejectAfterFFmpeg := writePlaybackTestFFmpegRejectAfterManifest(t)
 	failingFFmpeg := writePlaybackTestFFmpegAlwaysFailing(t)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -577,8 +578,8 @@ func newManifestToneMapFailoverHandler(
 			config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 			config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
 		}},
-		JWTSecret: "test-secret",
-		tm:        playback.NewTranscodeManager(),
+		JWTSecret: "test-secret", NodeKeys: nodeauthtest.SameKey("test-secret"),
+		tm: keyedTestTranscodeManager(),
 	}
 	if !localFallback {
 		requireCompatWorkerRouting(handler)

@@ -71,7 +71,7 @@ func TestDeferredProbeRunsDefaultAudioReconciliation(t *testing.T) {
 		AudioTracks:                planTime,
 	}
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
@@ -216,7 +216,7 @@ func TestDeferredProbeReconcilePreservesExplicitSelection(t *testing.T) {
 		AudioTracks:                planTime,
 	}
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())

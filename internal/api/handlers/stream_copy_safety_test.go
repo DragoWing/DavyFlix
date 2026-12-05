@@ -17,6 +17,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // copySafetyStreamFile builds an H.264 file on disk with an optional persisted
@@ -270,8 +272,9 @@ func TestHandleTranscodeServe_RefusesRevivingACopyUnsafeHLSRecipe(t *testing.T) 
 				file := copySafetyStreamFile(t, &unsafe)
 
 				sessionMgr := playback.NewSessionManager(0, 0)
-				handler := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+				handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 				handler.JWTSecret = secret
+				handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 
 				sessionID := "lost-hls-" + route.name + "-" + executor.name
 				card := copySafetyHLSCard(sessionID, file.ID, executor.nodeURL)
@@ -308,8 +311,9 @@ func TestHandleTranscodeServe_UndecidedRevivalIsRacedAndKnownUnsafeIsRefused(t *
 
 		sessionMgr := playback.NewSessionManager(0, 0)
 		racer := &recordingCopySafetyRacer{}
-		handler := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+		handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 		handler.JWTSecret = secret
+		handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 		handler.CopySafetyRacer = racer
 
 		rr := httptest.NewRecorder()
@@ -331,8 +335,9 @@ func TestHandleTranscodeServe_UndecidedRevivalIsRacedAndKnownUnsafeIsRefused(t *
 		file := copySafetyStreamFile(t, nil)
 
 		sessionMgr := playback.NewSessionManager(0, 0)
-		handler := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+		handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 		handler.JWTSecret = secret
+		handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 		handler.CopySafetyRacer = &recordingCopySafetyRacer{knownUnsafe: true}
 
 		rr := httptest.NewRecorder()

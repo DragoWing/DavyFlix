@@ -34,7 +34,7 @@ func reconcileFixture(t *testing.T, session *playback.Session, record *playback.
 	copy := *session
 	manager.RegisterReconstructed(&copy)
 
-	handler := NewPlaybackHandler(manager, verifiedFileResolver{file: verified})
+	handler := newKeyedPlaybackHandler(manager, verifiedFileResolver{file: verified})
 	if err := handler.PlanStoreV3.SaveAttempt(context.Background(), *record); err != nil {
 		t.Fatalf("save attempt: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestDeferredInventoryAdoptionPublishesRealTracksInPlace(t *testing.T) {
 			{Index: 4, Codec: "subrip", Language: "eng", Default: true},
 		},
 	}
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	if err := manager.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)
@@ -609,7 +609,7 @@ func TestReconcileProbeBeforeRegistrationDefersToAttach(t *testing.T) {
 		MediaFileID: 13,
 	}
 	manager.RegisterReconstructed(session)
-	handler := NewPlaybackHandler(manager, verifiedFileResolver{file: &models.MediaFile{ID: 13}})
+	handler := newKeyedPlaybackHandler(manager, verifiedFileResolver{file: &models.MediaFile{ID: 13}})
 	// No attempt saved: the attach hook must no-op instead of erroring.
 	handler.reconcilePendingAudioStartup(context.Background(), session.ID)
 

@@ -57,7 +57,7 @@ func TestStartResolvesBurnInAndPreferredAudioOnFirstPlan(t *testing.T) {
 	seed(settingskeys.PlaybackSubtitleMode, "always")
 
 	file := subtitleBurnInFixtureFileV3(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
@@ -203,7 +203,7 @@ func seedPlaybackSubtitlePreferenceV3(t *testing.T, store userstore.UserStore, k
 
 func subtitleResolverHandlerV3(t *testing.T, store userstore.UserStore, file *models.MediaFile) *PlaybackHandler {
 	t.Helper()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	return handler
 }
@@ -252,7 +252,7 @@ func TestStartExplicitSubtitleIndexWinsOverStoredAlways(t *testing.T) {
 		{Index: 4, Language: "eng", Codec: "hdmv_pgs_subtitle"},
 	}
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
@@ -350,7 +350,7 @@ func TestStartExplicitSubtitleOffWinsOverStoredAlways(t *testing.T) {
 	// explicit off must prevent both.
 	file := subtitleBurnInFixtureFileV3(t)
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{

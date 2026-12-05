@@ -40,7 +40,7 @@ func TestSuppress5xxSkipsNodeOnNextStart(t *testing.T) {
 		{ID: 1, URL: node.URL, Enabled: true, Healthy: true},
 		{ID: 2, URL: sibling.URL, Enabled: true, Healthy: true},
 	})
-	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool)}
+	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool), NodeKeys: testNodeKeys}
 
 	req := transcodenode.TranscodeStartRequest{InputPath: "/media/a.mkv"}
 	_, status, _ := h.startRemotePlaybackTransport(context.Background(), node.URL, req)
@@ -68,7 +68,7 @@ func TestSuppressIgnores4xx(t *testing.T) {
 
 	pool := nodepool.NewTranscodePool()
 	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: node.URL, Enabled: true, Healthy: true}})
-	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool)}
+	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool), NodeKeys: testNodeKeys}
 
 	_, status, _ := h.startRemotePlaybackTransport(context.Background(), node.URL, transcodenode.TranscodeStartRequest{InputPath: "/media/a.mkv"})
 	if status != http.StatusBadRequest {
@@ -88,7 +88,7 @@ func TestSuppressIgnoresParentCancellation(t *testing.T) {
 
 	pool := nodepool.NewTranscodePool()
 	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: node.URL, Enabled: true, Healthy: true}})
-	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool)}
+	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool), NodeKeys: testNodeKeys}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -105,7 +105,7 @@ func TestSuppressConnectionRefused(t *testing.T) {
 	// Nothing listens on this port: dial refused, a genuine transport failure.
 	pool := nodepool.NewTranscodePool()
 	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: "http://127.0.0.1:1", Enabled: true, Healthy: true}})
-	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool)}
+	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool), NodeKeys: testNodeKeys}
 
 	_, _, err := h.startRemotePlaybackTransport(context.Background(), "http://127.0.0.1:1", transcodenode.TranscodeStartRequest{InputPath: "/media/a.mkv"})
 	if err == nil {
@@ -135,7 +135,7 @@ func TestSuppressBodyReadTimeoutSuppresses(t *testing.T) {
 	// surfaces (no *url.Error wrapper) — with a live parent.
 	pool := nodepool.NewTranscodePool()
 	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: "http://tc-stalled", Enabled: true, Healthy: true}})
-	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool)}
+	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool), NodeKeys: testNodeKeys}
 
 	h.suppressUnhealthyTranscodeNode("http://tc-stalled", 0, context.Background(), context.DeadlineExceeded)
 	if !pool.SuppressedForTest("http://tc-stalled") {
@@ -158,7 +158,7 @@ func TestSuppressBodyTruncatedNoSuppress(t *testing.T) {
 
 	pool := nodepool.NewTranscodePool()
 	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: node.URL, Enabled: true, Healthy: true}})
-	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool)}
+	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool), NodeKeys: testNodeKeys}
 
 	_, _, err := h.startRemotePlaybackTransport(context.Background(), node.URL, transcodenode.TranscodeStartRequest{InputPath: "/media/a.mkv"})
 	if err == nil {
@@ -175,7 +175,7 @@ func TestSuppressRecoveryThenStaleFailure(t *testing.T) {
 	// is refused; a fresh failure carrying the new epoch suppresses again.
 	pool := nodepool.NewTranscodePool()
 	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: "http://tc-epoch", Enabled: true, Healthy: true}})
-	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool)}
+	h := &PlaybackHandler{NodePlanner: nodePoolForSuppression(t, pool), NodeKeys: testNodeKeys}
 
 	admitted := h.transcodeRecoveryEpoch("http://tc-epoch")
 	h.suppressUnhealthyTranscodeNodeStatus("http://tc-epoch", admitted, http.StatusInternalServerError)

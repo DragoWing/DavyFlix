@@ -76,7 +76,7 @@ func TestPlaybackAliasLookupFailureWritesNoProgress(t *testing.T) {
 		Resolution: "1080p",
 		Duration:   1800,
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.EpisodeAliasLookup = &fakeEpisodeAliasLookup{err: errors.New("temporary lookup failure")}
 	session := &playback.Session{
@@ -111,7 +111,7 @@ func TestPlaybackAliasFileWritesCanonicalProgressAndHistory(t *testing.T) {
 		Resolution: "1080p",
 		Duration:   1800,
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.EpisodeAliasLookup = &fakeEpisodeAliasLookup{canonical: canonical, found: true}
 	session := &playback.Session{

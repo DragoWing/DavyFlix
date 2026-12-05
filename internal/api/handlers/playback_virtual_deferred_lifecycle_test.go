@@ -68,7 +68,7 @@ func newDeferredLifecycleFixture(t *testing.T, fileID int, candidateURI string) 
 		AudioTracks:                []models.AudioTrack{{Codec: "aac", Channels: 2, Language: "eng", Default: true}},
 	}
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -789,7 +789,7 @@ func TestDeferredProbePublishCoalescesStaleFileID(t *testing.T) {
 		t.Fatalf("SetVirtualProbeOutcome: %v", err)
 	}
 	resolver := &syncPlaybackFileResolver{file: fileB}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -863,7 +863,7 @@ func TestDeferredProbePublishOverflowRescansAllSessions(t *testing.T) {
 	const total = virtualDeferredPublishPendingCap + 3
 	manager := playback.NewSessionManager(0, 0)
 	resolver := &syncPlaybackFileResolver{file: models.MediaFile{ID: 1, Container: "virtual", CodecVideo: "h264", Resolution: "1080p", Duration: 3600}}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
@@ -1235,7 +1235,7 @@ func TestDeferredProbePublishSameFileSessionsTargeted(t *testing.T) {
 		SubtitleTracks:             []models.SubtitleTrack{{Codec: "subrip", Language: "eng"}},
 	}
 	resolver := &syncPlaybackFileResolver{file: file}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
@@ -2552,7 +2552,7 @@ func TestDeferredProbeReplacementShedsWhenEffectiveRowUnresolved(t *testing.T) {
 		ID: 700, ContentID: "movie-shed", FilePath: uri, VirtualOwnerInstallationID: 5,
 		AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 2, Language: "eng", Default: true}},
 	}
-	handler := NewPlaybackHandler(manager, idKeyedPlaybackFileResolver{rows: map[int]*models.MediaFile{700: rowA}})
+	handler := newKeyedPlaybackHandler(manager, idKeyedPlaybackFileResolver{rows: map[int]*models.MediaFile{700: rowA}})
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
@@ -3024,7 +3024,7 @@ func TestDeferredProbeSaturatedAdmissionRecoversMovedBinding(t *testing.T) {
 		t.Fatalf("SetEffectiveMediaFileID: %v", err)
 	}
 
-	handler := NewPlaybackHandler(manager, idKeyedPlaybackFileResolver{rows: map[int]*models.MediaFile{
+	handler := newKeyedPlaybackHandler(manager, idKeyedPlaybackFileResolver{rows: map[int]*models.MediaFile{
 		850: {ID: 850, ContentID: "movie-shed-saturated", FilePath: uri, VirtualOwnerInstallationID: 5},
 		851: {ID: 851, ContentID: "movie-shed-saturated", FilePath: uri, VirtualOwnerInstallationID: 5},
 		852: {ID: 852, ContentID: "movie-shed-saturated", FilePath: uri, VirtualOwnerInstallationID: 5},

@@ -70,7 +70,7 @@ func TestStartPlaybackDefersTrackInventoryUntilPostCommitPush(t *testing.T) {
 	// exact row it probed. The row is mutex-guarded because the evidence write
 	// mutates it while the publish reads it.
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -204,7 +204,7 @@ func TestDeferredInventorySpawnedAfterSameReleaseTransientRetry(t *testing.T) {
 	source.ProbeUpdatedAt = nil
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: source})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
@@ -358,7 +358,7 @@ func TestDeferredProbeFailureEndsLoadingViaPushAndPoll(t *testing.T) {
 	source.ProbeUpdatedAt = nil
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: source})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -458,7 +458,7 @@ func TestDeferredProbePendingThenVerifiedPollTransitions(t *testing.T) {
 
 	manager := playback.NewSessionManager(0, 0)
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -554,7 +554,7 @@ func TestSaturatedGateDefersProbeInsteadOfProbingOnRequestPath(t *testing.T) {
 
 	manager := playback.NewSessionManager(0, 0)
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -651,7 +651,7 @@ func TestDeferredProbeOutcomeFencedByCandidateBinding(t *testing.T) {
 	if err := manager.SetVirtualSource(session.ID, "virtual://movie/tt-fence?result=old", 5); err != nil {
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
-	h := NewPlaybackHandler(manager)
+	h := newKeyedPlaybackHandler(manager)
 
 	// Capture the live binding generation the way admission does, so the fence
 	// checks the candidate and generation together.
@@ -696,7 +696,7 @@ func TestVerifiedInventoryServesEmptyAudioAsArrayNotNull(t *testing.T) {
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 	resolver := &syncPlaybackFileResolver{file: row}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
 	handler.ServiceContext = serviceCtx
@@ -747,7 +747,7 @@ func TestDeferredProbeCommitsAudioAndPollServesIt(t *testing.T) {
 
 	manager := playback.NewSessionManager(0, 0)
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -858,7 +858,7 @@ func TestPlaceholderInventoryServesCarriedAudio(t *testing.T) {
 	}
 
 	resolver := &syncPlaybackFileResolver{file: row}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
 	handler.ServiceContext = serviceCtx
@@ -919,7 +919,7 @@ func newDeferredInventoryReloadFixture(t *testing.T, fileID int) *deferredInvent
 	probedAt := time.Now().UTC()
 	manager := playback.NewSessionManager(0, 0)
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", "")

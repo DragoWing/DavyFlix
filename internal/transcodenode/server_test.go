@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -178,15 +177,13 @@ func newTestServer(t *testing.T) *Server {
 	cfg.Download.ArtifactDir = filepath.Join(cfg.Playback.TranscodeDir, downloadprepare.ArtifactDirectoryName)
 	w.SetConfigForTest(cfg)
 	return &Server{
-		watcher:                   w,
-		runtime:                   w,
-		inputPaths:                allowInputPaths{},
-		transcodeDir:              cfg.Playback.TranscodeDir,
-		artifactRoot:              filepath.Join(cfg.Playback.TranscodeDir, downloadprepare.ArtifactDirectoryName),
-		sessions:                  make(map[string]*playback.TranscodeSession),
-		progressiveRemuxes:        make(map[string]progressiveRemuxRequest),
-		stoppedProgressiveRemuxes: make(map[string]time.Time),
-		lastAccess:                make(map[string]time.Time),
+		runtime:      w,
+		nodeKey:      testSecret,
+		opener:       &pathSources{},
+		transcodeDir: cfg.Playback.TranscodeDir,
+		artifactRoot: filepath.Join(cfg.Playback.TranscodeDir, downloadprepare.ArtifactDirectoryName),
+		sessions:     make(map[string]*playback.TranscodeSession),
+		lastAccess:   make(map[string]time.Time),
 	}
 }
 
@@ -224,7 +221,7 @@ func useFakeFFmpeg(t *testing.T, server *Server, script string) string {
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	server.watcher.Config().Playback.FFmpegPath = path
+	watcherOf(server).Config().Playback.FFmpegPath = path
 	return path
 }
 
@@ -244,7 +241,7 @@ func toneMapFFmpegScript(body string) string {
 func useToneMapFFmpeg(t *testing.T, server *Server, body string) {
 	t.Helper()
 	ffmpegPath := useFakeFFmpeg(t, server, toneMapFFmpegScript(body))
-	server.watcher.Config().Playback.HWAccel = playback.HWAccelNone
+	watcherOf(server).Config().Playback.HWAccel = playback.HWAccelNone
 	writeNodeToneMapFFprobe(t, ffmpegPath, nodeToneMapTrack())
 }
 
@@ -305,7 +302,7 @@ func blockReceiptRemoval(t *testing.T, outputPath string) {
 
 func jsonRequest(t *testing.T, path string, body any) *http.Request {
 	t.Helper()
-	data, err := json.Marshal(body)
+	data, err := json.Marshal(withSourceGrant(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,6 +314,24 @@ func postStartRequest(t *testing.T, server *Server, body any) *httptest.Response
 	recorder := httptest.NewRecorder()
 	server.handleStart(recorder, jsonRequest(t, "/transcode/start", body))
 	return recorder
+}
+
+// withSourceGrant grants a typed job its input path, as the core grants every
+// job it dispatches (the test opener reads a grant as the path it names).
+func withSourceGrant(body any) any {
+	switch req := body.(type) {
+	case TranscodeStartRequest:
+		if req.SourceGrant == "" && !strings.HasPrefix(req.InputPath, "http") {
+			req.SourceGrant = req.InputPath
+		}
+		return req
+	case downloadprepare.Request:
+		if req.SourceGrant == "" {
+			req.SourceGrant = req.InputPath
+		}
+		return req
+	}
+	return body
 }
 
 func postPrepare(t *testing.T, server *Server, body any) *httptest.ResponseRecorder {
@@ -432,7 +447,7 @@ func TestToneMapExecutionEndpointsRejectLiveMetadataBeforeFFmpeg(t *testing.T) {
 					if err := os.WriteFile(probePath, []byte("#!/bin/sh\n"+validation.probeBody+"\n"), 0o755); err != nil {
 						t.Fatal(err)
 					}
-					server.watcher.Config().Playback.HWAccel = playback.HWAccelNone
+					watcherOf(server).Config().Playback.HWAccel = playback.HWAccelNone
 					revision := nodeToneMapRevision(size)
 
 					var recorder *httptest.ResponseRecorder
@@ -656,10 +671,10 @@ func withNodeRouteParams(req *http.Request, values map[string]string) *http.Requ
 func TestHandleDownloadPrepareKeepsStartupArtifactRootAcrossReload(t *testing.T) {
 	server := newTestServer(t)
 	artifactDir := server.artifactRoot
-	server.watcher.Config().Download.ArtifactDir = t.TempDir()
-	server.watcher.Config().Playback.TranscodeDir = t.TempDir()
+	watcherOf(server).Config().Download.ArtifactDir = t.TempDir()
+	watcherOf(server).Config().Playback.TranscodeDir = t.TempDir()
 	useFakeFFmpeg(t, server, "#!/bin/sh\nfor last; do :; done\nprintf artifact > \"$last\"\n")
-	server.watcher.Config().Playback.HWAccel = "none"
+	watcherOf(server).Config().Playback.HWAccel = "none"
 	outputPath := filepath.Join(artifactDir, "artifact-1.mp4")
 	rr := postPrepare(t, server, downloadprepare.Request{
 		ArtifactID: "artifact-1", InputPath: "/media/movie.mkv",
@@ -773,7 +788,7 @@ func TestHandleDownloadPrepareReceiptInvalidationFailurePreservesExistingArtifac
 	server := newTestServer(t)
 	inputPath, size := writeNodeSource(t, "source")
 	useFakeFFmpeg(t, server, toneMapFFmpegScript("for last; do :; done\nprintf newbytes > \"$last\"\n"))
-	server.watcher.Config().Playback.HWAccel = playback.HWAccelNone
+	watcherOf(server).Config().Playback.HWAccel = playback.HWAccelNone
 	outputPath := writeArtifact(t, server, "artifact-invalidation.mp4", "oldbytes")
 	blockReceiptRemoval(t, outputPath)
 	recorder := postPrepare(t, server, toneMapPrepareRequest("artifact-invalidation", inputPath, tonemap.SourceRevision{MediaFileID: 1, FileSize: size}))
@@ -947,7 +962,7 @@ func TestHandleDownloadPrepareOptimisticReuseWaitsForInFlightReplacement(t *test
 func TestSessionOutputDirKeepsStartupPathAcrossReload(t *testing.T) {
 	server := newTestServer(t)
 	startupDir := server.transcodeDir
-	server.watcher.Config().Playback.TranscodeDir = t.TempDir()
+	watcherOf(server).Config().Playback.TranscodeDir = t.TempDir()
 
 	if got, want := server.sessionOutputDir("session-1"), filepath.Join(startupDir, "session-1"); got != want {
 		t.Fatalf("session output dir = %q, want startup path %q", got, want)
@@ -1087,11 +1102,10 @@ func TestValidateKeyframePlaylistAttestation(t *testing.T) {
 // anything runs.
 func TestHandleStartAndPrepareRejectInvalidRequests(t *testing.T) {
 	for _, test := range []struct {
-		name         string
-		prepare      bool
-		catalogPaths bool
-		artifactDir  string // relative to the transcode root; empty keeps the default
-		body         any
+		name        string
+		prepare     bool
+		artifactDir string // relative to the transcode root; empty keeps the default
+		body        any
 	}{
 		{name: "start with unversioned source audio recipe", body: TranscodeStartRequest{
 			SessionID: "unversioned-downmix", InputPath: "/media/movie.mkv",
@@ -1122,8 +1136,8 @@ func TestHandleStartAndPrepareRejectInvalidRequests(t *testing.T) {
 				SessionID: "prepared", InputPath: "/media/movie.mkv",
 				TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
 			}},
-		{name: "start with unapproved input path", catalogPaths: true,
-			body: json.RawMessage(`{"session_id":"unsafe-input","input_path":"http://example.test/movie.mkv"}`)},
+		{name: "start without a source grant",
+			body: json.RawMessage(`{"session_id":"unsafe-input","input_path":"http://example.test/movie.mkv","target_codec_video":"h264","target_codec_audio":"aac","segment_duration":2}`)},
 		{name: "prepare with partial stereo downmix recipe", prepare: true, body: downloadprepare.Request{
 			ArtifactID: "artifact-unversioned-downmix", InputPath: "/media/movie.mkv",
 			TargetCodecAudio: "aac", SourceAudioChannels: 6,
@@ -1135,9 +1149,6 @@ func TestHandleStartAndPrepareRejectInvalidRequests(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			server := newTestServer(t)
-			if test.catalogPaths {
-				server.inputPaths = NewCatalogPathAuthorizer(staticCatalogPaths{})
-			}
 			if test.artifactDir != "" {
 				server.artifactRoot = filepath.Join(server.transcodeDir, test.artifactDir)
 			}
@@ -1246,7 +1257,7 @@ func TestHandleDownloadPrepareTrackingDoesNotBlockAndRemovesAfterTrack(t *testin
 	tracker := newBlockingSessionTracker()
 	server.tracker = tracker
 	useFakeFFmpeg(t, server, "#!/bin/sh\nfor last; do :; done\ntouch \"$last\"\n")
-	server.watcher.Config().Playback.HWAccel = "none"
+	watcherOf(server).Config().Playback.HWAccel = "none"
 	req := jsonRequest(t, "/downloads/prepare", downloadprepare.Request{
 		ArtifactID: "artifact-tracking", InputPath: "/media/movie.mkv",
 		TargetCodecVideo: "copy", TargetCodecAudio: "copy", AudioTrackIndex: -1,
@@ -1294,7 +1305,7 @@ func TestHandleDownloadPrepareTrackingDoesNotBlockAndRemovesAfterTrack(t *testin
 func TestDownloadArtifactRoutesServeRangeAndDeleteNodeLocalFile(t *testing.T) {
 	server := newTestServer(t)
 	root := server.artifactRoot
-	if want := filepath.Join(server.watcher.Config().Playback.TranscodeDir, downloadprepare.ArtifactDirectoryName); root != want {
+	if want := filepath.Join(watcherOf(server).Config().Playback.TranscodeDir, downloadprepare.ArtifactDirectoryName); root != want {
 		t.Fatalf("artifact root = %q, want %q", root, want)
 	}
 	if _, protected := server.activeSessionIDs()[downloadprepare.ArtifactDirectoryName]; !protected {
@@ -1485,303 +1496,17 @@ func signCard(t *testing.T, card playback.RecipeCard) string {
 	return tok
 }
 
-func TestHandleProgressiveRemuxHeadDoesNotStartFFmpeg(t *testing.T) {
-	server := newTestServer(t)
-	server.nodeRowID = func() (int, bool) { return 11, true }
-	mediaPath, _ := writeNodeSource(t, "source")
-	ffmpegMarker := filepath.Join(t.TempDir(), "ffmpeg-ran")
-	useFakeFFmpeg(t, server, "#!/bin/sh\ntouch \""+ffmpegMarker+"\"\n")
-	claims := progressiveRemuxClaims("playback-head", mediaPath, "transport-head")
-	claims.TranscodeNode = "http://registered-node"
-	card := playback.RecipeCardFromClaims(&claims)
-	server.SetRecipeStore(&stubRecipeStore{card: &card, ok: true})
-	recorder := httptest.NewRecorder()
-
-	server.handleRemux(recorder, remuxRequest(t, http.MethodHead, claims))
-
-	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "video/mp4" {
-		t.Fatalf("response = %d content-type %q", recorder.Code, recorder.Header().Get("Content-Type"))
-	}
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs = %d, want no FFmpeg start", got)
-	}
-	if _, err := os.Stat(ffmpegMarker); !os.IsNotExist(err) {
-		t.Fatalf("HEAD invoked ffmpeg: %v", err)
-	}
-
-	server.SetRecipeStore(&stubRecipeStore{})
-	stoppedRecorder := httptest.NewRecorder()
-
-	server.handleRemux(stoppedRecorder, remuxRequest(t, http.MethodHead, claims))
-
-	if stoppedRecorder.Code != http.StatusGone {
-		t.Fatalf("stopped HEAD status = %d, want 410", stoppedRecorder.Code)
-	}
-	if _, err := os.Stat(ffmpegMarker); !os.IsNotExist(err) {
-		t.Fatalf("stopped HEAD invoked ffmpeg: %v", err)
-	}
-}
-
-func TestProgressiveRemuxRunsOnThisNodeRejectsDifferentNodeID(t *testing.T) {
-	server := newTestServer(t)
-	server.nodeRowID = func() (int, bool) { return 12, true }
-
-	claims := &streamtoken.Claims{
-		TranscodeNode:          "http://same-node-url",
-		RoutingExecutionNodeID: 11,
-	}
-	if server.progressiveRemuxRunsOnThisNode(claims) {
-		t.Fatal("progressive remux accepted a token bound to a different node ID")
-	}
-	claims.RoutingExecutionNodeID = 0
-	if server.progressiveRemuxRunsOnThisNode(claims) {
-		t.Fatal("progressive remux accepted a token without a stable node ID")
-	}
-}
-
-func TestHandleProgressiveRemuxRejectsConcurrentRequest(t *testing.T) {
-	server := newTestServer(t)
-	server.nodeRowID = func() (int, bool) { return 11, true }
-	mediaPath, _ := writeNodeSource(t, "source")
-	ffmpegLog := filepath.Join(t.TempDir(), "ffmpeg.log")
-	useFakeFFmpeg(t, server, "#!/bin/sh\n"+
-		"case \" $* \" in *\" -i "+mediaPath+" \"*) printf 'invoked\\n' >> \""+ffmpegLog+"\";; esac\n"+
-		"printf node-remux-bytes\n")
-	claims := progressiveRemuxClaims("playback-concurrent", mediaPath, "transport-concurrent")
-	card := playback.RecipeCardFromClaims(&claims)
-	server.SetRecipeStore(&stubRecipeStore{card: &card, ok: true})
-	request := remuxRequest(t, http.MethodGet, claims)
-	firstWriter := newBlockingResponseWriter()
-	released := false
-	defer func() {
-		if !released {
-			close(firstWriter.releaseWrite)
-		}
-	}()
-	firstDone := make(chan struct{})
-	go func() {
-		server.handleRemux(firstWriter, request.Clone(request.Context()))
-		close(firstDone)
-	}()
-	waitCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	select {
-	case <-firstWriter.writeStarted:
-	case <-waitCtx.Done():
-		t.Fatal("first remux did not reach its response")
-	}
-
-	recorder := httptest.NewRecorder()
-	server.handleRemux(recorder, request.Clone(request.Context()))
-
-	if recorder.Code != http.StatusConflict {
-		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
-	}
-	if got := server.activeJobs.Load(); got != 1 {
-		t.Fatalf("active jobs = %d, want only the first remux", got)
-	}
-	close(firstWriter.releaseWrite)
-	released = true
-	select {
-	case <-firstDone:
-	case <-waitCtx.Done():
-		t.Fatal("first remux did not finish after response release")
-	}
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs after response = %d, want 0", got)
-	}
-	invocations, err := os.ReadFile(ffmpegLog)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Count(string(invocations), "invoked\n"); got != 1 {
-		t.Fatalf("ffmpeg invocations = %d, want 1; log = %q", got, invocations)
-	}
-}
-
-func TestHandleProgressiveRemuxRejectsProxyExecutionToken(t *testing.T) {
-	server := newTestServer(t)
-	claims := progressiveRemuxClaims("playback-1", "/media/movie.mkv", "transport-1")
-	claims.RoutingExecution = string(noderouting.ExecutionProxy)
-	claims.RoutingExecutionNodeID = 0
-	rr := httptest.NewRecorder()
-
-	server.handleRemux(rr, remuxRequest(t, http.MethodGet, claims))
-
-	if rr.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
-	}
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs = %d, want no FFmpeg start", got)
-	}
-}
-
-func TestHandleStopCancelsProgressiveRemux(t *testing.T) {
-	server := newTestServer(t)
-	tracker := &recordingSessionTracker{}
-	server.tracker = tracker
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	releaseHandler := make(chan struct{})
-	server.activeJobs.Add(1)
-	server.progressiveRemuxes["transport-1"] = progressiveRemuxRequest{
-		id: 1, playbackSessionID: "playback-1", cancel: cancel, done: done,
-	}
-	req := stopRequest("transport-1")
-	rr := httptest.NewRecorder()
-	waitCtx, cancelWait := context.WithTimeout(t.Context(), time.Second)
-	defer cancelWait()
-	go func() {
-		<-ctx.Done()
-		<-releaseHandler
-		server.activeJobs.Add(-1)
-		server.mu.Lock()
-		delete(server.progressiveRemuxes, "transport-1")
-		server.mu.Unlock()
-		close(done)
-	}()
-	stopDone := make(chan struct{})
-	go func() {
-		server.handleStop(rr, req)
-		close(stopDone)
-	}()
-
-	select {
-	case <-ctx.Done():
-	case <-waitCtx.Done():
-		t.Fatal("progressive remux was not canceled")
-	}
-	server.mu.RLock()
-	_, retained := server.progressiveRemuxes["transport-1"]
-	server.mu.RUnlock()
-	if !retained {
-		t.Fatal("stop discarded the progressive remux completion handle before its handler exited")
-	}
-	select {
-	case <-stopDone:
-		t.Fatal("stop returned before the progressive remux handler exited")
-	default:
-	}
-	close(releaseHandler)
-	select {
-	case <-stopDone:
-	case <-waitCtx.Done():
-		t.Fatal("stop did not return after the progressive remux handler exited")
-	}
-	if rr.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
-	}
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs after stop = %d, want 0", got)
-	}
-	// A running remux is tracked under the viewer's playback session id.
-	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
-	if len(tracker.removed) != 1 || tracker.removed[0] != "playback-1" {
-		t.Fatalf("removed sessions = %v, want playback session %q", tracker.removed, "playback-1")
-	}
-}
-
-func TestHandleStopReturnsUnavailableWhileProgressiveHandlerIsStuck(t *testing.T) {
-	server := newTestServer(t)
-	remuxCanceled := make(chan struct{})
-	done := make(chan struct{})
-	server.progressiveRemuxes["transport-stuck"] = progressiveRemuxRequest{
-		id: 1, playbackSessionID: "playback-stuck",
-		cancel: sync.OnceFunc(func() { close(remuxCanceled) }), done: done,
-	}
-	requestCtx, cancelRequest := context.WithCancel(t.Context())
-	waitCtx, cancelWait := context.WithTimeout(t.Context(), time.Second)
-	defer cancelWait()
-	req := withNodeRouteParams(httptest.NewRequest(http.MethodDelete, "/transcode/transport-stuck", nil).WithContext(requestCtx),
-		map[string]string{"session_id": "transport-stuck"})
-	rr := httptest.NewRecorder()
-	stopDone := make(chan struct{})
-	go func() {
-		server.handleStop(rr, req)
-		close(stopDone)
-	}()
-
-	select {
-	case <-remuxCanceled:
-	case <-waitCtx.Done():
-		t.Fatal("stop did not cancel the progressive remux")
-	}
-	cancelRequest()
-	select {
-	case <-stopDone:
-	case <-waitCtx.Done():
-		t.Fatal("stop did not return after its shutdown wait was canceled")
-	}
-	if rr.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, body = %s; want retryable shutdown failure", rr.Code, rr.Body.String())
-	}
-	server.mu.Lock()
-	delete(server.progressiveRemuxes, "transport-stuck")
-	server.mu.Unlock()
-	close(done)
-}
-
-func TestHandleStopReturnsUnavailableWhenProgressiveAuthorityDeleteFails(t *testing.T) {
-	const transportID = "transport-delete-failure"
-	server := newTestServer(t)
-	server.SetRecipeStore(&stubRecipeStore{
-		card: &playback.RecipeCard{SessionID: "playback-1", TranscodeTransportID: transportID, PlayMethod: playback.PlayRemux},
-		ok:   true, delErr: errors.New("redis is down"),
-	})
-	rr := httptest.NewRecorder()
-
-	server.handleStop(rr, stopRequest(transportID))
-
-	if rr.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, body = %s; want durable revocation failure", rr.Code, rr.Body.String())
-	}
-	server.mu.RLock()
-	fenced := server.stoppedProgressiveRemuxes[transportID].After(time.Now())
-	server.mu.RUnlock()
-	if !fenced {
-		t.Fatal("failed durable revocation did not retain the process-local stop fence")
-	}
-}
-
-func TestHandleStopDoesNotFenceOrdinaryHLSSession(t *testing.T) {
-	const sessionID = "hls-session"
-	server := newTestServer(t)
-	server.sessions[sessionID] = &playback.TranscodeSession{}
-	server.activeJobs.Store(1)
-	server.SetRecipeStore(&stubRecipeStore{
-		card: &playback.RecipeCard{SessionID: sessionID, PlayMethod: playback.PlayTranscode},
-		ok:   true,
-	})
-	rr := httptest.NewRecorder()
-
-	server.handleStop(rr, stopRequest(sessionID))
-
-	if rr.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
-	}
-	server.mu.RLock()
-	_, fenced := server.stoppedProgressiveRemuxes[sessionID]
-	server.mu.RUnlock()
-	if fenced {
-		t.Fatal("ordinary HLS teardown was retained in the progressive-remux fence map")
-	}
-}
-
 // A stop removes the tracker record under the transport id unless a progressive
 // remux is still running here: a native v3 HLS job is tracked under that id, not
 // its card's playback session id, and an ended remux already removed its own.
 func TestHandleStopRemovesTrackerRecordByTransportID(t *testing.T) {
 	const transportID = "playback-1-plan-transport"
-	remuxCard := nativeTransportCard("playback-1", transportID)
-	remuxCard.PlayMethod = playback.PlayRemux
 	for _, tc := range []struct {
 		name    string
 		card    *playback.RecipeCard
 		running bool
 	}{
 		{name: "native HLS transcode", card: nativeTransportCard("playback-1", transportID), running: true},
-		{name: "remux no longer running here", card: remuxCard},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := newTestServer(t)
@@ -1791,7 +1516,6 @@ func TestHandleStopRemovesTrackerRecordByTransportID(t *testing.T) {
 				server.sessions[transportID] = &playback.TranscodeSession{}
 				server.activeJobs.Store(1)
 			}
-			server.SetRecipeStore(&stubRecipeStore{card: tc.card, ok: true})
 			rr := httptest.NewRecorder()
 
 			server.handleStop(rr, stopRequest(transportID))
@@ -1805,336 +1529,6 @@ func TestHandleStopRemovesTrackerRecordByTransportID(t *testing.T) {
 				t.Fatalf("removed sessions = %v, want transport %q", tracker.removed, transportID)
 			}
 		})
-	}
-}
-
-func TestHandleProgressiveRemuxRefusesStoppedTransportAfterRestart(t *testing.T) {
-	server := newTestServer(t)
-	server.nodeRowID = func() (int, bool) { return 11, true }
-	mediaPath, _ := writeNodeSource(t, "source")
-	ffmpegLog := filepath.Join(t.TempDir(), "ffmpeg.log")
-	claims := progressiveRemuxClaims("playback-1", mediaPath, "transport-1")
-	card := playback.RecipeCardFromClaims(&claims)
-	store := &stubRecipeStore{card: &card, ok: true}
-	server.SetRecipeStore(store)
-	server.handleStop(httptest.NewRecorder(), stopRequest("transport-1"))
-
-	// A replacement process has no in-memory stop fence. The deleted durable
-	// authority must still reject the old token before FFmpeg can start.
-	restarted := newTestServer(t)
-	restarted.nodeRowID = func() (int, bool) { return 11, true }
-	useFakeFFmpeg(t, restarted, "#!/bin/sh\nprintf invoked > \""+ffmpegLog+"\"\n")
-	restarted.SetRecipeStore(store)
-	recorder := httptest.NewRecorder()
-
-	restarted.handleRemux(recorder, remuxRequest(t, http.MethodGet, claims))
-
-	if recorder.Code != http.StatusGone {
-		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
-	}
-	if _, err := os.Stat(ffmpegLog); !os.IsNotExist(err) {
-		t.Fatalf("stopped transport invoked ffmpeg: %v", err)
-	}
-}
-
-func TestHandleProgressiveRemuxWaitsForForceReloadGate(t *testing.T) {
-	server := newTestServer(t)
-	tracker := &recordingSessionTracker{}
-	server.tracker = tracker
-	server.nodeRowID = func() (int, bool) { return 11, true }
-	mediaPath, _ := writeNodeSource(t, "source")
-	useFakeFFmpeg(t, server, "#!/bin/sh\nprintf node-remux-bytes\n")
-	claims := progressiveRemuxClaims("playback-reload-gate", mediaPath, "transport-reload-gate")
-	card := playback.RecipeCardFromClaims(&claims)
-	storeHit := make(chan struct{}, 1)
-	server.SetRecipeStore(&stubRecipeStore{card: &card, ok: true, getHit: storeHit})
-	request := remuxRequest(t, http.MethodGet, claims)
-	recorder := httptest.NewRecorder()
-	done := make(chan struct{})
-	waitCtx, waitCancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer waitCancel()
-
-	server.reloadMu.Lock()
-	locked := true
-	defer func() {
-		if locked {
-			server.reloadMu.Unlock()
-		}
-	}()
-	go func() {
-		server.handleRemux(recorder, request)
-		close(done)
-	}()
-	select {
-	case <-storeHit:
-		t.Fatal("remux validated durable authority outside the force-reload gate")
-	case <-time.After(50 * time.Millisecond):
-	}
-	select {
-	case <-done:
-		t.Fatal("remux completed while force-reload gate was held")
-	default:
-	}
-	server.reloadMu.Unlock()
-	locked = false
-	select {
-	case <-storeHit:
-	case <-waitCtx.Done():
-		t.Fatal("remux did not validate durable authority after the force-reload gate opened")
-	}
-	select {
-	case <-done:
-	case <-waitCtx.Done():
-		t.Fatal("remux did not resume after force-reload gate was released")
-	}
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
-	}
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs after remux handler return = %d, want 0", got)
-	}
-	server.mu.RLock()
-	_, active := server.progressiveRemuxes[claims.TranscodeTransportID]
-	server.mu.RUnlock()
-	if active {
-		t.Fatal("completed remux handler remained registered")
-	}
-	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
-	if len(tracker.tracked) != 1 || tracker.tracked[0].SessionID != claims.SessionID {
-		t.Fatalf("tracked sessions = %#v, want viewer session %q", tracker.tracked, claims.SessionID)
-	}
-	if len(tracker.removed) != 1 || tracker.removed[0] != claims.SessionID {
-		t.Fatalf("removed sessions = %v, want viewer session %q", tracker.removed, claims.SessionID)
-	}
-}
-
-func TestForceReloadTeardownCancelsProgressiveRemux(t *testing.T) {
-	server := newTestServer(t)
-	server.tracker = newBlockingSessionTracker()
-	server.registeredNodeURL = func() (string, bool) { return "", false }
-	const transportID = "transport-force-reload"
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	releaseHandler := make(chan struct{})
-	server.activeJobs.Add(1)
-	server.progressiveRemuxes[transportID] = progressiveRemuxRequest{id: 1, cancel: cancel, done: done}
-	store := &stubRecipeStore{ok: true, card: &playback.RecipeCard{TranscodeTransportID: transportID}}
-	server.SetRecipeStore(store)
-	handlerExited := make(chan struct{})
-	go func() {
-		defer close(handlerExited)
-		<-ctx.Done()
-		<-releaseHandler
-		server.activeJobs.Add(-1)
-		server.mu.Lock()
-		delete(server.progressiveRemuxes, transportID)
-		server.mu.Unlock()
-		close(done)
-	}()
-	waitCtx, cancelWait := context.WithTimeout(t.Context(), time.Second)
-	defer cancelWait()
-	teardownResult := make(chan error, 1)
-	go func() {
-		teardownResult <- server.teardownForForceReload(waitCtx, "", 0)
-	}()
-
-	select {
-	case <-ctx.Done():
-	case <-waitCtx.Done():
-		t.Fatal("force reload did not cancel the progressive remux")
-	}
-	if got := server.activeJobs.Load(); got != 1 {
-		t.Fatalf("active jobs before handler exit = %d, want 1", got)
-	}
-	server.mu.RLock()
-	_, draining := server.progressiveRemuxes[transportID]
-	server.mu.RUnlock()
-	if !draining {
-		t.Fatal("force reload discarded the completion handle before the remux handler exited")
-	}
-	select {
-	case err := <-teardownResult:
-		t.Fatalf("force reload returned before the progressive remux handler exited: %v", err)
-	default:
-	}
-	close(releaseHandler)
-	select {
-	case err := <-teardownResult:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-waitCtx.Done():
-		t.Fatal("force reload did not return after the progressive remux handler exited")
-	}
-	<-handlerExited
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs after force reload = %d, want 0", got)
-	}
-	server.mu.RLock()
-	_, active := server.progressiveRemuxes[transportID]
-	fenced := server.stoppedProgressiveRemuxes[transportID].After(time.Now())
-	server.mu.RUnlock()
-	if active || !fenced {
-		t.Fatalf("force-reload state = active %t, fenced %t; want removed and fenced", active, fenced)
-	}
-	if len(store.deletes) != 1 || store.deletes[0] != transportID {
-		t.Fatalf("durable authority deletes = %v, want [%q]", store.deletes, transportID)
-	}
-	if len(store.revokedNodes) != 1 || store.revokedNodes[0] != server.tracker.NodeURL() {
-		t.Fatalf("node authority revocations = %v, want [%q]", store.revokedNodes, server.tracker.NodeURL())
-	}
-}
-
-func TestForceReloadTeardownRetainsUndrainedProgressiveRemuxForRetry(t *testing.T) {
-	server := newTestServer(t)
-	const transportID = "transport-force-reload-retry"
-	requestCtx, cancelRequest := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	cancelCalls := make(chan struct{}, 2)
-	server.progressiveRemuxes[transportID] = progressiveRemuxRequest{
-		id: 2,
-		cancel: func() {
-			cancelRequest()
-			cancelCalls <- struct{}{}
-		},
-		done: done,
-	}
-	waitCtx, cancelWait := context.WithTimeout(t.Context(), time.Second)
-	defer cancelWait()
-
-	firstCtx, cancelFirst := context.WithCancel(waitCtx)
-	firstResult := make(chan error, 1)
-	go func() {
-		firstResult <- server.teardownForForceReload(firstCtx, "", 0)
-	}()
-	select {
-	case <-cancelCalls:
-	case <-waitCtx.Done():
-		t.Fatal("first force reload did not cancel the remux")
-	}
-	cancelFirst()
-	select {
-	case err := <-firstResult:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("first force reload error = %v, want context canceled", err)
-		}
-	case <-waitCtx.Done():
-		t.Fatal("first force reload did not return after its wait was canceled")
-	}
-	server.mu.RLock()
-	_, retained := server.progressiveRemuxes[transportID]
-	server.mu.RUnlock()
-	if !retained {
-		t.Fatal("timed-out force reload discarded the remux completion handle")
-	}
-
-	retryResult := make(chan error, 1)
-	go func() {
-		retryResult <- server.teardownForForceReload(waitCtx, "", 0)
-	}()
-	select {
-	case <-cancelCalls:
-	case <-waitCtx.Done():
-		t.Fatal("force reload retry did not recapture the draining remux")
-	}
-	select {
-	case err := <-retryResult:
-		t.Fatalf("force reload retry returned before the remux drained: %v", err)
-	default:
-	}
-	server.mu.Lock()
-	delete(server.progressiveRemuxes, transportID)
-	server.mu.Unlock()
-	close(done)
-	select {
-	case err := <-retryResult:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-waitCtx.Done():
-		t.Fatal("force reload retry did not return after the remux drained")
-	}
-	select {
-	case <-requestCtx.Done():
-	default:
-		t.Fatal("force reload never canceled the remux request")
-	}
-}
-
-func TestForceReloadTeardownRevokesDormantProgressiveAuthorities(t *testing.T) {
-	server := newTestServer(t)
-	server.tracker = newBlockingSessionTracker()
-	server.nodeRowID = func() (int, bool) { return 84, true }
-	server.registeredNodeURL = func() (string, bool) { return "https://new-registered-node.example", true }
-	store := &stubRecipeStore{ok: true, card: &playback.RecipeCard{TranscodeTransportID: "dormant-transport"}}
-	server.SetRecipeStore(store)
-
-	if err := server.teardownForForceReload(t.Context(), "https://old-registered-node.example", 84); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(store.revokedNodeIDs, []int{84}) {
-		t.Fatalf("stable node authority revocations = %v, want [84]", store.revokedNodeIDs)
-	}
-
-	wantRevoked := []string{"https://old-registered-node.example", "https://new-registered-node.example"}
-	if !slices.Equal(store.revokedNodes, wantRevoked) {
-		t.Fatalf("node authority revocations = %v, want %v", store.revokedNodes, wantRevoked)
-	}
-	if len(store.deletes) != 0 {
-		t.Fatalf("dormant authority was unexpectedly enumerated: deletes = %v", store.deletes)
-	}
-}
-
-func TestForceReloadTeardownRetriesFailedPreviousURLRevocation(t *testing.T) {
-	server := newTestServer(t)
-	server.registeredNodeURL = func() (string, bool) { return "https://new-registered-node.example", true }
-	oldURL := "https://old-registered-node.example"
-	store := &stubRecipeStore{revokeErrs: map[string]error{oldURL: errors.New("redis unavailable")}}
-	server.SetRecipeStore(store)
-
-	if err := server.teardownForForceReload(t.Context(), oldURL, 0); err == nil {
-		t.Fatal("partial authority revocation unexpectedly succeeded")
-	}
-	delete(store.revokeErrs, oldURL)
-	if err := server.teardownForForceReload(t.Context(), "https://new-registered-node.example", 0); err != nil {
-		t.Fatalf("retry authority revocation: %v", err)
-	}
-
-	wantRevoked := []string{
-		oldURL, "https://new-registered-node.example",
-		oldURL, "https://new-registered-node.example",
-	}
-	if !slices.Equal(store.revokedNodes, wantRevoked) {
-		t.Fatalf("node authority revocations = %v, want %v", store.revokedNodes, wantRevoked)
-	}
-	if len(server.pendingAuthorityRevocations) != 0 {
-		t.Fatalf("pending authority revocations = %v, want none after retry", server.pendingAuthorityRevocations)
-	}
-}
-
-func TestForceReloadTeardownRetriesStableNodeIDAfterProcessRestart(t *testing.T) {
-	const nodeID = 84
-	store := &stubRecipeStore{revokeNodeIDErr: errors.New("redis unavailable")}
-	first := newTestServer(t)
-	first.nodeRowID = func() (int, bool) { return nodeID, true }
-	first.SetRecipeStore(store)
-
-	if err := first.teardownForForceReload(t.Context(), "", nodeID); err == nil {
-		t.Fatal("failed stable authority revocation unexpectedly succeeded")
-	}
-
-	// A replacement process has no pending in-memory revocations. Resolving the
-	// same stream_nodes row must nevertheless retry the durable generation.
-	store.revokeNodeIDErr = nil
-	restarted := newTestServer(t)
-	restarted.nodeRowID = func() (int, bool) { return nodeID, true }
-	restarted.SetRecipeStore(store)
-	if err := restarted.teardownForForceReload(t.Context(), "", nodeID); err != nil {
-		t.Fatalf("retry stable authority revocation after restart: %v", err)
-	}
-	if !slices.Equal(store.revokedNodeIDs, []int{nodeID, nodeID}) {
-		t.Fatalf("stable node authority revocations = %v, want [%d %d]", store.revokedNodeIDs, nodeID, nodeID)
 	}
 }
 
@@ -2223,6 +1617,7 @@ func TestReconstructionEndpointsClassifyExecutorDiscoveryFailure(t *testing.T) {
 			card.ToneMapSourceKind = tonemap.SourcePQ
 			card.ToneMapRecipeVersion = playback.TransformationHDRToSDRToneMapRecipeVersionV3
 			card.ToneMapSourceRevision = tonemap.SourceRevision{MediaFileID: 42, FileSize: 1}
+			coreOf(server).resolve(sid, resolutionOf(card))
 
 			params := map[string]string{"session_id": sid}
 			if endpoint == "segment" {
@@ -2297,52 +1692,6 @@ func (s *stubRecipeStore) RevokeNodeID(_ context.Context, nodeID int) error {
 	return s.revokeNodeIDErr
 }
 
-// When the forwarded token is recipe-less (jellycompat), the node consults the
-// recipe store. A miss or an incomplete recipe must yield a clean nil (404) with
-// no ffmpeg spawn — these assert the resolve guards without needing ffmpeg.
-func TestReconstructFromToken_JellycompatRecipeFetch(t *testing.T) {
-	const sid = "compat-sess-1"
-	recipeLessToken := func(t *testing.T) string {
-		return signCard(t, playback.RecipeCard{
-			SessionID:  sid,
-			UserID:     7,
-			PlayMethod: playback.PlayTranscode,
-			InputPath:  "/media/movie.mkv",
-		})
-	}
-
-	t.Run("store miss -> nil", func(t *testing.T) {
-		s := newTestServer(t)
-		store := &stubRecipeStore{ok: false}
-		s.SetRecipeStore(store)
-		if got, _ := s.reconstructFromToken(requestWithToken(sid, recipeLessToken(t)), sid, 5); got != nil {
-			t.Fatalf("expected nil on store miss, got %v", got)
-		}
-		if store.hits != 1 {
-			t.Fatalf("recipe store consulted %d times, want 1", store.hits)
-		}
-	})
-
-	t.Run("incomplete fetched recipe -> nil", func(t *testing.T) {
-		s := newTestServer(t)
-		// Right session id but missing encode params: must not spawn.
-		s.SetRecipeStore(&stubRecipeStore{ok: true, card: &playback.RecipeCard{SessionID: sid, PlayMethod: playback.PlayTranscode}})
-		if got, _ := s.reconstructFromToken(requestWithToken(sid, recipeLessToken(t)), sid, 5); got != nil {
-			t.Fatalf("expected nil for incomplete fetched recipe, got %v", got)
-		}
-	})
-
-	t.Run("fetched recipe for wrong session -> nil", func(t *testing.T) {
-		s := newTestServer(t)
-		s.SetRecipeStore(&stubRecipeStore{ok: true, card: &playback.RecipeCard{
-			SessionID: "other", PlayMethod: playback.PlayTranscode, SegmentDuration: 6, TargetCodecVideo: "h264",
-		}})
-		if got, _ := s.reconstructFromToken(requestWithToken(sid, recipeLessToken(t)), sid, 5); got != nil {
-			t.Fatalf("expected nil for wrong-session recipe, got %v", got)
-		}
-	})
-}
-
 // nativeTransportCard is the shape central stores for a header-authenticated
 // remote transcode: the recipe is keyed by the plan-scoped TRANSPORT id the node
 // serves it under, which is not the playback session id.
@@ -2355,279 +1704,6 @@ func nativeTransportCard(sessionID, transportID string) *playback.RecipeCard {
 		TargetCodecVideo:     "h264",
 		TargetCodecAudio:     "aac",
 		SegmentDuration:      2,
-	}
-}
-
-// A header-authenticated attempt publishes no stream token, so nothing forwards
-// one to this node — the request that arrives after a node restart carries only
-// the static bearer that already authorized it. The stored recipe is then the
-// only reconstruct source, and it is keyed by the transport id in the URL, so
-// the node must accept the native (TranscodeTransportID) card shape too.
-func TestReconstructFromToken_TokenlessRebuildsFromTheStoredTransportRecipe(t *testing.T) {
-	const sessionID = "sess-tokenless-1"
-	const transportID = sessionID + "-plan1234-abcd1234"
-
-	s := newLoopingFFmpegServer(t)
-	store := &stubRecipeStore{ok: true, card: nativeTransportCard(sessionID, transportID)}
-	s.SetRecipeStore(store)
-
-	session, err := s.reconstructFromToken(requestWithToken(transportID, ""), transportID, 5)
-	if err != nil {
-		t.Fatalf("reconstructFromToken() error = %v", err)
-	}
-	if session == nil {
-		t.Fatal("tokenless request did not reconstruct; a node restart would 404 this session until the client replans")
-	}
-	defer func() { _ = session.CloseProcess() }()
-	if store.hits != 1 {
-		t.Fatalf("recipe store consulted %d times, want 1", store.hits)
-	}
-	if got := session.Opts().SessionID; got != transportID {
-		t.Fatalf("rebuilt session id = %q, want the transport id %q the node serves under", got, transportID)
-	}
-	if got := session.Opts().StartSegmentNumber; got != 5 {
-		t.Fatalf("rebuilt start segment = %d, want the segment the client is fetching", got)
-	}
-}
-
-func TestReconstructFromTokenKeepsSubtitleRenditionMetadata(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		change  func(*playback.RecipeCard)
-		hydrate bool
-	}{
-		{name: "matching record", change: func(c *playback.RecipeCard) { c.SubtitleRenditionTracks[0].Default = false }, hydrate: true},
-		{name: "different source", change: func(c *playback.RecipeCard) { c.SubtitleRenditionSource.Size++ }},
-		{name: "different track", change: func(c *playback.RecipeCard) { c.SubtitleRenditionTracks[0].TrackNumber++ }},
-		{name: "different owner", change: func(c *playback.RecipeCard) { c.UserID++ }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			const sessionID = "sess-rendition-metadata"
-			const transportID = sessionID + "-plan1234-abcd1234"
-			s := newLoopingFFmpegServer(t)
-			card := nativeTransportCard(sessionID, transportID)
-			card.SubtitleRendition = true
-			card.SubtitleRenditionSource = playback.SubtitleRenditionSource{Size: 100, ModTimeUnixNano: 10}
-			card.SubtitleRenditionTracks = []playback.SubtitleRenditionTrack{{StreamIndex: 2, TrackNumber: 3, Codec: "subrip", Name: "English forced", Language: "en", Forced: true, Default: true}}
-			stored := *card
-			stored.SubtitleRenditionTracks = slices.Clone(card.SubtitleRenditionTracks)
-			tc.change(&stored)
-			s.SetRecipeStore(&stubRecipeStore{ok: true, card: &stored})
-			session, err := s.reconstructFromToken(requestWithToken(transportID, signCard(t, *card)), transportID, 5)
-			if err != nil || session == nil {
-				t.Fatalf("reconstruct: %v, %v", session, err)
-			}
-			t.Cleanup(func() { _ = session.CloseProcess() })
-			want := playback.RecipeCardFromClaims(new(card.ToClaims())).SubtitleRenditionTracks
-			if tc.hydrate {
-				want = card.SubtitleRenditionTracks
-			}
-			opts := session.Opts()
-			if !slices.Equal(opts.SubtitleRenditionTracks, want) {
-				t.Fatalf("reconstructed rendition metadata = %+v, want %+v", opts.SubtitleRenditionTracks, want)
-			}
-			if opts.SubtitleRenditionSource != card.SubtitleRenditionSource {
-				t.Fatalf("reconstruction changed token source: %+v", opts.SubtitleRenditionSource)
-			}
-		})
-	}
-}
-
-// Without a recipe to rebuild from, a tokenless request is still a genuine
-// not-found: the node must never spawn ffmpeg on a guess.
-func TestReconstructFromToken_TokenlessWithoutARecipeIsNotFound(t *testing.T) {
-	const transportID = "sess-tokenless-2-plan1234-abcd1234"
-
-	t.Run("no recipe store wired", func(t *testing.T) {
-		s := newTestServer(t)
-		if got, _ := s.reconstructFromToken(requestWithToken(transportID, ""), transportID, 5); got != nil {
-			t.Fatalf("expected nil without a recipe store, got %v", got)
-		}
-	})
-
-	t.Run("store miss", func(t *testing.T) {
-		s := newTestServer(t)
-		store := &stubRecipeStore{ok: false}
-		s.SetRecipeStore(store)
-		if got, _ := s.reconstructFromToken(requestWithToken(transportID, ""), transportID, 5); got != nil {
-			t.Fatalf("expected nil on store miss, got %v", got)
-		}
-		if store.hits != 1 {
-			t.Fatalf("recipe store consulted %d times, want 1", store.hits)
-		}
-	})
-
-	t.Run("stored recipe for another transport", func(t *testing.T) {
-		s := newTestServer(t)
-		s.SetRecipeStore(&stubRecipeStore{ok: true, card: nativeTransportCard("sess-tokenless-2", "some-other-transport")})
-		if got, _ := s.reconstructFromToken(requestWithToken(transportID, ""), transportID, 5); got != nil {
-			t.Fatalf("expected nil for a recipe keyed to another transport, got %v", got)
-		}
-	})
-}
-
-// handleStop is a deliberate teardown, so it must drop the session's recipe to
-// stop a buffered/retrying post-restart request from reconstructing a brand-new
-// ffmpeg for an already-stopped session. A zero-value TranscodeSession needs no
-// ffmpeg or media file to Close, so this asserts the wiring without a real spawn.
-func TestHandleStop_DeletesRecipe(t *testing.T) {
-	const sid = "stop-sess-1"
-	s := newTestServer(t)
-	s.tracker = nodesessions.NewTracker(nil, "node-url", "node-name", nodeTypeTranscode)
-	store := &stubRecipeStore{}
-	s.SetRecipeStore(store)
-
-	s.sessions[sid] = &playback.TranscodeSession{}
-	s.activeJobs.Store(1)
-
-	rec := httptest.NewRecorder()
-	s.handleStop(rec, stopRequest(sid))
-
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("handleStop status = %d, want %d", rec.Code, http.StatusNoContent)
-	}
-	if len(store.deletes) != 1 || store.deletes[0] != sid {
-		t.Fatalf("recipe deletes = %v, want [%q]", store.deletes, sid)
-	}
-	if _, ok := s.sessions[sid]; ok {
-		t.Fatalf("session %q still registered after stop", sid)
-	}
-}
-
-// A stop that stalls on a hung node can run after the API has moved the
-// transport to another node and stored that node's card under the same
-// transport id. The stop deletes this node's own card, never the successor's.
-func TestHandleStop_KeepsRecipeMovedToAnotherNode(t *testing.T) {
-	const sid = "stop-moved-1"
-	for _, tc := range []struct {
-		name       string
-		nodeRowID  int
-		card       playback.RecipeCard
-		wantDelete bool
-	}{
-		{"own card", 1, playback.RecipeCard{TranscodeNodeURL: "http://old:9000", RoutingExecutionNodeID: 1}, true},
-		{"moved to another node", 1, playback.RecipeCard{TranscodeNodeURL: "http://new:9000", RoutingExecutionNodeID: 2}, false},
-		// Without a row id on the card a move cannot be told from a URL edit,
-		// so the stop deletes it as before.
-		{"card without a row id", 1, playback.RecipeCard{TranscodeNodeURL: "http://new:9000"}, true},
-		// A node deleted and added again gets a new row; the cards it issued
-		// before still name its URL.
-		{"node re-added under a new row", 3, playback.RecipeCard{TranscodeNodeURL: "http://old:9000", RoutingExecutionNodeID: 1}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newTestServer(t)
-			s.tracker = nodesessions.NewTracker(nil, "node-url", "node-name", nodeTypeTranscode)
-			s.nodeRowID = func() (int, bool) { return tc.nodeRowID, true }
-			s.registeredNodeURL = func() (string, bool) { return "http://old:9000", true }
-			card := tc.card
-			store := &stubRecipeStore{card: &card, ok: true}
-			s.SetRecipeStore(store)
-			s.sessions[sid] = &playback.TranscodeSession{}
-			s.activeJobs.Store(1)
-
-			r := httptest.NewRequest(http.MethodDelete, "/transcode/"+sid, nil)
-			rctx := chi.NewRouteContext()
-			rctx.URLParams.Add("session_id", sid)
-			r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
-			rec := httptest.NewRecorder()
-			s.handleStop(rec, r)
-
-			if rec.Code != http.StatusNoContent {
-				t.Fatalf("handleStop status = %d, want %d", rec.Code, http.StatusNoContent)
-			}
-			if deleted := len(store.deletes) == 1; deleted != tc.wantDelete {
-				t.Fatalf("recipe deletes = %v, want delete %v", store.deletes, tc.wantDelete)
-			}
-		})
-	}
-}
-
-// The node's registration can change while a job runs. A stop judges the
-// stored card against the identity the job was registered under, so a node
-// re-created under a new row and URL still deletes its own card, and one whose
-// registration is no longer resolved still keeps the card of the node the
-// transport moved to.
-func TestHandleStop_JudgesRecipeByTheIdentityTheJobStartedUnder(t *testing.T) {
-	const sid = "stop-started-as-1"
-	startedAs := playback.RecipeExecutor{NodeID: 1, NodeURL: "http://old:9000"}
-	for _, tc := range []struct {
-		name       string
-		currentID  int
-		currentURL string
-		card       playback.RecipeCard
-		wantDelete bool
-	}{
-		{"re-created under a new row and URL", 5, "http://alias:9000", playback.RecipeCard{TranscodeNodeURL: "http://old:9000", RoutingExecutionNodeID: 1}, true},
-		{"registration unresolved since, card moved", 0, "", playback.RecipeCard{TranscodeNodeURL: "http://new:9000", RoutingExecutionNodeID: 2}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newTestServer(t)
-			s.tracker = nodesessions.NewTracker(nil, "node-url", "node-name", nodeTypeTranscode)
-			s.nodeRowID = func() (int, bool) { return tc.currentID, tc.currentID > 0 }
-			s.registeredNodeURL = func() (string, bool) { return tc.currentURL, tc.currentURL != "" }
-			card := tc.card
-			store := &stubRecipeStore{card: &card, ok: true}
-			s.SetRecipeStore(store)
-			s.sessions[sid] = &playback.TranscodeSession{}
-			s.noteStartedAsLocked(sid, startedAs)
-			s.activeJobs.Store(1)
-
-			r := httptest.NewRequest(http.MethodDelete, "/transcode/"+sid, nil)
-			rctx := chi.NewRouteContext()
-			rctx.URLParams.Add("session_id", sid)
-			r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
-			rec := httptest.NewRecorder()
-			s.handleStop(rec, r)
-
-			if rec.Code != http.StatusNoContent {
-				t.Fatalf("handleStop status = %d, want %d", rec.Code, http.StatusNoContent)
-			}
-			if deleted := len(store.deletes) == 1; deleted != tc.wantDelete {
-				t.Fatalf("recipe deletes = %v, want delete %v", store.deletes, tc.wantDelete)
-			}
-			if _, recorded := s.startedAs[sid]; recorded {
-				t.Fatal("the stop left the job's start identity behind")
-			}
-		})
-	}
-}
-
-// A hung node that resumes keeps the transport it lost in its session map
-// when the API's late stop is refused. A force reload of that node tears the
-// job down but leaves the card of the node the transport moved to.
-func TestForceReloadTeardownKeepsRecipeMovedToAnotherNode(t *testing.T) {
-	const sid = "reload-moved-1"
-	for _, tc := range []struct {
-		name       string
-		card       playback.RecipeCard
-		wantDelete bool
-	}{
-		{"own card", playback.RecipeCard{TranscodeNodeURL: "http://old:9000", RoutingExecutionNodeID: 1}, true},
-		{"moved to another node", playback.RecipeCard{TranscodeNodeURL: "http://new:9000", RoutingExecutionNodeID: 2}, false},
-		// The node's URL was edited since it started this transport.
-		{"own URL-only card under an edited URL", playback.RecipeCard{TranscodeNodeURL: "http://before-edit:9000"}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newTestServer(t)
-			s.tracker = nodesessions.NewTracker(nil, "node-url", "node-name", nodeTypeTranscode)
-			s.nodeRowID = func() (int, bool) { return 1, true }
-			s.registeredNodeURL = func() (string, bool) { return "http://old:9000", true }
-			card := tc.card
-			store := &stubRecipeStore{card: &card, ok: true}
-			s.SetRecipeStore(store)
-			s.sessions[sid] = &playback.TranscodeSession{}
-			s.activeJobs.Store(1)
-
-			if err := s.teardownForForceReload(t.Context(), "http://old:9000", 1); err != nil {
-				t.Fatalf("teardown: %v", err)
-			}
-			if _, running := s.sessions[sid]; running {
-				t.Fatal("force reload left the job running")
-			}
-			if deleted := len(store.deletes) == 1; deleted != tc.wantDelete {
-				t.Fatalf("recipe deletes = %v, want delete %v", store.deletes, tc.wantDelete)
-			}
-		})
 	}
 }
 
@@ -2647,7 +1723,8 @@ func TestHandleStop_LateSegmentDoesNotRebuildStoppedTranscode(t *testing.T) {
 	newNode := func() *Server {
 		s := newTestServer(t)
 		s.tracker = nodesessions.NewTracker(nil, "http://node", "node", nodeTypeTranscode)
-		s.watcher.Config().Playback.FFmpegPath = ffmpegPath
+		watcherOf(s).Config().Playback.FFmpegPath = ffmpegPath
+		coreOf(s).resolve(transportID, resolutionOf(*nativeTransportCard(sessionID, transportID)))
 		return s
 	}
 	token := signCard(t, *nativeTransportCard(sessionID, transportID))
@@ -2688,7 +1765,7 @@ func TestHandleStop_LateSegmentDoesNotRebuildStoppedTranscode(t *testing.T) {
 
 	// A request that found no job while the stop held the lifecycle lock reaches
 	// spawnReconstruct past the early check; the fence must hold there too.
-	if got, err := s.spawnReconstruct(segmentRequest(), transportID, 5, *nativeTransportCard(sessionID, transportID)); got != nil || !errors.Is(err, errTranscodeStopped) {
+	if got, err := s.spawnReconstruct(segmentRequest(), transportID, 5, *nativeTransportCard(sessionID, transportID), "/media/stopped.mkv"); got != nil || !errors.Is(err, errTranscodeStopped) {
 		if got != nil {
 			_ = got.CloseProcess()
 		}
@@ -2730,7 +1807,7 @@ func TestHandleStart_LiftsStopFence(t *testing.T) {
 	if err := os.WriteFile(ffmpegPath, []byte("#!/bin/sh\nwhile :; do sleep 0.1; done\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	s.watcher.Config().Playback.FFmpegPath = ffmpegPath
+	watcherOf(s).Config().Playback.FFmpegPath = ffmpegPath
 
 	stop := withNodeRouteParams(httptest.NewRequest(http.MethodDelete, "/transcode/"+sessionID, nil), map[string]string{"session_id": sessionID})
 	s.handleStop(httptest.NewRecorder(), stop)
@@ -2739,7 +1816,7 @@ func TestHandleStart_LiftsStopFence(t *testing.T) {
 	}
 
 	body, err := json.Marshal(TranscodeStartRequest{
-		SessionID: sessionID, InputPath: "/media/movie.mkv",
+		SessionID: sessionID, InputPath: "/media/movie.mkv", SourceGrant: "/media/movie.mkv",
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
 	})
 	if err != nil {
@@ -2852,7 +1929,7 @@ func TestSpawnReconstructRejectsSessionIDOutsideTranscodeRoot(t *testing.T) {
 
 	const sessionID = ".."
 	card := *nativeTransportCard(sessionID, sessionID)
-	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card)
+	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card, card.InputPath)
 	if session != nil {
 		_ = session.Close()
 		t.Fatal("reconstruct registered a session outside the transcode root")
@@ -2876,7 +1953,7 @@ func TestSpawnReconstructDoesNotRegisterFailedSoftwareRetry(t *testing.T) {
 		"  *videotoolbox*'-f null'*) exit 0 ;;\n"+
 		"  *) exit 1 ;;\n"+
 		"esac\n")
-	server.watcher.Config().Playback.HWAccel = tonemap.BackendVideoToolbox
+	watcherOf(server).Config().Playback.HWAccel = tonemap.BackendVideoToolbox
 
 	const sessionID = "failed-reconstruct-retry"
 	card := playback.NewRecipeCard(7, "profile-1", 42, "", playback.TranscodeOpts{
@@ -2884,7 +1961,7 @@ func TestSpawnReconstructDoesNotRegisterFailedSoftwareRetry(t *testing.T) {
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
 		SegmentDuration: 2,
 	})
-	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card)
+	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card, card.InputPath)
 	if session != nil {
 		_ = session.Close()
 		t.Fatal("failed software retry returned a session")
@@ -2930,7 +2007,7 @@ func TestSpawnReconstructHonorsGPUOnly(t *testing.T) {
 	if err := os.WriteFile(ffmpegPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := server.watcher.Config()
+	cfg := watcherOf(server).Config()
 	cfg.Playback.FFmpegPath = ffmpegPath
 	cfg.Playback.HWAccel = tonemap.BackendVideoToolbox
 	cfg.Playback.SoftwareFallback = "gpu_only"
@@ -2941,7 +2018,7 @@ func TestSpawnReconstructHonorsGPUOnly(t *testing.T) {
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
 		SegmentDuration: 2,
 	})
-	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card)
+	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card, card.InputPath)
 	if session != nil {
 		_ = session.Close()
 		t.Fatal("gpu_only reconstruct returned a session")
@@ -2974,7 +2051,7 @@ func TestHandleStartUsesConfiguredHWDeviceList(t *testing.T) {
 	server := newLoopingFFmpegServer(t)
 	// Neither device exists, so resolution deterministically lands on the
 	// first entry; the point is that the configured list reaches the session.
-	server.watcher.Config().Playback.HWDevice = "/dev/dri/renderD888,/dev/dri/renderD889"
+	watcherOf(server).Config().Playback.HWDevice = "/dev/dri/renderD888,/dev/dri/renderD889"
 
 	_, session := startRegisteredSession(t, server, TranscodeStartRequest{
 		SessionID: "hwdevice-start-1", InputPath: "/media/movie.mkv",
@@ -3001,7 +2078,7 @@ func TestHandleStartAndReconstructArmRequestedThrottle(t *testing.T) {
 			if test.reconstruct {
 				card := nativeTransportCard("session-1", "transport-1")
 				card.ThrottleSeconds = 180
-				session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), "transport-1", -1, *card)
+				session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), "transport-1", -1, *card, card.InputPath)
 				if err != nil {
 					t.Fatalf("spawnReconstruct: %v", err)
 				}
@@ -3138,8 +2215,8 @@ func TestHandleStartConfigChangeIsNotLiveSourceValidationFailure(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	replacement := *server.watcher.Config()
-	server.watcher.SetConfigForTest(&replacement)
+	replacement := *watcherOf(server).Config()
+	watcherOf(server).SetConfigForTest(&replacement)
 	if err := os.WriteFile(releaseProbe, []byte("release"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -3280,7 +2357,7 @@ func TestReconstructToneMapRecipeRejectionDoesNotWaitForReloadLock(t *testing.T)
 	}
 	done := make(chan *playback.TranscodeSession, 1)
 	go func() {
-		session, _ := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), card.SessionID, -1, card)
+		session, _ := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), card.SessionID, -1, card, card.InputPath)
 		done <- session
 	}()
 	select {
@@ -3301,7 +2378,7 @@ func TestNodeReconstructLifecycleWaitDoesNotConsumeGlobalSlot(t *testing.T) {
 	unlock := server.lockSessionLifecycle(sessionID)
 	done := make(chan struct{})
 	go func() {
-		_, _ = server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, transcodeCard(sessionID))
+		_, _ = server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, transcodeCard(sessionID), transcodeCard(sessionID).InputPath)
 		close(done)
 	}()
 
@@ -3350,84 +2427,6 @@ func TestHandleStartPreservesVideoSampleEntry(t *testing.T) {
 	if got := session.Opts().VideoSampleEntry; got != playback.VideoSampleEntryHVC1 {
 		t.Fatalf("VideoSampleEntry = %q", got)
 	}
-}
-
-func TestShutdownDrainsProgressiveRemuxAndRejectsLateRequests(t *testing.T) {
-	server := newTestServer(t)
-	server.nodeRowID = func() (int, bool) { return 11, true }
-	server.registeredNodeURL = func() (string, bool) { return "http://node", true }
-	mediaPath, _ := writeNodeSource(t, "source")
-	useFakeFFmpeg(t, server, "#!/bin/sh\n"+
-		"for arg in \"$@\"; do\n"+
-		"  if [ \"$arg\" = \"pipe:1\" ]; then\n"+
-		"    while :; do printf node-remux-bytes; sleep 0.01; done\n"+
-		"  fi\n"+
-		"done\n"+
-		"exit 0\n")
-	claims := progressiveRemuxClaims("playback-force-reload", mediaPath, "transport-force-reload-real")
-	card := playback.RecipeCardFromClaims(&claims)
-	recipes := &stubRecipeStore{card: &card, ok: true}
-	server.SetRecipeStore(recipes)
-	request := remuxRequest(t, http.MethodGet, claims)
-	writer := newAbortableBlockingResponseWriter()
-	t.Cleanup(func() { _ = writer.SetWriteDeadline(time.Now()) })
-	requestCtx, cancelRequest := context.WithCancel(t.Context())
-	t.Cleanup(cancelRequest)
-	request = request.WithContext(context.WithValue(requestCtx, chi.RouteCtxKey, chi.RouteContext(request.Context())))
-	handlerDone := make(chan struct{})
-	go func() {
-		server.handleRemux(writer, request)
-		close(handlerDone)
-	}()
-	waitCtx, cancelWait := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancelWait()
-	select {
-	case <-writer.writeStarted:
-	case <-waitCtx.Done():
-		t.Fatal("progressive remux did not reach the blocked client write")
-	}
-	if got := server.activeJobs.Load(); got != 1 {
-		t.Fatalf("active jobs before shutdown = %d, want 1", got)
-	}
-
-	if err := server.Shutdown(waitCtx); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-handlerDone:
-	case <-waitCtx.Done():
-		t.Fatal("shutdown returned without draining the progressive remux handler")
-	}
-	if got := server.activeJobs.Load(); got != 0 {
-		t.Fatalf("active jobs after shutdown = %d, want 0", got)
-	}
-	server.mu.RLock()
-	_, active := server.progressiveRemuxes[claims.TranscodeTransportID]
-	server.mu.RUnlock()
-	if active {
-		t.Fatal("shutdown left the drained remux registered")
-	}
-
-	if !recipes.ok || len(recipes.deletes) != 0 {
-		t.Fatal("shutdown revoked reconstruction authority")
-	}
-	hits := recipes.hits
-
-	// Shutdown retains durable authority, but neither HEAD nor GET may admit
-	// work into this process after its drain has completed.
-	for _, method := range []string{http.MethodHead, http.MethodGet} {
-		late := request.Clone(request.Context())
-		late.Method = method
-		rr := httptest.NewRecorder()
-		server.handleRemux(rr, late)
-		if rr.Code != http.StatusServiceUnavailable {
-			t.Fatalf("late %s status=%d body=%s", method, rr.Code, rr.Body.String())
-		}
-	}
-	if recipes.hits != hits {
-		t.Fatal("late request reached durable authority lookup")
-	}
-
 }
 
 // Stops and remux registrations sweep the fence maps under mu; the sweep runs
@@ -3481,7 +2480,6 @@ func TestOutputBoundRouteAnswersForTheNodesSessions(t *testing.T) {
 	})
 	server.mu.Lock()
 	server.sessions["finished"] = playback.NewTranscodeSessionForTest(t.TempDir())
-	server.progressiveRemuxes["remux"] = progressiveRemuxRequest{}
 	server.mu.Unlock()
 	handler := server.Handler()
 
@@ -3492,7 +2490,6 @@ func TestOutputBoundRouteAnswersForTheNodesSessions(t *testing.T) {
 	}{
 		{session: "waiting", wantStatus: http.StatusOK, wantBound: true},
 		{session: "finished", wantStatus: http.StatusOK, wantBound: false},
-		{session: "remux", wantStatus: http.StatusOK, wantBound: false},
 		{session: "unknown", wantStatus: http.StatusNotFound},
 	} {
 		t.Run(tc.session, func(t *testing.T) {

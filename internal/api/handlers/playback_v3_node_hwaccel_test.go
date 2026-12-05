@@ -10,6 +10,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // A node under a per-node acceleration override resolves to its own backend no
@@ -89,8 +91,9 @@ func TestPrepareRemoteTransportV3DispatchesTheNodesEffectiveBackend(t *testing.T
 			}))
 			defer node.Close()
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			handler.PlaybackConfig = func() config.PlaybackConfig {
 				return config.PlaybackConfig{TranscodeEnabled: true, HWAccel: test.cluster}
 			}

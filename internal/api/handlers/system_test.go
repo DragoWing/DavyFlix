@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -87,7 +88,7 @@ func TestHandleHWAccelAggregatesAllHealthyNodes(t *testing.T) {
 		{ID: 3, Name: "node-down", URL: nodeDown.URL, Enabled: true, Healthy: true},
 		{ID: 4, Name: "node-unhealthy", URL: "http://unreachable.invalid", Enabled: true, Healthy: false},
 	})
-	handler := &SystemHandler{transcodePool: pool, jwtSecret: "secret"}
+	handler := &SystemHandler{transcodePool: pool, nodeKeys: nodeauthtest.SameKey("secret")}
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/system/hw-accel", nil)
 	rec := httptest.NewRecorder()
@@ -134,7 +135,7 @@ func TestHandleHWAccelAllNodeProbesFailFallsBackLocal(t *testing.T) {
 	pool.SetNodes([]*nodepool.Node{
 		{ID: 1, Name: "node-down", URL: nodeDown.URL, Enabled: true, Healthy: true},
 	})
-	handler := &SystemHandler{transcodePool: pool, jwtSecret: "secret"}
+	handler := &SystemHandler{transcodePool: pool, nodeKeys: nodeauthtest.SameKey("secret")}
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/system/hw-accel", nil)
 	rec := httptest.NewRecorder()
@@ -176,7 +177,7 @@ func TestHandleHWAccelProbeLogRedactsNodeURLSecrets(t *testing.T) {
 		{ID: 1, Name: "healthy-node", URL: healthy.URL, Enabled: true, Healthy: true},
 		{ID: 2, Name: "failed-node", URL: failedNodeURL, Enabled: true, Healthy: true},
 	})
-	handler := &SystemHandler{transcodePool: pool, jwtSecret: "jwt-secret"}
+	handler := &SystemHandler{transcodePool: pool, nodeKeys: nodeauthtest.SameKey("jwt-secret")}
 
 	var logs bytes.Buffer
 	previousLogger := slog.Default()

@@ -16,18 +16,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// DavyFlix light transcode nodes.
+// DavyFlix: dispatch to transcode nodes.
 //
-// DavyFlix runs two kinds of transcode node side by side. A node that still
-// holds the database, Redis and the shared secret (MODE=transcode with
-// DATABASE_URL) approves its own inputs against the catalog, as it always
-// has. A light node (MODE=transcode with SILO_CORE_URL and SILO_NODE_KEY)
-// holds none of them: the API server mints a source grant for every local
-// file it sends it, and it reads a virtual (AIOStreams) stream through the
-// API server's relay route. The API server tells the two apart by the key: a
-// transcode node with a key issued is a light node.
+// Every transcode node is light, as in Silo: it holds no database, Redis or
+// shared secret, and reads each local file only through a source grant the
+// API server mints for it. Silo's own dispatch mints grants per node id; the
+// fork's playback engine names its node by URL, so GrantForNodeURL looks the
+// node up in the key registry first. A virtual (AIOStreams) stream is read
+// through the API server's relay route instead (RelayURL).
 
-// ThinNodes answers, from memory, which transcode nodes are light nodes.
+// ThinNodes answers, from memory, which transcode nodes have a key.
 // *nodepool.KeyRegistry implements it.
 type ThinNodes interface {
 	// TranscodeNodeForURL returns the id and key of the keyed transcode node
@@ -44,8 +42,8 @@ type dispatchAuthority struct {
 
 var dispatch atomic.Pointer[dispatchAuthority]
 
-// SetDispatchAuthority installs the API server's light-node authority: which
-// nodes are light nodes, and the grants it mints for them. Nil nodes removes
+// SetDispatchAuthority installs the API server's dispatch authority: which
+// transcode nodes have a key, and the grants it mints for them. Nil nodes removes
 // it, after which no grant is minted.
 func SetDispatchAuthority(nodes ThinNodes, grants *Grants) {
 	if nodes == nil || grants == nil {
@@ -55,14 +53,14 @@ func SetDispatchAuthority(nodes ThinNodes, grants *Grants) {
 	dispatch.Store(&dispatchAuthority{nodes: nodes, grants: grants})
 }
 
-// ErrNoFileForGrant is returned when a light node is sent a local file the
+// ErrNoFileForGrant is returned when a node is sent a local file the
 // dispatcher named no media file for.
-var ErrNoFileForGrant = errors.New("nodesource: a light transcode node needs the media file id of a local input")
+var ErrNoFileForGrant = errors.New("nodesource: a transcode node needs the media file id of a local input")
 
 // GrantForNodeURL mints the source grant a transcode start to the node at
-// nodeURL carries. It returns "" when the node is not a light node, or when
-// input is not a local file (a relay or HTTP URL, which a light node reads
-// through the API server's relay route instead).
+// nodeURL carries. It returns "" when the node has no key (the pool gives it
+// no work), or when input is not a local file (a virtual stream's relay URL,
+// which the node reads through the API server's relay route instead).
 func GrantForNodeURL(ctx context.Context, nodeURL string, mediaFileID int, input string) (string, error) {
 	authority := dispatch.Load()
 	if authority == nil || !localInput(input) {
@@ -76,21 +74,6 @@ func GrantForNodeURL(ctx context.Context, nodeURL string, mediaFileID int, input
 		return "", ErrNoFileForGrant
 	}
 	return authority.grants.ForFile(ctx, nodeID, &models.MediaFile{ID: mediaFileID, FilePath: input})
-}
-
-// ThinNodeGranter is the FileGranter background node work (trickplay,
-// chapter thumbnails, download preparation, subtitle sync samples) is given:
-// it mints a grant only for a light node and a local file, so the nodes that
-// approve their own inputs keep working exactly as before.
-type ThinNodeGranter struct{}
-
-// ForFile implements FileGranter.
-func (ThinNodeGranter) ForFile(ctx context.Context, nodeID int, file *models.MediaFile) (string, error) {
-	authority := dispatch.Load()
-	if authority == nil || file == nil || !localInput(file.FilePath) || !authority.nodes.HasKey(nodeID) {
-		return "", nil
-	}
-	return authority.grants.ForFile(ctx, nodeID, file)
 }
 
 func localInput(input string) bool {

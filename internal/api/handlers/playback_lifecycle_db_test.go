@@ -340,7 +340,7 @@ func TestLifecycleSweepPassesLiveJellyfinPlaysDB(t *testing.T) {
 		return map[string]bool{}, nil // every play reported after the cutoff
 	})
 	now := time.Now()
-	NewPlaybackHandler(mgr).sweepLifecycle(ctx, pool, now)
+	newKeyedPlaybackHandler(mgr).sweepLifecycle(ctx, pool, now)
 	candidates, err := loadLifecycleCandidates(ctx, pool, now)
 	if err != nil {
 		t.Fatal(err)
@@ -407,7 +407,7 @@ func TestLifecycleSweepReapsAPausedRowAtItsWindowDB(t *testing.T) {
 
 	store := &expiringPlanStore{}
 	now := time.Now()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlanStoreV3 = store
 	handler.sweepLifecycle(ctx, pool, now)
 

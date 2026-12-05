@@ -32,7 +32,7 @@ func dv8BaseLayerFileV3(t *testing.T) *models.MediaFile {
 // base-layer route and fall back to plain HLS, shared by the DV pin tests.
 func dv8BaseLayerHandlerV3(t *testing.T, file *models.MediaFile) *PlaybackHandler {
 	t.Helper()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{

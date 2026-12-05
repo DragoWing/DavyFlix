@@ -279,7 +279,7 @@ func TestPooledNodeCapabilitiesRecordsBatchWallTime(t *testing.T) {
 		nodeURLs = append(nodeURLs, server.URL)
 	}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	ctx, _ := withTransportPhaseTimingsV3(context.Background())
 	begin := time.Now()
 	capabilities := h.pooledNodeCapabilitiesV3(ctx, nodeURLs)

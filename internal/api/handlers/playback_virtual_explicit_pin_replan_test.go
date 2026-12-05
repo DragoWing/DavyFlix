@@ -72,7 +72,7 @@ func TestExplicitPinReplanDoesNotHuntAlternateOnRehydrationFailure(t *testing.T)
 		alternate.ProviderVideoHash = "hash-alt"
 		alternate.ProviderReleaseName = "Movie.Alt.1080p"
 
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: &alternate}})
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: &alternate}})
 		stubCopySeekAnchorV3(handler)
 		handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 		presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{

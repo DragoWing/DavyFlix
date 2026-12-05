@@ -194,7 +194,7 @@ func TestHandleStartPlaybackV3StaleSelectedTrackIdentityDegrades(t *testing.T) {
 	newHandler := func(t *testing.T) (*PlaybackHandler, *models.MediaFile) {
 		t.Helper()
 		file := v3HandlerFixtureFile(t)
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 		handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 		handler.ItemAccess = allowAllPlaybackItemAccess{}
 		return handler, file

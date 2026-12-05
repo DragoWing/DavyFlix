@@ -25,17 +25,16 @@ import { useIssueNodeKey, useUpdateNode } from "@/hooks/queries/admin/nodes";
 import { useAppLanguage } from "@/i18n";
 
 /**
- * DavyFlix fork: light transcode nodes. A transcode node with a key issued
- * here runs with only SILO_CORE_URL and SILO_NODE_KEY: no database, Redis or
- * secret key. The shared catalogs in `src/locales/` are overwritten on every
+ * DavyFlix fork: transcode node keys. Every transcode node is light, as in
+ * Silo: it runs with only SILO_CORE_URL and SILO_NODE_KEY (no database, Redis
+ * or secret key), and one without a key gets no work. The shared catalogs in `src/locales/` are overwritten on every
  * sync, so this text lives here, in Dutch and English.
  */
 const en = {
-  light: "Light node",
-  legacy: "Database node",
+  light: "Node key issued",
+  legacy: "No node key",
   lightHint: "Runs with only the main server's address and its own key.",
-  legacyHint:
-    "No node key yet: this node reads the database and the shared secret. Generate a key to run it as a light node.",
+  legacyHint: "This node gets no work until it has a key. Generate one and start the node with it.",
   sources: "Sources",
   sourceLocal: "Own library mount",
   sourceCore: "Stream from the main server",
@@ -59,11 +58,11 @@ const en = {
 type Key = keyof typeof en;
 
 const nl: Record<Key, string> = {
-  light: "Lichte node",
-  legacy: "Database-node",
+  light: "Node-sleutel gemaakt",
+  legacy: "Geen node-sleutel",
   lightHint: "Draait met alleen het adres van de hoofdserver en een eigen sleutel.",
   legacyHint:
-    "Nog geen node-sleutel: deze node leest de database en de gedeelde geheime sleutel. Maak een sleutel om hem als lichte node te draaien.",
+    "Deze node krijgt geen werk tot hij een sleutel heeft. Maak er een en start de node ermee.",
   sources: "Bronnen",
   sourceLocal: "Eigen mediamap",
   sourceCore: "Streamen vanaf de hoofdserver",

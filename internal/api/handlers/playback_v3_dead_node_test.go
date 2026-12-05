@@ -11,6 +11,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // TestPrepareTransportV3MovesOnFromANodeThatStopsAccepting covers a node that
@@ -68,8 +70,9 @@ func TestPrepareTransportV3MovesOnFromANodeThatStopsAccepting(t *testing.T) {
 		{ID: 2, URL: live.URL, Type: nodepool.NodeTypeTranscode, Enabled: true, Healthy: true, ActiveJobs: 2},
 	})
 	planner := nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = planner
 	requireWorkerRoutingV3(handler)
 	plan := &playback.PlanV3{PlanID: "plan:dead-node", Delivery: playback.DeliveryTranscodeHLSV3, Transformations: transformations}

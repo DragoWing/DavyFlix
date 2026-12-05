@@ -34,6 +34,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 func TestWritePlaybackToneMapExecutionError(t *testing.T) {
@@ -90,7 +92,7 @@ func TestNativeTranscodeHandlersRejectCommittedProxyEgress(t *testing.T) {
 		RoutingWorkload: string(noderouting.WorkloadVideoTranscode), RoutingExecution: string(noderouting.ExecutionTranscode),
 		RoutingEgress: string(noderouting.EgressProxy), TranscodeNodeURL: "http://worker.invalid",
 	})
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	for _, test := range []struct {
 		name   string
 		path   string
@@ -144,8 +146,9 @@ func TestNativeTranscodeHandlersRejectProxyRecipeBeforeReconstruction(t *testing
 				t.Fatal(err)
 			}
 			manager := playback.NewSessionManager(0, 0)
-			handler := NewPlaybackHandler(manager)
+			handler := newKeyedPlaybackHandler(manager)
 			handler.JWTSecret = secret
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			recorder := httptest.NewRecorder()
 			test.handle(handler, recorder, playbackTestRequest(http.MethodGet, test.path+"?st="+token, nil, test.params))
 
@@ -402,7 +405,7 @@ func TestHeaderAuthenticatedMediaEnforcesHLSOwnerOnEveryRequest(t *testing.T) {
 		UserID:     1,
 		PlayMethod: playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 
 	type endpoint struct {
 		name   string
@@ -534,7 +537,7 @@ exec sleep 30
 
 	sessions := playback.NewSessionManager(0, 0)
 	sessions.RegisterReconstructed(&playback.Session{ID: sessionID, UserID: 1, PlayMethod: playback.PlayTranscode})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, transcodeSession)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/playback/transcode/"+sessionID+"/segment/seg_00010.ts", nil)
@@ -843,7 +846,7 @@ func TestFinalizeSessionStop_UsesProviderLifecycleSemantics(t *testing.T) {
 				Duration:  3600,
 			}
 			scrobbler := &recordingPlaybackWatchScrobbler{}
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 			handler.StoreProvider = testUserStoreProvider{store: store}
 			handler.WatchScrobbler = scrobbler
 
@@ -887,7 +890,7 @@ func TestHandleStartPlaybackV3_PersistsSeriesPlaybackPreferenceForEpisodes(t *te
 	file := v3HandlerFixtureFile(t)
 	file.EpisodeID = "episode-1"
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -927,7 +930,7 @@ func TestHandleStartPlaybackV3_DoesNotPersistSeriesPlaybackPreferenceOnFailure(t
 	file := v3HandlerFixtureFile(t)
 	file.EpisodeID = "episode-1"
 
-	handler := NewPlaybackHandler(failingSessionManager{}, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(failingSessionManager{}, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -1005,7 +1008,7 @@ func TestHandleStartPlaybackV3_AudioLanguageResolvesCanonically(t *testing.T) {
 	) int {
 		t.Helper()
 		manager := playback.NewSessionManager(0, 0)
-		handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+		handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 		handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 		handler.StoreProvider = testUserStoreProvider{store: store}
 		handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -1170,7 +1173,7 @@ func TestHandleStartPlaybackV3_ResumePolicyAppliesOnlyToAnOmittedStartPosition(t
 			}
 
 			manager := playback.NewSessionManager(0, 0)
-			handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+			handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 			handler.StoreProvider = testUserStoreProvider{store: store}
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -1214,7 +1217,7 @@ func TestHandleStartPlaybackV3_MarksMissingFileAndSkipsSessionCreation(t *testin
 	file := v3HandlerFixtureFile(t)
 	file.FilePath = filepath.Join(t.TempDir(), "missing.mkv")
 
-	handler := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.MissingMarker = marker
@@ -1236,7 +1239,7 @@ func TestHandleStartPlaybackV3_MarksMissingFileAndSkipsSessionCreation(t *testin
 }
 
 func TestBuildAdminHistoryEntry_UsesRequestedMediaFileID(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
 		files: map[int]*models.MediaFile{
 			42: {
 				ID:         42,
@@ -1295,7 +1298,7 @@ func TestPersistStopAndHistory_SkipsZeroProgressStops(t *testing.T) {
 		Resolution: "1080p",
 		Duration:   3600,
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 
 	handler.persistStopAndHistory(context.Background(), &playback.Session{
@@ -1333,7 +1336,7 @@ func TestPersistStopAndHistory_PersistsPositiveProgressStops(t *testing.T) {
 		Resolution: "1080p",
 		Duration:   3600,
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 
 	handler.persistStopAndHistory(context.Background(), &playback.Session{
@@ -1377,7 +1380,7 @@ func TestPersistStopAndHistory_RetryReusesTheRecordedRow(t *testing.T) {
 		Resolution: "1080p",
 		Duration:   3600,
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	session := &playback.Session{
 		ID:          "session-retry",
@@ -1442,7 +1445,7 @@ func TestPersistProgressRecordsEffectiveVirtualCandidate(t *testing.T) {
 	store := newPlaybackTestStore(t)
 	requested, candidate := virtualProgressFixture()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: requested})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: requested})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.VirtualFileLookup = func(_ context.Context, path string) (*models.MediaFile, error) {
 		if path != candidate.FilePath {
@@ -1479,7 +1482,7 @@ func TestPersistProgressFallsBackWhenVirtualCandidateMissing(t *testing.T) {
 	store := newPlaybackTestStore(t)
 	requested, candidate := virtualProgressFixture()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: requested})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: requested})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.VirtualFileLookup = func(context.Context, string) (*models.MediaFile, error) {
 		return nil, nil
@@ -1510,7 +1513,7 @@ func TestPersistStopAndHistoryRecordsEffectiveVirtualCandidate(t *testing.T) {
 	store := newPlaybackTestStore(t)
 	requested, candidate := virtualProgressFixture()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: requested})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: requested})
 	handler.StoreProvider = testUserStoreProvider{store: store}
 	handler.VirtualFileLookup = func(context.Context, string) (*models.MediaFile, error) {
 		return candidate, nil
@@ -1950,7 +1953,7 @@ func TestVirtualTransportAlternatesListsOnceAndBoundsTransient(t *testing.T) {
 			{ID: 5, ContentID: "movie-bound", Resolution: "720p", Bitrate: 3_000_000},
 		},
 	}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.FileVersionFetcher = fetcher
 
 	transient, err := handler.virtualTransportAlternatesV3(context.Background(), source, catalog.AccessFilter{}, alternateOrdering{}, true)

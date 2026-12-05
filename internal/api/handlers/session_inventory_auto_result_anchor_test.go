@@ -97,7 +97,7 @@ func setupAutoResultFixture(t *testing.T, exactLookup bool) *autoResultFixture {
 
 	rows := newCanonicalCollectionResolver(collection, result)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, rows)
+	handler := newKeyedPlaybackHandler(manager, rows)
 	handler.InstallationID = "test-install"
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -338,7 +338,7 @@ func TestAutoStartAdoptsResultRowThatAppearsAfterResolve(t *testing.T) {
 	// Only the neutral collection row exists at resolve time.
 	rows := newCanonicalCollectionResolver(collection)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, rows)
+	handler := newKeyedPlaybackHandler(manager, rows)
 	handler.InstallationID = "test-install"
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}

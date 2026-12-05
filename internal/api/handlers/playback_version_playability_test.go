@@ -15,7 +15,7 @@ import (
 // validated HDR recipe.
 func playabilityHandler(t *testing.T) *PlaybackHandler {
 	t.Helper()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true}
 	}

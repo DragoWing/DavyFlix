@@ -141,7 +141,7 @@ func setupDuplicateInventoryFixture(t *testing.T, probed bool) *duplicateInvento
 		t.Fatalf("UpdateStreamState: %v", err)
 	}
 
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.InstallationID = "test-install"
 	handler.VirtualFileLookup = resolver.GetByPath
 	// The path lookup resolves the duplicate, which is the shape the fix must
@@ -332,7 +332,7 @@ func TestSessionInventoryDuplicatePreservesProbedHeldRowForSemanticallyEquivalen
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.InstallationID = "test-install"
 	handler.VirtualFileLookup = resolver.GetByPath
 	if err := handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
@@ -397,7 +397,7 @@ func TestSessionInventoryDuplicateCommittedPlanRowWinsOverUnprobedDuplicateWhenH
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.InstallationID = "test-install"
 	handler.VirtualFileLookup = resolver.GetByPath
 
@@ -463,7 +463,7 @@ func TestSessionInventoryDuplicatePathLookupWinsWhenHeldRowAndPlanRowBothStale(t
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.InstallationID = "test-install"
 	handler.VirtualFileLookup = resolver.GetByPath
 

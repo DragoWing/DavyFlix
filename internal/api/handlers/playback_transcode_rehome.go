@@ -570,6 +570,7 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string, requestedSegment int) transcodenode.TranscodeStartRequest {
 	req := transcodenode.TranscodeStartRequest{
 		SessionID:                  transportID,
+		PlaybackSessionID:          card.SessionID,
 		InputPath:                  card.InputPath,
 		MediaFileID:                card.MediaFileID,
 		SourceVideoCodec:           card.SourceVideoCodec,

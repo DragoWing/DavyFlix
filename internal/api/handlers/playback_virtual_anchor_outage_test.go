@@ -35,7 +35,7 @@ func TestResolveVirtualAnchorURIReResolvesEmptyProviderListingWithoutIndicting(t
 		ID: 12, ContentID: "movie-anchor-empty", FilePath: pinnedURI,
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var rotates, refreshes, outageRelists []bool
 	var excluded [][]string
 	calls := 0
@@ -100,7 +100,7 @@ func TestResolveVirtualAnchorURIExcludesPinOnlyOnReleaseVerdict(t *testing.T) {
 		ID: 17, ContentID: "movie-anchor-verdict", FilePath: pinnedURI,
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var rotates []bool
 	var excluded [][]string
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(ctx context.Context, _ string, _ int, _ int, _ string, _ bool, excludedCandidateIDs []string, _ string) (ResolvedVirtualMedia, error) {
@@ -143,7 +143,7 @@ func TestPrepareTransportTimelineReResolvesEmptyProviderListing(t *testing.T) {
 		neutralURI = "virtual://movie/tt-timeline-empty"
 		pinnedURI  = neutralURI + "?result=pinned"
 	)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.AllowPrivateStreams = func(int) bool { return true }
 	handler.RemoteStreamRelay = remotestream.NewRelay()
 	defer func() { _ = handler.RemoteStreamRelay.Close(context.Background()) }()
@@ -194,7 +194,7 @@ func TestPrepareTransportTimelineReResolvesEmptyProviderListing(t *testing.T) {
 // classify unconditionally.
 func TestPrepareTransportTimelineEmptyListingIsProviderUnavailable(t *testing.T) {
 	const pinnedURI = "virtual://series/tt-anchor-identityless?result=pinned"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.AllowPrivateStreams = func(int) bool { return true }
 	handler.RemoteStreamRelay = remotestream.NewRelay()
 	defer func() { _ = handler.RemoteStreamRelay.Close(context.Background()) }()
@@ -294,7 +294,7 @@ func TestHandleStartPlaybackV3AbsentPinReachesAlternateWalkAfterAnchorOutage(t *
 	alternate.ProbeUpdatedAt = &stamp
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, alternate},
 	}}

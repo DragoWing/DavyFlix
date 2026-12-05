@@ -217,7 +217,7 @@ func TestResolveRehydratedVirtualSourceRotatesAbsentAnchor(t *testing.T) {
 	)
 	file := &models.MediaFile{ID: 7, ContentID: "movie-replan-absent", FilePath: pinnedURI, VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024"}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -267,7 +267,7 @@ func TestResolveRehydratedVirtualSourceRotatesMarkedFailedAnchor(t *testing.T) {
 	failedAt := time.Now().Add(-time.Minute)
 	file := &models.MediaFile{ID: 77, ContentID: "movie-replan-failed-anchor", FilePath: pinnedURI, FailedAt: &failedAt, VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024"}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -308,7 +308,7 @@ func TestResolveRehydratedVirtualSourceRefusesDifferentRelease(t *testing.T) {
 		ID: 11, ContentID: "movie-replan-swap", FilePath: pinnedURI,
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -347,7 +347,7 @@ func TestResolveRehydratedVirtualSourceDoesNotRotateDisplayRefusal(t *testing.T)
 	const pinnedURI = "virtual://movie/tt-display-refusal?result=pinned"
 	file := &models.MediaFile{ID: 9, ContentID: "movie-display-refusal", FilePath: pinnedURI, VirtualOwnerInstallationID: 5}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -375,7 +375,7 @@ func TestResolveRehydratedVirtualSourceDoesNotRotateProviderError(t *testing.T) 
 	const pinnedURI = "virtual://movie/tt-replan-provider-down?result=pinned"
 	file := &models.MediaFile{ID: 8, ContentID: "movie-replan-provider-down", FilePath: pinnedURI, VirtualOwnerInstallationID: 5}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -412,7 +412,7 @@ func TestResolveVirtualAnchorURIRotatesAbsentSessionPin(t *testing.T) {
 		ID: 7, ContentID: "movie-anchor-rotate", FilePath: pinnedURI,
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var rotates, refreshes []bool
 	var excluded [][]string
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(ctx context.Context, uri string, _ int, _ int, _ string, forceRefresh bool, excludedCandidateIDs []string, _ string) (ResolvedVirtualMedia, error) {
@@ -456,7 +456,7 @@ func TestResolveVirtualAnchorURIRotatesAbsentSessionPin(t *testing.T) {
 func TestResolveVirtualAnchorURIDoesNotRotateDisplayRefusal(t *testing.T) {
 	const pinnedURI = "virtual://movie/tt-anchor-display?result=pinned"
 	file := &models.MediaFile{ID: 8, ContentID: "movie-anchor-display", FilePath: pinnedURI, VirtualOwnerInstallationID: 5}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var calls int
 	displayErr := errors.New(`pinned virtual candidate "pinned" is excluded and candidate rotation was not requested`)
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(context.Context, string, int, int, string, bool, []string, string) (ResolvedVirtualMedia, error) {
@@ -480,7 +480,7 @@ func TestResolveVirtualAnchorURIDoesNotRotateDisplayRefusal(t *testing.T) {
 func TestResolveVirtualAnchorURIWithoutLiveCandidateFails(t *testing.T) {
 	const pinnedURI = "virtual://movie/tt-anchor-gone?result=pinned"
 	file := &models.MediaFile{ID: 9, ContentID: "movie-anchor-gone", FilePath: pinnedURI, VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a"}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var calls int
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(context.Context, string, int, int, string, bool, []string, string) (ResolvedVirtualMedia, error) {
 		calls++
@@ -507,7 +507,7 @@ func TestResolveVirtualAnchorURIRefusesDifferentRelease(t *testing.T) {
 		siblingURI = neutralURI + "?result=sibling"
 	)
 	file := &models.MediaFile{ID: 10, ContentID: "movie-anchor-swap", FilePath: pinnedURI, VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024"}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(ctx context.Context, _ string, _ int, _ int, _ string, _ bool, _ []string, _ string) (ResolvedVirtualMedia, error) {
 		if !VirtualCandidateRotationAllowed(ctx) {
 			return ResolvedVirtualMedia{}, absentSessionPinError("pinned")
@@ -533,7 +533,7 @@ func TestPrepareTransportTimelineRotatesAbsentSessionPin(t *testing.T) {
 		pinnedURI  = neutralURI + "?result=pinned"
 		siblingURI = neutralURI + "?result=sibling"
 	)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.AllowPrivateStreams = func(int) bool { return true }
 	handler.RemoteStreamRelay = remotestream.NewRelay()
 	defer func() { _ = handler.RemoteStreamRelay.Close(context.Background()) }()
@@ -591,7 +591,7 @@ func TestResolveVirtualAnchorURIExcludesFailedCandidate(t *testing.T) {
 		ID: 9, ContentID: "movie-anchor-5xx", FilePath: pinnedURI,
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var excluded [][]string
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(ctx context.Context, uri string, _ int, _ int, _ string, forceRefresh bool, excludedCandidateIDs []string, _ string) (ResolvedVirtualMedia, error) {
 		excluded = append(excluded, append([]string(nil), excludedCandidateIDs...))
@@ -626,7 +626,7 @@ func TestResolveVirtualAnchorURIExcludingFailedRefusesDifferentRelease(t *testin
 		ID: 10, ContentID: "movie-anchor-5xx-other", FilePath: pinnedURI,
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(context.Context, string, int, int, string, bool, []string, string) (ResolvedVirtualMedia, error) {
 		return ResolvedVirtualMedia{
 			URL: "http://127.0.0.1:9/other", URI: "virtual://movie/tt-anchor-5xx-other?result=other",
@@ -660,7 +660,7 @@ func TestResolveRehydratedVirtualSourceSkipsPreviouslyRefusedCandidate(t *testin
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
 	newHandler := func() (*PlaybackHandler, *[][]string) {
-		h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+		h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 		h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 			return "http://127.0.0.1:9/unused", nil
 		})

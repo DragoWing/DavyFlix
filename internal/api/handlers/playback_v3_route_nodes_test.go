@@ -16,6 +16,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // probeRecorderV3 answers route-node probes from a fixed set of dead URLs and
@@ -81,7 +83,7 @@ func TestUnreachableSessionNodesV3ProbesTheSessionsCurrentNodes(t *testing.T) {
 			for _, nodeURL := range tt.dead {
 				recorder.dead[nodeURL] = true
 			}
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.v3RouteNodeProbe = recorder.probe
 
 			unreachable := handler.unreachableSessionNodesV3(context.Background(), &tt.session)
@@ -117,8 +119,9 @@ func TestPrepareTransportV3SkipsAnUnreachableCurrentTranscodeNode(t *testing.T) 
 		{ID: 1, URL: dead.URL, Enabled: true, Healthy: true},
 		{ID: 2, URL: live.URL, Enabled: true, Healthy: true},
 	})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 	requireWorkerRoutingV3(handler)
 
@@ -160,8 +163,9 @@ func TestPrepareTransportV3RoutesAroundAnUnreachableProxy(t *testing.T) {
 			}
 			proxies := nodepool.NewProxyPool()
 			proxies.SetNodes(nodes)
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			handler.NodePlanner = nodepool.NewPlanner(proxies, nodepool.NewTranscodePool())
 			handler.ProxyGrantStore = &recordingRecipeCardStoreV3{}
 
@@ -238,8 +242,9 @@ func newRemoteReplanFixtureV3(t *testing.T) remoteReplanFixtureV3 {
 
 	file := v3HandlerFixtureFile(t)
 	file.CodecVideo, file.VideoTracks[0].Codec = "mpeg4", "mpeg4"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "true", "allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
@@ -401,8 +406,9 @@ func TestPlanningCapabilityReadsSkipUnreachableNodes(t *testing.T) {
 	}))
 	t.Cleanup(dead.Close)
 	live := remoteTranscodeNodeStubV3(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 
 	ctx := withUnreachableRouteNodesV3(context.Background(), map[string]struct{}{dead.URL: {}})
 	capabilities := handler.pooledNodeCapabilitiesV3(ctx, []string{dead.URL, live.URL})
@@ -448,6 +454,7 @@ func TestEscalateRefusedProgressiveRemuxV3TreatsAnUnreachableProxyAsAbsent(t *te
 		t.Run(tt.name, func(t *testing.T) {
 			handler, input, result := escalationFixtureV3(t, true)
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			handler.NodePlanner.(*recordingNodePlannerV3).plan.ProxyNode = &nodepool.Node{URL: proxyURL}
 			handler.ProxyGrantStore = &recordingRecipeCardStoreV3{}
 			plannerInput := func() playback.PlannerInputV3 { return input }
@@ -483,7 +490,7 @@ func TestUnreachableSessionNodesV3FindsHungNode(t *testing.T) {
 	defer hung.Close()
 	defer close(release)
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	started := time.Now()
 	unreachable := handler.unreachableSessionNodesV3(context.Background(), &playback.Session{ID: "s1", TranscodeNodeURL: hung.URL})
 	if _, ok := unreachable[hung.URL]; !ok {

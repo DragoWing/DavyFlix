@@ -38,7 +38,7 @@ func TestHandleGetPlaybackInventoryV3(t *testing.T) {
 		},
 	}
 
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 
 	// Unauthenticated request -> 401
 	unauthReq := httptest.NewRequest(http.MethodGet, "/api/v2/playback/"+session.ID+"/inventory", nil)
@@ -117,7 +117,7 @@ func TestPlaybackInventoryPublishesEffectiveVersionIdentity(t *testing.T) {
 		ProbeUpdatedAt: &probedAt,
 		AudioTracks:    []models.AudioTrack{{Index: 1, Codec: "aac", Language: "eng"}},
 	}
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 
 	authCtx := apimw.SetClaims(context.Background(), &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess})
 	authCtx = apimw.SetProfileID(authCtx, "profile-1")
@@ -171,7 +171,7 @@ func TestPlaybackInventoryFollowsRotatedVirtualSource(t *testing.T) {
 		Container:    "mkv",
 		ProviderGUID: "guid-b",
 	}
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: releaseA})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: releaseA})
 	h.VirtualFileLookup = func(_ context.Context, path string) (*models.MediaFile, error) {
 		if strings.TrimSpace(path) == releaseB.FilePath {
 			return releaseB, nil
@@ -228,7 +228,7 @@ func TestPublishSourceCommittedEmitsEffectiveVersion(t *testing.T) {
 		FilePath:    "virtual://movie/commit?result=A",
 		AudioTracks: []models.AudioTrack{{Index: 1, Codec: "aac", Language: "eng"}},
 	}
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	if err := sessionMgr.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)
@@ -290,7 +290,7 @@ func TestPublishInventoryUpdatedEmitsVerifiedInventory(t *testing.T) {
 			{Index: 3, Codec: "subrip", Language: "eng", Default: true},
 		},
 	}
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	if err := sessionMgr.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)
@@ -347,7 +347,7 @@ func TestColdCandidateSessionDoesNotFreezeEmptySubtitleEvidence(t *testing.T) {
 		ProbeUpdatedAt: nil,
 	}
 
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: coldVirtualFile})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: coldVirtualFile})
 	state := h.v3SessionStreamState(context.Background(), session, coldVirtualFile, playback.PlannerResultV3{}, preparedTransportV3{}, mediaAuthModeV3{})
 	if state.VirtualSubtitleEvidenceSet {
 		t.Fatal("cold candidate with nil ProbeUpdatedAt must not freeze VirtualSubtitleEvidenceSet to true")
@@ -495,7 +495,7 @@ func TestPublishInventoryUpdatedReReadsLiveSourceBinding(t *testing.T) {
 		t.Fatalf("SetVirtualSource B: %v", err)
 	}
 
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: releaseB})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: releaseB})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	if err := sessionMgr.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)
@@ -546,7 +546,7 @@ func TestPublishInventoryUpdatedDropsBuildRacedByBindingMove(t *testing.T) {
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	h := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: releaseA})
+	h := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: releaseA})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	if err := sessionMgr.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)
@@ -599,7 +599,7 @@ func TestPublishInventoryUpdatedKeepsFreshBuildWhenReadGenerationLags(t *testing
 	// see this tear and still deliver.
 	manager := &generationTearManager{SessionManager: base, from: "virtual://movie/inventory-fence?result=A", to: releaseB.FilePath}
 
-	h := NewPlaybackHandler(manager, testPlaybackFileResolver{file: releaseB})
+	h := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: releaseB})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	if err := base.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)

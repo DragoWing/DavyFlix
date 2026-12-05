@@ -77,7 +77,7 @@ func hardwareDecodeFailureHandlerWithFallback(t *testing.T, softwareFallback str
 		VideoRange: videoRangeSDR, VideoRangeType: videoRangeSDR,
 	}}
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 	baseConfig := playbackTestConfig(writePlaybackTestFFmpegDecodeFailure(t), t.TempDir())
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		cfg := baseConfig()
@@ -360,7 +360,7 @@ func TestSoftwareToneMapRetryOptsV3HonorsGPUOnly(t *testing.T) {
 		{name: "allow keeps the software tone-map retry", software: "", wantEligible: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.PlaybackConfig = func() config.PlaybackConfig {
 				return config.PlaybackConfig{
 					SoftwareFallback: tc.software,
@@ -406,9 +406,9 @@ func TestStartupRetryAllowedV3HonorsGPUOnly(t *testing.T) {
 		t.Fatalf("fixture: VideoToolbox startup retry accel = %q, want none", retryAccel)
 	}
 
-	allow := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	allow := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	allow.PlaybackConfig = func() config.PlaybackConfig { return config.PlaybackConfig{} }
-	gpuOnly := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	gpuOnly := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	gpuOnly.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{SoftwareFallback: "gpu_only"}
 	}

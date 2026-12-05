@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -31,9 +32,9 @@ func TestFetchRemoteTranscodeCapabilitiesDoesNotForwardJWTOnRedirect(t *testing.
 	}))
 	defer source.Close()
 
-	_, err := fetchRemoteTranscodeCapabilities(context.Background(), source.URL, jwt)
+	_, err := fetchRemoteNodeCapabilities(context.Background(), nodeauth.TargetTranscode, source.URL, nodeauthtest.SameKey(jwt))
 	if !sourceSigned.Load() {
-		t.Fatal("source request was not signed with the shared secret")
+		t.Fatal("source request was not signed with the node key")
 	}
 	if got := redirectTargetHits.Load(); got != 0 {
 		t.Fatalf("redirect target requests = %d, Authorization = %#v; want no redirect request", got, redirectTargetAuthorization.Load())
@@ -51,7 +52,7 @@ func TestFetchRemoteTranscodeCapabilitiesRejectsOversizedResponse(t *testing.T) 
 	}))
 	defer remote.Close()
 
-	_, err := fetchRemoteTranscodeCapabilities(context.Background(), remote.URL, "cluster-jwt-secret")
+	_, err := fetchRemoteNodeCapabilities(context.Background(), nodeauth.TargetTranscode, remote.URL, nodeauthtest.SameKey("cluster-jwt-secret"))
 	if err == nil || !strings.Contains(err.Error(), "capability response exceeds") {
 		t.Fatalf("oversized response error = %v, want bounded-response error", err)
 	}

@@ -27,7 +27,7 @@ func seekAnchorLiveRelayFixture(t *testing.T, sessionURI string) (*PlaybackHandl
 	}
 	t.Cleanup(cleanup)
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.RemoteStreamRelay = relay
 	handler.AllowPrivateStreams = func(int) bool { return true }
 

@@ -46,7 +46,7 @@ func TestDurableResumeUnstampedStartArmsProbeOnEverySurface(t *testing.T) {
 
 			manager := playback.NewSessionManager(0, 0)
 			resolver := &syncPlaybackFileResolver{file: *source}
-			handler := NewPlaybackHandler(manager, resolver)
+			handler := newKeyedPlaybackHandler(manager, resolver)
 			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			handler.PlaybackConfig = playbackTestConfig("", "")

@@ -368,13 +368,15 @@ type PlaybackHandler struct {
 	ScopeResolver                  ScopeResolver
 	NodePlanner                    nodepool.SessionPlanner
 	JWTSecret                      string
-	signalsNotifier                signalsChangedNotifier
-	FFmpegPath                     string
-	HWAccel                        string
-	TranscodeDir                   string
-	SubtitleCache                  *playback.SubtitleCache
-	SegmentRetentionSeconds        func() int
-	PlaybackConfig                 func() config.PlaybackConfig
+	// NodeKeys signs calls to transcode nodes with each node's own key.
+	NodeKeys                nodeauth.Keyring
+	signalsNotifier         signalsChangedNotifier
+	FFmpegPath              string
+	HWAccel                 string
+	TranscodeDir            string
+	SubtitleCache           *playback.SubtitleCache
+	SegmentRetentionSeconds func() int
+	PlaybackConfig          func() config.PlaybackConfig
 	// tm is the shared transcode-session lifecycle (live map, reconstruct) — the
 	// same type the native handler uses, so jellycompat gets the reconstruct cap
 	// and node-affinity rule for free. The reconstruction recipe is carried in the
@@ -648,7 +650,7 @@ func (h *PlaybackHandler) remoteToneMapCapabilities(ctx context.Context, nodeURL
 }
 
 func (h *PlaybackHandler) remoteToneMapCapabilityInfo(ctx context.Context, nodeURL string) (playback.HWAccelInfo, error) {
-	info, status, err := transcodenode.FetchHWCapabilities(ctx, transcodeproxy.NodeClient(), nodeURL, nodeauth.TargetProxy, sharedSecretKeyring(h.JWTSecret))
+	info, status, err := transcodenode.FetchHWCapabilities(ctx, transcodeproxy.NodeClient(), nodeURL, nodeauth.TargetTranscode, h.NodeKeys)
 	if err != nil {
 		nodepool.ReportConnectFailure(h.NodePlanner, nodeURL, err)
 		return playback.HWAccelInfo{}, err
@@ -1341,8 +1343,8 @@ func NewPlaybackHandler(
 	// reconstruction through the recipe card has to pass the relay URL too.
 	h.tm.ResolveInput = h.resolveCompatTranscodeInput
 	// Wire the shared transcode manager with closures so it reads the handler's
-	// (late-set) JWTSecret lazily, matching the native handler.
-	h.tm.JWTSecretFn = func() string { return h.JWTSecret }
+	// (late-set) node keys lazily, matching the native handler.
+	h.tm.NodeKeysFn = func() nodeauth.Keyring { return h.NodeKeys }
 	h.tm.Config = func() playback.TranscodeRuntimeConfig {
 		return playback.TranscodeRuntimeConfig{
 			TranscodeDir:            h.TranscodeDir,
@@ -1859,6 +1861,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 
 	reqBody := transcodenode.TranscodeStartRequest{
 		SessionID:              upstreamSessionID,
+		PlaybackSessionID:      upstreamSessionID,
 		InputPath:              file.FilePath,
 		MediaFileID:            file.ID,
 		SourceVideoCodec:       sourceVideoCodec,
@@ -1943,7 +1946,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 			return transcodenode.TranscodeStartResponse{}, 0, false, fmt.Errorf("build transcode request: %w", logredact.SanitizeURLError(err))
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
-		if err := nodeauth.Sign(httpReq, transcodeNodeURL, h.JWTSecret); err != nil {
+		if err := nodeauth.SignTranscode(httpReq, transcodeNodeURL, h.NodeKeys); err != nil {
 			return transcodenode.TranscodeStartResponse{}, 0, false, fmt.Errorf("sign transcode request: %w", err)
 		}
 		resp, err := telemetry.DoTrustedNode(transcodeproxy.NodeClient(), httpReq, "transcode_start")

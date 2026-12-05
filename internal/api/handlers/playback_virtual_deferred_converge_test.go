@@ -201,7 +201,7 @@ func TestDeferredProbeWatchdogFailureKeepsProvisionalSelection(t *testing.T) {
 // so a change to the probe budget or the slack is a visible decision rather
 // than a silent shift in how long a client may wait.
 func TestDeferredProbeConvergenceBoundDocumentsBudget(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	if got, want := h.probeConvergenceBound(), virtualBackgroundProbeBudget+virtualProbeConvergenceSlack; got != want {
 		t.Fatalf("default convergence bound = %s, want %s", got, want)
 	}

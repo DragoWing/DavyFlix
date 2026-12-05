@@ -14,6 +14,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // audioOrdinalFixtureFileV3 builds a probed file whose audio tracks carry
@@ -223,7 +225,7 @@ func TestPrepareLocalTransportV3AudioTrackIndexIsAudioOnlyOrdinal(t *testing.T) 
 			transcodeDir := t.TempDir()
 			argsPath := filepath.Join(t.TempDir(), tt.name+"-args.txt")
 			ffmpegPath := writePlaybackArgsRecordingFFmpegV3(t, argsPath)
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.PlaybackConfig = func() config.PlaybackConfig {
 				return config.PlaybackConfig{FFmpegPath: ffmpegPath, TranscodeDir: transcodeDir, TranscodeEnabled: true, HWAccel: playback.HWAccelNone}
 			}
@@ -260,7 +262,7 @@ func TestPrepareLocalTransportV3AudioFirstAtStreamZeroEmitsOrdinalZero(t *testin
 	transcodeDir := t.TempDir()
 	argsPath := filepath.Join(t.TempDir(), "audio-first-args.txt")
 	ffmpegPath := writePlaybackArgsRecordingFFmpegV3(t, argsPath)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{FFmpegPath: ffmpegPath, TranscodeDir: transcodeDir, TranscodeEnabled: true, HWAccel: playback.HWAccelNone}
 	}
@@ -301,7 +303,7 @@ func TestPrepareLocalTransportV3AudioOnlyZeroBasedIndexesEmitsOrdinals(t *testin
 			transcodeDir := t.TempDir()
 			argsPath := filepath.Join(t.TempDir(), tt.name+"-args.txt")
 			ffmpegPath := writePlaybackArgsRecordingFFmpegV3(t, argsPath)
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.PlaybackConfig = func() config.PlaybackConfig {
 				return config.PlaybackConfig{FFmpegPath: ffmpegPath, TranscodeDir: transcodeDir, TranscodeEnabled: true, HWAccel: playback.HWAccelNone}
 			}
@@ -334,7 +336,7 @@ func TestPrepareLocalTransportV3SynthesizedZeroIndexInventoryKeepsArrayPosition(
 	transcodeDir := t.TempDir()
 	argsPath := filepath.Join(t.TempDir(), "synthesized-args.txt")
 	ffmpegPath := writePlaybackArgsRecordingFFmpegV3(t, argsPath)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{FFmpegPath: ffmpegPath, TranscodeDir: transcodeDir, TranscodeEnabled: true, HWAccel: playback.HWAccelNone}
 	}
@@ -384,8 +386,9 @@ func TestPrepareRemoteTransportV3AudioTrackIndexIsAudioOnlyOrdinal(t *testing.T)
 			}))
 			defer node.Close()
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			file := audioOrdinalFixtureFileV3(t)
 			result := audioOrdinalResultV3(tt.selectedIndex)
 			transport, transportErr := handler.prepareRemoteTransportV3(
@@ -464,8 +467,9 @@ func TestPrepareRemoteTransportV3ResolvesCommittedAudioAfterRemovalOrReorder(t *
 			}))
 			defer node.Close()
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			result := audioOrdinalResultV3(tc.planIndex)
 			// The verified absence marked the session's own selection invalid; the
 			// committed plan is the surviving identity, so the -1 sentinel must not

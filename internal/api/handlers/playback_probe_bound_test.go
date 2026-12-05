@@ -72,7 +72,7 @@ func (e *immediateRepairProbeEnsurer) EnsureCopySafetyCached(_ context.Context, 
 // background.
 func TestEnsurePlaybackProbeStartReturnsBoundedOnSlowProbe(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = 40 * time.Millisecond
 	file := &models.MediaFile{ID: 77, FilePath: "/library/slow.mkv", FileSize: 1024}
@@ -106,7 +106,7 @@ func TestEnsurePlaybackProbeStartHonorsFastRepair(t *testing.T) {
 	file := &models.MediaFile{ID: 78, FilePath: "/library/fast.mkv", FileSize: 1024}
 	repaired := *file
 	repaired.Duration = 999
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = &immediateRepairProbeEnsurer{repaired: &repaired}
 
 	got := h.ensurePlaybackProbeStart(context.Background(), file)
@@ -120,7 +120,7 @@ func TestEnsurePlaybackProbeStartHonorsFastRepair(t *testing.T) {
 func TestEnsurePlaybackProbeStartFailsOpenOnProbeError(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
 	ensurer.err = errors.New("probe failed")
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = time.Second
 	file := &models.MediaFile{ID: 79, FilePath: "/library/fail.mkv", FileSize: 1024}
@@ -147,7 +147,7 @@ func TestEnsurePlaybackProbeStartFailsOpenOnProbeError(t *testing.T) {
 // and a later start of the prepared generation does not re-queue it.
 func TestEnsurePlaybackProbeStartSchedulesOneRefreshPerFile(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = 30 * time.Millisecond
 	file := &models.MediaFile{ID: 80, FilePath: "/library/once.mkv", FileSize: 1024}
@@ -177,7 +177,7 @@ func TestEnsurePlaybackProbeStartSchedulesOneRefreshPerFile(t *testing.T) {
 // repair the next start depends on.
 func TestEnsurePlaybackProbeStartBackgroundRepairSurvivesClientCancel(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = 30 * time.Millisecond
 	file := &models.MediaFile{ID: 81, FilePath: "/library/cancel.mkv", FileSize: 1024}
@@ -209,7 +209,7 @@ func TestEnsurePlaybackProbeStartBackgroundRepairSurvivesClientCancel(t *testing
 // Only the refresh owner pays the bounded wait.
 func TestEnsurePlaybackProbeStartJoinerReturnsWithoutWaiting(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	// Long enough that a joiner entering the bounded wait would be obvious.
 	h.probeStartBudget = 5 * time.Second
@@ -247,7 +247,7 @@ func TestEnsurePlaybackProbeStartJoinerReturnsWithoutWaiting(t *testing.T) {
 // memo does not grow and no detached probe is scheduled.
 func TestClaimPlaybackProbeRefreshRefusesWhenMemoFull(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = 20 * time.Millisecond
 
@@ -275,7 +275,7 @@ func TestClaimPlaybackProbeRefreshRefusesWhenMemoFull(t *testing.T) {
 // the memo stays within its bound.
 func TestClaimPlaybackProbeRefreshPrunesExpiredAtCeiling(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = 20 * time.Millisecond
 
@@ -308,7 +308,7 @@ func TestHandleStartPlaybackV3ReturnsBoundedOnSlowProbe(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	ensurer := newGatedPlaybackProbeEnsurer()
 
-	handler := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.ProbeEnsurer = ensurer
@@ -340,7 +340,7 @@ func TestHandleStartPlaybackV3ReturnsBoundedOnSlowProbe(t *testing.T) {
 // the start path returns known metadata instantly while repair runs detached.
 func TestEnsurePlaybackProbeStartReturnsImmediatelyWhenSafe(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = 5 * time.Second
 
@@ -396,7 +396,7 @@ func TestEnsurePlaybackProbeStartReturnsImmediatelyWhenSafe(t *testing.T) {
 // so the audio codec can be verified before planning.
 func TestEnsurePlaybackProbeStartAwaitsWhenAudioUnknown(t *testing.T) {
 	ensurer := newGatedPlaybackProbeEnsurer()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = ensurer
 	h.probeStartBudget = 50 * time.Millisecond
 
@@ -451,7 +451,7 @@ func TestEnsurePlaybackProbeStartJoinerHonorsCompletedRepair(t *testing.T) {
 	repaired.CodecVideo = "h264"
 	repaired.CodecAudio = "aac"
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.ProbeEnsurer = &immediateRepairProbeEnsurer{repaired: &repaired}
 
 	// Prime the memo with completed repair

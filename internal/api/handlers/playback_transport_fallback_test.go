@@ -143,7 +143,7 @@ func TestVirtualFallbackReportsAudioUnavailableOnPlan(t *testing.T) {
 					{Language: "en", Codec: "aac"},
 				},
 			}
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.fileResolver = &fakePinFileResolver{file: file}
 			handler.PlaybackConfig = func() config.PlaybackConfig {
 				return config.PlaybackConfig{TranscodeDir: tempDir, TranscodeEnabled: true, HWAccel: playback.HWAccelNone}

@@ -61,7 +61,7 @@ func newPinnedTrackChangeFixture(t *testing.T, churnedResultToken string) *pinne
 		files:     map[int]*models.MediaFile{source.ID: source},
 		pinnedURI: pinnedURI,
 	}
-	fx.handler = NewPlaybackHandler(fx.manager, mapPlaybackFileResolver{files: fx.files})
+	fx.handler = newKeyedPlaybackHandler(fx.manager, mapPlaybackFileResolver{files: fx.files})
 	stubCopySeekAnchorV3(fx.handler)
 	fx.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	fx.handler.ItemAccess = allowAllPlaybackItemAccess{}

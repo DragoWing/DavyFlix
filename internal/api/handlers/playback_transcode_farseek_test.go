@@ -94,7 +94,7 @@ func TestFarSeekBeyondProducedWindowServesAfterAsyncRestart(t *testing.T) {
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, transcodeSession)
 	handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{
 		91: {ID: 91, FilePath: "/media/movie.mkv", Container: "mkv"},
@@ -297,7 +297,7 @@ func startFarSeekHandlerSession(t *testing.T, sessionID, ffmpegPath, outputDir s
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, transcodeSession)
 	handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{
 		91: {ID: 91, FilePath: "/media/movie.mkv", Container: "mkv"},

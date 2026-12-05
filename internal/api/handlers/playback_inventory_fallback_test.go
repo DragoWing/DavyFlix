@@ -14,7 +14,7 @@ import (
 // session's evidence URI still names it. The matching setup serves the carried
 // tracks; the mismatched setup (below) stays empty.
 func TestInventoryEffectiveFileFallsBackToSessionEvidence(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	const candidateURI = "virtual://movie/tt?result=bound"
 	file := &models.MediaFile{ID: 900, ContentID: "movie-1", Container: "virtual", FilePath: "virtual://movie/tt?result=other"}
 	audio := []models.AudioTrack{{Index: 0, Language: "en", Codec: "aac", Channels: 2}}
@@ -44,7 +44,7 @@ func TestInventoryEffectiveFileFallsBackToSessionEvidence(t *testing.T) {
 // empty fail-closed placeholder rather than present the old release's tracks
 // under the new identity.
 func TestInventoryEffectiveFileRejectsMismatchedSessionEvidence(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	const candidateURI = "virtual://movie/tt?result=new"
 	file := &models.MediaFile{ID: 900, ContentID: "movie-1", Container: "virtual", FilePath: "virtual://movie/tt?result=other"}
 	session := &playback.Session{
@@ -71,7 +71,7 @@ func TestInventoryEffectiveFileRejectsMismatchedSessionEvidence(t *testing.T) {
 func TestPlaybackInventoryDegradesDownloadedSubtitleOutage(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Language: "en", Codec: "subrip"}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	repo := newMockSubtitleRepoForHandler()
 	repo.listErr = errors.New("downloaded subtitle store unavailable")
 	handler.SubtitleRepo = repo
@@ -95,7 +95,7 @@ func TestPlaybackInventoryDegradesDownloadedSubtitleOutage(t *testing.T) {
 func TestPlaybackInventoryRevisionChangesWhenDownloadedExtensionRecovers(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Language: "en", Codec: "subrip"}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	repo := newMockSubtitleRepoForHandler()
 	handler.SubtitleRepo = repo
 	session := &playback.Session{ID: "session-1", MediaFileID: file.ID}
@@ -133,7 +133,7 @@ func TestPlaybackInventoryRevisionChangesWhenDownloadedExtensionRecovers(t *test
 func TestPlaybackInventoryRevisionChangesWhenDownloadedExtensionDegrades(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Language: "en", Codec: "subrip"}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	repo := newMockSubtitleRepoForHandler()
 	handler.SubtitleRepo = repo
 	session := &playback.Session{ID: "session-degrade", MediaFileID: file.ID}

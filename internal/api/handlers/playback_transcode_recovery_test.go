@@ -61,7 +61,7 @@ func TestTranscodeSegmentDeliveryClearsVirtualCandidateFailure(t *testing.T) {
 		PlayMethod:       playback.PlayTranscode,
 		VirtualSourceURI: deliveredPath,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, transcodeSession)
 
 	observed := time.Now().Add(-time.Hour).Truncate(time.Millisecond)

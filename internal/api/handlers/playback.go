@@ -54,11 +54,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
-// sharedSecretKeyring adapts Vio's shared auth secret to nodeauth.Keyring.
-type sharedSecretKeyring string
-
-func (k sharedSecretKeyring) KeyFor(nodeauth.Target, string) (string, error) {
-	return string(k), nil
+// nodeSignTarget is the kind of stream node registered at nodeURL: a
+// transcode node when keys knows one there, and otherwise a proxy, which takes
+// the shared secret.
+func nodeSignTarget(keys nodeauth.Keyring, nodeURL string) nodeauth.Target {
+	if keys != nil {
+		if _, err := keys.KeyFor(nodeauth.TargetTranscode, nodeURL); !errors.Is(err, nodeauth.ErrUnknownNode) {
+			return nodeauth.TargetTranscode
+		}
+	}
+	return nodeauth.TargetProxy
 }
 
 // SessionManagerInterface defines the operations the PlaybackHandler needs
@@ -468,8 +473,10 @@ type PlaybackHandler struct {
 		SessionStarted(keptsub.PrefetchRequest)
 		SessionEnded(string)
 	}
-	NodePlanner     nodepool.SessionPlanner   // optional; enables proxy/transcode node selection
-	JWTSecret       string                    // needed for signing stream tokens
+	NodePlanner nodepool.SessionPlanner // optional; enables proxy/transcode node selection
+	JWTSecret   string                  // needed for signing stream tokens
+	// NodeKeys signs calls to transcode nodes with each node's own key.
+	NodeKeys        nodeauth.Keyring
 	StreamTelemetry *streamtelemetry.Registry // local observation-only telemetry
 	// StreamDeny revokes a session's stream tokens before they expire (see
 	// docs/architecture/restart-resilient-playback.md). Nil-safe: without Redis
@@ -1033,7 +1040,11 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 	// Wire the shared transcode manager with closures so it reads the handler's
 	// (often late-set) config/store/secret fields lazily at call time, avoiding a
 	// field-ordering hazard during router setup.
-	h.tm.JWTSecretFn = func() string { return h.JWTSecret }
+	h.tm.NodeKeysFn = func() nodeauth.Keyring { return h.NodeKeys }
+	h.tm.NodeRecipesFn = func() playback.NodeRecipeDeleter {
+		deleter, _ := h.NodeRecipeStore.(playback.NodeRecipeDeleter)
+		return deleter
+	}
 	h.tm.LogSinkFn = func() playback.FFmpegLogSink { return h.FFmpegLogSink }
 	h.tm.Config = func() playback.TranscodeRuntimeConfig {
 		c := h.playbackConfig()
@@ -4177,7 +4188,7 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return nil
 	}
-	if err := nodeauth.Sign(req, transcodeNodeURL, h.JWTSecret); err != nil {
+	if err := nodeauth.SignTranscode(req, transcodeNodeURL, h.NodeKeys); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return nil
 	}
@@ -4284,7 +4295,7 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	fullSize := transcodeproxy.FullRepresentationSize(resp)
 	if isMediaSegment && generation != "" && r.Method == http.MethodGet &&
 		sw.CompletedFullResponse(fullSize) {
-		if ackErr := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, sharedSecretKeyring(h.JWTSecret), generation); ackErr != nil {
+		if ackErr := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation); ackErr != nil {
 			slog.WarnContext(r.Context(), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
 		}
 	}

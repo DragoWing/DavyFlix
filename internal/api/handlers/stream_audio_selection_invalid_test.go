@@ -132,7 +132,7 @@ func TestDeferredProbeOverlayRemovedOrAmbiguousCommittedAudioFailsClosed(t *test
 				VideoTracks:                []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080, BitDepth: 8}},
 				AudioTracks:                tc.plan,
 			}}
-			handler := NewPlaybackHandler(manager, resolver)
+			handler := newKeyedPlaybackHandler(manager, resolver)
 			handler.InstallationID = "test-install"
 			serviceCtx, serviceCancel := context.WithCancel(context.Background())
 			handler.ServiceContext = serviceCtx
@@ -609,7 +609,7 @@ func newVirtualRemuxSelectionRecoveryFixture(t *testing.T) *virtualRemuxSelectio
 	source.FilePath = pinnedURI
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{

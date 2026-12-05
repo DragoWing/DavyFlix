@@ -146,7 +146,7 @@ func TestDeferredProbeCommitsViaSessionOverlayNotRowDirect(t *testing.T) {
 			t.Fatalf("UpdateStreamState: %v", err)
 		}
 		resolver := &syncPlaybackFileResolver{file: row}
-		handler := NewPlaybackHandler(manager, resolver)
+		handler := newKeyedPlaybackHandler(manager, resolver)
 		handler.InstallationID = "test-install"
 		serviceCtx, serviceCancel := context.WithCancel(context.Background())
 		handler.ServiceContext = serviceCtx

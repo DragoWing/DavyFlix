@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/go-chi/chi/v5"
 )
@@ -71,7 +72,7 @@ func updateNodeRequest(t *testing.T, body string) *http.Request {
 // an answer the admin UI can show.
 func TestHandleUpdateNodeRejectsUnknownHWAccelOverride(t *testing.T) {
 	repo := &stubNodeRepository{updateResult: &nodepool.Node{ID: 1, Name: "gpu-1"}}
-	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, "secret")
+	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
 
 	recorder := httptest.NewRecorder()
 	awaitNodeUpdate(t, handler, recorder, `{"hw_accel_override":"unobtainium"}`)
@@ -100,7 +101,7 @@ func TestReloadNodeConfigAcceptsNoContent(t *testing.T) {
 			}))
 			t.Cleanup(node.Close)
 
-			handler := NewNodeHandler(&stubNodeRepository{}, nil, nil, nil, nil, nil, "secret")
+			handler := NewNodeHandler(&stubNodeRepository{}, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
 			if !handler.reloadNodeConfig(context.Background(), &nodepool.Node{ID: 1, Name: "gpu-1", URL: node.URL}) {
 				t.Fatalf("HTTP %d was not accepted as a confirmed reload", status)
 			}
@@ -126,7 +127,7 @@ func TestReloadNodeConfigReportsAnUnconfirmedNode(t *testing.T) {
 	}))
 	t.Cleanup(node.Close)
 
-	handler := NewNodeHandler(&stubNodeRepository{}, nil, nil, nil, nil, nil, "secret")
+	handler := NewNodeHandler(&stubNodeRepository{}, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
 	if handler.reloadNodeConfig(context.Background(), &nodepool.Node{ID: 1, Name: "gpu-1", URL: node.URL}) {
 		t.Fatal("a 500 from the node reported the reload as confirmed")
 	}
@@ -149,7 +150,7 @@ func TestHandleUpdateNodePublishesPolicyEvenWhenTheNodeDoesNotConfirm(t *testing
 	before := &nodepool.Node{ID: 1, Name: "gpu-1", Type: nodepool.NodeTypeTranscode, URL: node.URL, HWAccelOverride: &qsv}
 	after := &nodepool.Node{ID: 1, Name: "gpu-1", Type: nodepool.NodeTypeTranscode, URL: node.URL, HWAccelOverride: &nvenc}
 	repo := &stubNodeRepository{updateResult: after, node: before}
-	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, "secret")
+	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
 
 	invalidated := make(chan string, 4)
 	handler.SetCapabilityInvalidator(func(url string) { invalidated <- url })
@@ -192,7 +193,7 @@ func TestHandleUpdateNodeDoesNotReloadWhenOverridesAreUnchanged(t *testing.T) {
 	}
 	repo := &stubNodeRepository{updateResult: unchanged(), node: unchanged()}
 	repo.node.URL += "/"
-	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, "secret")
+	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
 
 	body := `{"name":"gpu-1","url":"` + node.URL + `","hw_accel_override":"qsv","hw_device_override":"/dev/dri/renderD128"}`
 	awaitNodeUpdate(t, handler, httptest.NewRecorder(), body)
@@ -250,7 +251,7 @@ func (l *ctxAwareLister) ListEnabled(ctx context.Context, _ string) ([]*nodepool
 func TestReloadPoolsSurvivesRequestCancellation(t *testing.T) {
 	bus := &recordingEventBus{}
 	lister := &ctxAwareLister{nodes: []*nodepool.Node{{ID: 1, URL: "http://node", Enabled: true}}}
-	handler := NewNodeHandler(&stubNodeRepository{}, nodepool.NewProxyPool(), nodepool.NewTranscodePool(), lister, bus, nil, "secret")
+	handler := NewNodeHandler(&stubNodeRepository{}, nodepool.NewProxyPool(), nodepool.NewTranscodePool(), lister, bus, nil, nodeauthtest.SameKey("secret"))
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -291,7 +292,7 @@ func TestHandleUpdateNodeReloadsTheReplacementWhenAURLMoves(t *testing.T) {
 			HWAccelOverride: &qsv, HWDeviceOverride: &device,
 		},
 	}
-	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, "secret")
+	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
 
 	body := `{"name":"gpu-1","url":"` + replacement.URL + `","hw_accel_override":"qsv","hw_device_override":"/dev/dri/renderD128"}`
 	awaitNodeUpdate(t, handler, httptest.NewRecorder(), body)
@@ -331,7 +332,7 @@ func TestHandleUpdateNodeReloadsOnAURLOnlyRepoint(t *testing.T) {
 			HWAccelOverride: &qsv, HWDeviceOverride: &device,
 		},
 	}
-	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, "secret")
+	handler := NewNodeHandler(repo, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
 
 	// Only the url: no acceleration field in the body at all.
 	awaitNodeUpdate(t, handler, httptest.NewRecorder(), `{"url":"`+replacement.URL+`"}`)
@@ -392,7 +393,7 @@ func TestHandleCheckNodePublishesResultToThePool(t *testing.T) {
 	pool.SetNodes([]*nodepool.Node{pooled})
 
 	repo := &stubNodeRepository{node: pooled}
-	handler := NewNodeHandler(repo, nil, pool, nil, nil, nil, "secret")
+	handler := NewNodeHandler(repo, nil, pool, nil, nil, nil, nodeauthtest.SameKey("secret"))
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/admin/nodes/7/check", nil)
@@ -441,7 +442,7 @@ func TestHandleListNodesDistinguishesUncheckedFromUnreportedHashes(t *testing.T)
 		{ID: 1, Name: "checked", Type: nodepool.NodeTypeTranscode, URL: "http://gpu-1", AdvertisedCapabilitiesHash: &none},
 		{ID: 2, Name: "unchecked", Type: nodepool.NodeTypeTranscode, URL: "http://gpu-2"},
 	})
-	handler := NewNodeHandler(repo, nil, pool, nil, nil, nil, "secret")
+	handler := NewNodeHandler(repo, nil, pool, nil, nil, nil, nodeauthtest.SameKey("secret"))
 
 	recorder := httptest.NewRecorder()
 	handler.HandleListNodes(recorder, httptest.NewRequest(http.MethodGet, "/admin/nodes", nil))
@@ -472,7 +473,7 @@ func TestReadAdminNodesDoesNotMutateRepositoryRows(t *testing.T) {
 	pool := nodepool.NewProxyPool()
 	pool.SetNodes([]*nodepool.Node{stored})
 	pool.ApplyHealth(1, stored.URL, true, 0, 0, "advertised", nil, nil, time.Now())
-	rows, err := NewNodeHandler(repo, pool, nil, nil, nil, nil, "").ReadAdminNodes(t.Context())
+	rows, err := NewNodeHandler(repo, pool, nil, nil, nil, nil, nil).ReadAdminNodes(t.Context())
 	if err != nil || len(rows) != 1 || rows[0] == stored || stored.AdvertisedCapabilitiesHash != nil || rows[0].AdvertisedCapabilitiesHash == nil || *rows[0].AdvertisedCapabilitiesHash != "advertised" {
 		t.Fatal(rows, stored, err)
 	}

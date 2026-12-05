@@ -15,7 +15,7 @@ func replanLogSeekFixture(t *testing.T) (*PlaybackHandler, *playback.SessionMana
 	t.Helper()
 	file := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	start := v3HandlerStartRequest()

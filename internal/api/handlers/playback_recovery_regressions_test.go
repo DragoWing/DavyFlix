@@ -38,7 +38,7 @@ func applyReplanProgressV3(t *testing.T, handler *PlaybackHandler, sessionID str
 func newProgressReissueHandlerV3(t *testing.T) *PlaybackHandler {
 	t.Helper()
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	// Video adaptation is unavailable: after the copy route is retired the
 	// planner can only fall through to transcoding_disabled / routes_exhausted.
@@ -144,7 +144,7 @@ func TestHandleReplanPlaybackV3ReissuesRecipeAfterProgress(t *testing.T) {
 func TestHandleReplanPlaybackV3SuccessorTransportFailsBeforeFirstFrameNotReissued(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "fra"})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfigNoTranscode(t.TempDir())
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "false", "allow_4k_transcode": "false"}}
@@ -223,7 +223,7 @@ func TestHandleReplanPlaybackV3SuccessorTransportFailsBeforeFirstFrameNotReissue
 func TestHandleReplanPlaybackV3ReopenedRecipeFailsBeforeFirstFrameNotReissued(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "fra"})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfigNoTranscode(t.TempDir())
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "false", "allow_4k_transcode": "false"}}
@@ -401,7 +401,7 @@ func newVirtualSameCandidateRecoveryHandlerV3(t *testing.T) (*PlaybackHandler, *
 	complete.FilePath = "virtual://movie/tt-recovery-carry"
 	complete.VirtualOwnerInstallationID = 5
 	files := map[int]*models.MediaFile{complete.ID: complete}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -571,7 +571,7 @@ func TestSameCandidateFailureDescriptorCarryV3Fences(t *testing.T) {
 func TestHandleReplanPlaybackV3RecomputedCurrentKeyMatchesPublishedKey(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "fra"})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -627,7 +627,7 @@ func TestHandleReplanPlaybackV3RecomputedCurrentKeyMatchesPublishedKey(t *testin
 func TestHandleReplanPlaybackV3ReplanFailsWithIncompleteHistory(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "fra"})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfigNoTranscode(t.TempDir())
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "false", "allow_4k_transcode": "false"}}
@@ -702,7 +702,7 @@ func TestHandleReplanPlaybackV3FirstFrameSeekReissueLifecycle(t *testing.T) {
 		{Path: writePlaybackTestMediaFile(t, "movie.de.srt"), Language: "de", Format: "srt"},
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
@@ -800,7 +800,7 @@ func TestHandleReplanPlaybackV3RebuiltTransportStartsUnrendered(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "fra"})
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfigNoTranscode(t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -895,7 +895,7 @@ func TestHandleReplanPlaybackV3RebuiltSeekTransportStartsUnrendered(t *testing.T
 	file.Container = "mkv"
 	file.FilePath = writePlaybackTestMediaFile(t, "movie.mkv")
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -1043,7 +1043,7 @@ func TestHandleReplanPlaybackV3DelayedPredecessorFailureFailsStale(t *testing.T)
 func TestHandleReplanPlaybackV3RebuiltPlanFrozenRecipeValidForSubsequentSeek(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "fra"})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfigNoTranscode(t.TempDir())
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}

@@ -2,6 +2,7 @@ package jellycompat
 
 import (
 	"context"
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"io/fs"
 	"net/http"
 	"time"
@@ -164,6 +165,7 @@ type Dependencies struct {
 	PlaybackScopeResolver  ScopeResolver
 	NodePlanner            nodepool.SessionPlanner
 	JWTSecret              string
+	NodeKeys               nodeauth.Keyring // signs calls to transcode nodes
 	Recommender            recommendations.Recommender
 	RecWorker              *recommendations.Worker
 	// RecommendationReader serves /Movies/Recommendations from the cached

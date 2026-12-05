@@ -225,7 +225,7 @@ func virtualProbeBoundHandler(t *testing.T, requested *models.MediaFile, alterna
 	for _, alternate := range alternates {
 		byPath[alternate.FilePath] = alternate
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
 		testPlaybackFileResolver: testPlaybackFileResolver{file: requested},
 		byPath:                   byPath,
 	})

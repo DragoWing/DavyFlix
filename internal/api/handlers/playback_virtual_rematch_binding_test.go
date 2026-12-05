@@ -35,7 +35,7 @@ func TestRehydratedIdentityRematchRequiresThisRowsPersistedRelease(t *testing.T)
 		t.Fatal("fixture precondition: the anchor row must carry a durable identity")
 	}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -140,7 +140,7 @@ func TestRehydratedRotationDifferentReleaseRefusedByExplicitComparison(t *testin
 		ID: 32, ContentID: "movie-replan-rematch-mismatch", FilePath: pinnedURI,
 		VirtualOwnerInstallationID: 5, ProviderVideoHash: "hash-a", ProviderReleaseName: "Movie.2024",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
