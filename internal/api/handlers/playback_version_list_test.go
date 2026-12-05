@@ -53,7 +53,7 @@ func TestEffectiveRowMustBeInTheItemVersionList(t *testing.T) {
 	neutralRow.FileSize = 0
 
 	newHandler := func(list PlaybackVersionListLookup) *PlaybackHandler {
-		h := NewPlaybackHandler(playback.NewSessionManager(0, 0), nil)
+		h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), nil)
 		h.VersionList = list
 		return h
 	}
@@ -389,7 +389,7 @@ func TestOnlyAVerdictIndictsARow(t *testing.T) {
 // what every start-path stamp goes through.
 func TestClientAbortDoesNotStampARowFailed(t *testing.T) {
 	marks := 0
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), nil)
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), nil)
 	h.VirtualCandidateFailMarker = func(context.Context, int, string, *time.Time) error {
 		marks++
 		return nil

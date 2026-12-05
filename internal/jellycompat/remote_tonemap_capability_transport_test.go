@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 func TestRemoteToneMapCapabilityInfoDoesNotForwardAuthorizationAcrossRedirect(t *testing.T) {
@@ -39,7 +41,7 @@ func TestRemoteToneMapCapabilityInfoRejectsResponseOverOneMiB(t *testing.T) {
 	}))
 	t.Cleanup(node.Close)
 
-	handler := &PlaybackHandler{JWTSecret: "node-secret"}
+	handler := &PlaybackHandler{NodeKeys: nodeauthtest.SameKey("secret"), JWTSecret: "node-secret"}
 	if _, err := handler.remoteToneMapCapabilityInfo(context.Background(), node.URL); err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("remoteToneMapCapabilityInfo error = %v, want oversized-response rejection", err)
 	}

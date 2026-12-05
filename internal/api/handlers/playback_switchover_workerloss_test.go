@@ -60,7 +60,7 @@ func TestRetainedSwitchoverSegmentDoesNotBypassAuth(t *testing.T) {
 		PlayMethod:                playback.PlayTranscode,
 		RequireMediaAuthorization: true,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 	handler.TranscodeManager().RetireTranscodeSessionPredecessor(sessionID, old, playback.RetainedGenerationRetention)
 
@@ -115,7 +115,7 @@ func TestRetainedSwitchoverManifestDoesNotBypassAuth(t *testing.T) {
 		PlayMethod:                playback.PlayTranscode,
 		RequireMediaAuthorization: true,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 	handler.TranscodeManager().RetireTranscodeSessionPredecessor(sessionID, old, playback.RetainedGenerationRetention)
 
@@ -167,7 +167,7 @@ func TestRetainedSwitchoverSegmentMissingFailsDeterministically(t *testing.T) {
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 	handler.TranscodeManager().RetireTranscodeSessionPredecessor(sessionID, old, playback.RetainedGenerationRetention)
 
@@ -209,7 +209,7 @@ func TestRetainedSwitchoverExpiryNeverServesStaleSuccess(t *testing.T) {
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 	handler.TranscodeManager().RetireTranscodeSessionPredecessor(sessionID, old, 40*time.Millisecond)
 

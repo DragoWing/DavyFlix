@@ -20,7 +20,7 @@ func newVirtualFontWarmFixture(t *testing.T, virtualURI string, tracks []models.
 	writeExecutableScript(t, filepath.Join(dir, "ffprobe"), fontProbeScript(probeLog, "", false, false))
 	writeExecutableScript(t, filepath.Join(dir, "ffmpeg"), fontFFmpegDumpScript(dumpLog))
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = playbackTestConfig(filepath.Join(dir, "ffmpeg"), dir)
 	handler.SubtitleCache = playback.NewSubtitleCache(func() string { return dir })
 	handler.VirtualMediaResolver = VirtualMediaResolverFunc(func(_ context.Context, _ string, _ int, _ int, _ string) (string, error) {

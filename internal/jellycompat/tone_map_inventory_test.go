@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -111,7 +112,7 @@ func TestCompatToneMapCapabilityInventoryFetchesNodesConcurrently(t *testing.T) 
 	second := httptest.NewServer(http.HandlerFunc(serve))
 	defer second.Close()
 
-	handler := &PlaybackHandler{
+	handler := &PlaybackHandler{NodeKeys: nodeauthtest.SameKey("secret"),
 		NodePlanner: compatToneMapInventoryPlanner{urls: []string{first.URL, second.URL}},
 	}
 	requireCompatWorkerRouting(handler)
@@ -145,7 +146,7 @@ func TestCompatToneMapCapabilityInventoryHonorsSharedDeadline(t *testing.T) {
 	}))
 	defer fast.Close()
 
-	handler := &PlaybackHandler{
+	handler := &PlaybackHandler{NodeKeys: nodeauthtest.SameKey("secret"),
 		NodePlanner: compatToneMapInventoryPlanner{urls: []string{slow.URL, fast.URL}},
 	}
 	requireCompatWorkerRouting(handler)
@@ -189,7 +190,7 @@ func TestResolveCompatHLSRouteRequiresAudioToAACV2ForSurroundDownmix(t *testing.
 		{ID: 2, URL: current.URL, Enabled: true, Healthy: true, ActiveJobs: 1},
 	})
 	handler := &PlaybackHandler{
-		JWTSecret:   "secret",
+		JWTSecret: "secret", NodeKeys: nodeauthtest.SameKey("secret"),
 		NodePlanner: nodepool.NewPlanner(nodepool.NewProxyPool(), pool),
 	}
 	policy := config.DefaultPlaybackRoutingPolicy()
@@ -230,7 +231,7 @@ func TestResolveCompatIdentityRouteRequiresAudioToAACV2ForSurroundDownmix(t *tes
 		{ID: 2, URL: current.URL, Enabled: true, Healthy: true},
 	})
 	handler := &PlaybackHandler{
-		JWTSecret:   "secret",
+		JWTSecret: "secret", NodeKeys: nodeauthtest.SameKey("secret"),
 		NodePlanner: nodepool.NewPlanner(proxies, nodepool.NewTranscodePool()),
 	}
 	policy := config.DefaultPlaybackRoutingPolicy()
@@ -275,7 +276,7 @@ func TestResolveCompatHLSRouteFallsBackToSoftwareCapacity(t *testing.T) {
 		{URL: hardware.URL, Enabled: true, Healthy: true, ActiveJobs: 1, MaxJobs: &limit},
 		{URL: software.URL, Enabled: true, Healthy: true},
 	})
-	handler := &PlaybackHandler{
+	handler := &PlaybackHandler{NodeKeys: nodeauthtest.SameKey("secret"),
 		NodePlanner: nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes),
 		SettingsRepo: stubSettingsReader{values: map[string]string{
 			config.PlaybackTranscodeHardwareToneMapSettingKey: "true",

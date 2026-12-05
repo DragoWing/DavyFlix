@@ -76,7 +76,7 @@ func newRotationTrackFixture(
 		}
 	}
 	resolver := rotationTracksResolver{byID: byID, byPath: rows}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), resolver)
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), resolver)
 	h.BestResultCache = nil
 	h.ItemLookup = staticRuntimeItemLookup{runtime: 90}
 	h.VirtualPlaybackStreamLister = VirtualPlaybackStreamListerFunc(func(context.Context, string, int, string, int) ([]VirtualPlaybackStream, error) {
@@ -243,7 +243,7 @@ func TestPersistProbeEvidenceRefusesOwnerRotationThatLosesTracks(t *testing.T) {
 		byPath: map[string]*models.MediaFile{ownerURI: owner},
 	}
 	var writes []models.VirtualFilePersistArgs
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), resolver)
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), resolver)
 	h.VirtualFileMetadataSaver = func(_ context.Context, args models.VirtualFilePersistArgs) (VirtualFileMetadataUpdateResult, error) {
 		writes = append(writes, args)
 		return VirtualFileMetadataUpdateResult{MetadataUpdated: true, RowsAffected: 1}, nil

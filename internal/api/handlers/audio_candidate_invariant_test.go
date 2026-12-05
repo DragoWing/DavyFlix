@@ -12,6 +12,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // An audio-only refusal must not trigger the alternate-version hunt. The
@@ -75,7 +77,7 @@ func TestClassifyVirtualReplanExhaustionAudioRemapIsNotReleaseFailure(t *testing
 // An explicit audio pick must never be silently replaced by the in-place audio
 // resolution: a viewer's track choice surfaces its failure instead.
 func TestDegradeStartAudioInPlaceLeavesExplicitPickAlone(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	index := 0
 	req := playback.StartRequestV3{AudioTrackIndex: &index}
 	_, _, _, _, ok := handler.degradeStartAudioInPlaceV3(
@@ -107,7 +109,7 @@ func TestHandleStartPlaybackV3AudioConversionUnsupportedKeepsRelease(t *testing.
 	alternate.FilePath = writePlaybackTestMediaFile(t, "movie-other-version.mp4")
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, alternate},
 	}}
@@ -169,8 +171,9 @@ func TestPrepareRemoteTransportV3AudioRecipeFailureIsAudioLocal(t *testing.T) {
 	}))
 	defer node.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	result := remoteHLSResultV3()
 	transport, transportErr := handler.prepareRemoteTransportV3(
 		httptest.NewRequest(http.MethodPost, "/", nil),
@@ -195,7 +198,7 @@ func TestPrepareRemoteTransportV3AudioRecipeFailureIsAudioLocal(t *testing.T) {
 // as a virtual source failure, so the candidate machinery cannot indict the
 // release for a track the file lacks.
 func TestEvaluateAudioDegradeInPlaceRequiresAFileAndNoExplicitPick(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	req := playback.ReplanRequestV3{SelectedTracks: playback.SelectedTracksV3{Audio: &playback.TrackIdentityV3{ID: "file:1:audio:0"}}}
 	_, err, ok := handler.evaluateAudioDegradeInPlaceV3(
 		httptest.NewRequest(http.MethodPost, "/api/v1/playback/replan", nil),

@@ -13,6 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodeconfig"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 )
@@ -26,7 +27,7 @@ func newTrickplayTestServer(t *testing.T, ffmpeg string) *Server {
 	cfg.Playback.FFmpegPath = ffmpeg
 	cfg.Playback.HWAccel = "none"
 	watcher.SetConfigForTest(cfg)
-	return &Server{watcher: watcher, runtime: watcher, inputPaths: allowInputPaths{}, sessions: make(map[string]*playback.TranscodeSession)}
+	return &Server{runtime: watcher, nodeKey: testSecret, opener: &pathSources{}, sessions: make(map[string]*playback.TranscodeSession)}
 }
 
 func postTrickplay(t *testing.T, server *Server, body string) *httptest.ResponseRecorder {
@@ -41,10 +42,11 @@ func postTrickplay(t *testing.T, server *Server, body string) *httptest.Response
 func sheetsRequestJSON(t *testing.T, input string) string {
 	t.Helper()
 	req := mediasample.Request{
-		Input:    input,
-		Samples:  &mediasample.Samples{Seconds: []float64{1, 3}},
-		Sheets:   &mediasample.SheetsOutput{TileWidth: 64, TileHeight: 36, Columns: 2, Rows: 1, Quality: 80},
-		Attempts: []mediasample.Attempt{{Hardware: true, TimeoutSeconds: 60}, {TimeoutSeconds: 60}},
+		Input:       input,
+		SourceGrant: input,
+		Samples:     &mediasample.Samples{Seconds: []float64{1, 3}},
+		Sheets:      &mediasample.SheetsOutput{TileWidth: 64, TileHeight: 36, Columns: 2, Rows: 1, Quality: 80},
+		Attempts:    []mediasample.Attempt{{Hardware: true, TimeoutSeconds: 60}, {TimeoutSeconds: 60}},
 	}
 	data, err := json.Marshal(req)
 	if err != nil {
@@ -92,7 +94,7 @@ func TestTrickplayExtractRefuses(t *testing.T) {
 	}
 	// The node admits playback.trickplay_node_capacity runs at once and
 	// refuses the next as busy.
-	server.watcher.Config().Playback.TrickplayNodeCapacity = 2
+	watcherOf(server).Config().Playback.TrickplayNodeCapacity = 2
 	server.trickplay.running = 2
 	if rec := postTrickplay(t, server, valid); rec.Code != http.StatusServiceUnavailable || decode(rec).Reason != trickplay.NodeBusyReason {
 		t.Fatalf("at capacity: %d %s", rec.Code, rec.Body.String())
@@ -106,7 +108,7 @@ func TestTrickplayExtractRefuses(t *testing.T) {
 		t.Fatalf("running = %d after the run, want its slot back", server.trickplay.running)
 	}
 	server.trickplay.running = 0
-	server.inputPaths = denyInputPaths{}
+	sourcesOf(server).refuse("/media/movie.mkv", &nodesource.StatusError{Op: "open", Status: http.StatusForbidden})
 	if rec := postTrickplay(t, server, valid); rec.Code == http.StatusOK || rec.Code == http.StatusUnprocessableEntity {
 		t.Fatalf("unapproved path: %d", rec.Code)
 	}

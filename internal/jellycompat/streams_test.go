@@ -22,6 +22,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -234,7 +235,7 @@ func TestEnsureTranscodeSessionDoesNotHoldLifecycleLockWhileWaitingForManifest(t
 		TranscodeDir: dir,
 		FFmpegPath:   ffmpegPath,
 		HWAccel:      playback.HWAccelNone,
-		tm:           playback.NewTranscodeManager(),
+		tm:           keyedTestTranscodeManager(),
 	}
 
 	type ensureResult struct {
@@ -354,7 +355,7 @@ func TestEnsureTranscodeSessionGivesSoftwareFallbackFreshManifestBudget(t *testi
 			config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
 		}},
 		TranscodeDir: t.TempDir(), FFmpegPath: ffmpegPath, HWAccel: tonemap.BackendVideoToolbox,
-		tm: playback.NewTranscodeManager(),
+		tm: keyedTestTranscodeManager(),
 		compatToneMapProbe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
 			return tonemap.Capabilities{
 				{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVideoToolbox, Filter: tonemap.HardwareFilterVideoToolbox, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
@@ -809,9 +810,9 @@ func TestHandleVideoStreamGuardsIntegratedAudioEncodingAfterProxyFiltering(t *te
 				sessionMgr:    sessionMgr,
 				fileResolver:  testCompatFileResolver{file: &models.MediaFile{ID: version.FileID, FilePath: mediaPath}},
 				NodePlanner:   planner,
-				JWTSecret:     "secret",
-				FFmpegPath:    ffmpegPath,
-				tm:            playback.NewTranscodeManager(),
+				JWTSecret:     "secret", NodeKeys: nodeauthtest.SameKey("secret"),
+				FFmpegPath: ffmpegPath,
+				tm:         keyedTestTranscodeManager(),
 			}
 			if tt.workerOnly {
 				requireCompatWorkerRouting(handler)
@@ -888,7 +889,7 @@ func TestHandleVideoStreamRejectsMismatchedAudioRecipeRoute(t *testing.T) {
 				ID: "play-1", CompatToken: "token-1", RouteItemID: "item-1",
 				MediaSources: []PlaybackMediaSource{source},
 			})
-			handler := &PlaybackHandler{playbackStore: store, tm: playback.NewTranscodeManager()}
+			handler := &PlaybackHandler{playbackStore: store, tm: keyedTestTranscodeManager()}
 			query := "PlaySessionId=play-1&MediaSourceId=" + url.QueryEscape(source.ID)
 			if tt.static {
 				query += "&Static=true"
@@ -1127,7 +1128,7 @@ func TestEnsureUpstreamPlayback_ReplacesStaleUpstreamWhenRecipeMissing(t *testin
 	h := &PlaybackHandler{
 		playbackStore: store,
 		sessionMgr:    mgr,
-		tm:            playback.NewTranscodeManager(),
+		tm:            keyedTestTranscodeManager(),
 	}
 
 	got, err := h.ensureUpstreamPlayback(
@@ -1163,7 +1164,7 @@ func newActiveEncodingsHandler(mgr *testCompatSessionManager) (*PlaybackHandler,
 	h := &PlaybackHandler{
 		playbackStore: store,
 		sessionMgr:    mgr,
-		tm:            playback.NewTranscodeManager(),
+		tm:            keyedTestTranscodeManager(),
 	}
 	return h, store
 }
@@ -1301,7 +1302,7 @@ func TestRestartCompatTranscodeForAudioSelection_LocalRePersistsRecipe(t *testin
 		fileResolver:  testCompatFileResolver{file: &models.MediaFile{ID: version.FileID, FilePath: filePath}},
 		TranscodeDir:  t.TempDir(),
 		FFmpegPath:    writeCompatTestFFmpeg(t),
-		tm:            playback.NewTranscodeManager(),
+		tm:            keyedTestTranscodeManager(),
 	}
 
 	// Start the live transcode on the main track and persist its initial recipe
@@ -1474,7 +1475,7 @@ func TestRestartCompatTranscodeForAudioSelection_RejectsUnsupportedSurroundSwitc
 		fileResolver:  testCompatFileResolver{file: &models.MediaFile{ID: version.FileID, FilePath: mediaPath}},
 		TranscodeDir:  t.TempDir(),
 		FFmpegPath:    ffmpegPath,
-		tm:            playback.NewTranscodeManager(),
+		tm:            keyedTestTranscodeManager(),
 	}
 
 	transcodeSession, err := handler.ensureTranscodeSession(context.Background(), "play-1", "upstream-1", mainSource)

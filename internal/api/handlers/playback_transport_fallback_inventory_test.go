@@ -52,7 +52,7 @@ func newFallbackInventoryFixture(t *testing.T, sessionID string) *fallbackInvent
 		SubtitleTracks: []models.SubtitleTrack{{Index: 0, Language: "en", Codec: "subrip"}},
 	}
 	tempDir := t.TempDir()
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.fileResolver = &fakePinFileResolver{file: f.file}
 	h.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{TranscodeDir: tempDir, TranscodeEnabled: true, HWAccel: playback.HWAccelNone}

@@ -55,7 +55,7 @@ func TestStaleDeferredProbeDroppedAtAdmission(t *testing.T) {
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	// A canceled service context makes the lazily-started workers exit at once,
 	// so nothing can drain the queue: an admitted probe would be observable.
 	handler.ServiceContext = canceledContext()
@@ -145,7 +145,7 @@ func TestDeferredProbeOutcomeNotWrittenAfterRotationDuringEvidenceWrite(t *testi
 		VirtualOwnerInstallationID: 5,
 		AudioTracks:                []models.AudioTrack{{Codec: "aac", Channels: 2}},
 	}
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: source})
 	handler.VirtualPlaybackSourceProber = func(_ context.Context, _ string, f *models.MediaFile) (*models.MediaFile, error) {
 		f.AudioTracks = []models.AudioTrack{{Codec: "eac3", Channels: 6}}
 		f.CodecAudio = "eac3"
@@ -197,7 +197,7 @@ func TestDeferredProbeDurableWriteRejectedMarksFailed(t *testing.T) {
 		VirtualOwnerInstallationID: 5,
 		AudioTracks:                []models.AudioTrack{{Codec: "aac", Channels: 2}},
 	}
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: source})
 	handler.VirtualPlaybackSourceProber = func(_ context.Context, _ string, f *models.MediaFile) (*models.MediaFile, error) {
 		f.AudioTracks = []models.AudioTrack{{Codec: "eac3", Channels: 6}}
 		f.CodecAudio = "eac3"
@@ -236,7 +236,7 @@ func TestDeferredProbeDurableWriteErrorMarksFailed(t *testing.T) {
 	}
 
 	source := &models.MediaFile{ID: 813, ContentID: "movie-error", FilePath: candidateURI, VirtualOwnerInstallationID: 5}
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: source})
 	handler.VirtualPlaybackSourceProber = func(_ context.Context, _ string, f *models.MediaFile) (*models.MediaFile, error) {
 		f.CodecAudio = "eac3"
 		return f, nil

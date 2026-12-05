@@ -113,7 +113,7 @@ func TestResolveVirtualAnchorURIRealResolverRecoversEmptyThenPin(t *testing.T) {
 		t.Fatal("expected a non-nil virtual library service")
 	}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualMediaDetailedResolver = realAnchorResolver(svc)
 	// No durable identity, no stored URL, no delivery stamp: an identity-less row.
 	file := &models.MediaFile{ID: 41, ContentID: "movie-real-anchor-empty", FilePath: pinnedURI, VirtualOwnerInstallationID: 5}
@@ -153,7 +153,7 @@ func TestResolveVirtualAnchorURIRealResolverRecovers502ThenPin(t *testing.T) {
 		t.Fatal("expected a non-nil virtual library service")
 	}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualMediaDetailedResolver = realAnchorResolver(svc)
 	file := &models.MediaFile{ID: 42, ContentID: "movie-real-anchor-502", FilePath: pinnedURI, VirtualOwnerInstallationID: 5}
 	session := &playback.Session{ID: "real-anchor-502", UserID: 1, ProfileID: "profile-1"}
@@ -187,7 +187,7 @@ func TestResolveVirtualAnchorURIRealResolverAbsentPinStillRefuses(t *testing.T) 
 		t.Fatal("expected a non-nil virtual library service")
 	}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualMediaDetailedResolver = realAnchorResolver(svc)
 	// No durable identity on the row: the absent pin can never rematch, so the
 	// refusal stands. With identity the resolver would rematch the listed

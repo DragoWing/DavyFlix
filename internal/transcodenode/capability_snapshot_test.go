@@ -34,7 +34,7 @@ func newCapabilityTestServer(t *testing.T) (*Server, string) {
 	cfg.Playback.TranscodeDir = t.TempDir()
 	cfg.Playback.FFmpegPath = ffmpegPath
 	watcher.SetConfigForTest(cfg)
-	return &Server{watcher: watcher, runtime: watcher, sessions: make(map[string]*playback.TranscodeSession)}, logPath
+	return &Server{runtime: watcher, nodeKey: testSecret, opener: &pathSources{}, sessions: make(map[string]*playback.TranscodeSession)}, logPath
 }
 
 // newProbingTestServer builds a node whose configured ffmpeg answers every
@@ -47,8 +47,8 @@ func newProbingTestServer(t *testing.T) *Server {
 	if err := os.WriteFile(ffmpegPath, []byte("#!/bin/sh\necho tonemapx\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	server.watcher.Config().Playback.FFmpegPath = ffmpegPath
-	server.watcher.Config().Playback.HWAccel = playback.HWAccelNone
+	watcherOf(server).Config().Playback.FFmpegPath = ffmpegPath
+	watcherOf(server).Config().Playback.HWAccel = playback.HWAccelNone
 	return server
 }
 
@@ -92,7 +92,6 @@ func TestHealthPublishesStoredCapabilityHashWithoutProbing(t *testing.T) {
 // otherwise the API would refetch a report it already has.
 func TestHWCapabilitiesPublishesCapabilityHash(t *testing.T) {
 	server := newProbingTestServer(t)
-	server.nodeRowID = func() (int, bool) { return 42, true }
 
 	request := httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil)
 	nodeauthtest.Sign(t, request, testSecret)
@@ -112,8 +111,10 @@ func TestHWCapabilitiesPublishesCapabilityHash(t *testing.T) {
 	if info.CapabilityHash == "" {
 		t.Fatal("served capability report carries no capability_hash")
 	}
-	if !slices.Contains(info.TransportFeatures, playback.TransportFeatureProgressiveRemuxExecutionV1) {
-		t.Fatalf("transport features = %v, want progressive remux execution", info.TransportFeatures)
+	// Progressive remux and theme audio run on the API server: the node
+	// verifies no stream token itself, so it does not advertise them.
+	if slices.Contains(info.TransportFeatures, playback.TransportFeatureProgressiveRemuxExecutionV1) {
+		t.Fatalf("transport features = %v, want no progressive remux execution", info.TransportFeatures)
 	}
 	if !slices.Contains(info.TransportFeatures, playback.TransportFeatureHLSSubtitleRenditionV1) ||
 		!slices.Contains(info.TransportFeatures, playback.TransportFeatureHLSRemuxSubtitleRenditionV1) {

@@ -22,7 +22,7 @@ func TestSubtitleInventoryWaitStartLogsOnceAndClassifiesBlocker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartSession: %v", err)
 	}
-	handler := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: unprobed})
+	handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: unprobed})
 
 	if blocker := subtitleInventoryWaitBlockerV3(session, unprobed); blocker != subtitleWaitBlockerRelay {
 		t.Fatalf("unarmed probe blocker = %q, want %q", blocker, subtitleWaitBlockerRelay)
@@ -78,7 +78,7 @@ func TestInventoryDeliveryLogCarriesSubtitleWaitFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartSession: %v", err)
 	}
-	handler := NewPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	if err := sessionMgr.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)

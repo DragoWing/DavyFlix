@@ -21,7 +21,7 @@ import (
 // hunt read this one function so they cannot disagree about whether a release
 // may rotate. A nil record is not a pin.
 func TestExplicitVirtualPinV3ReflectsFileSelection(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	auto := &playback.AttemptRecordV3{NormalizedRequest: playback.StartRequestV3{FileSelection: playback.FileSelectionAutoV3}}
 	explicit := &playback.AttemptRecordV3{NormalizedRequest: playback.StartRequestV3{FileSelection: playback.FileSelectionExplicitV3}}
 
@@ -79,7 +79,7 @@ func TestRehydrationRotationDistinguishesSameReleaseFromSubstitution(t *testing.
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 				return "http://127.0.0.1:9/unused", nil
 			})
@@ -199,7 +199,7 @@ func TestTrustedPinDegradesForAutoSelectionOnly(t *testing.T) {
 		{name: "explicit pick keeps the refusal", selection: playback.FileSelectionExplicitV3, wantRotated: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			h.VirtualCandidateTrustWindow = func() time.Duration { return 720 * time.Hour }
 			h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 				return "http://127.0.0.1:9/unused", nil

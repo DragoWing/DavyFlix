@@ -112,7 +112,7 @@ func TestPersistProbeEvidenceRotatesToSiblingOwnerRow(t *testing.T) {
 	}
 
 	saver := &persistRotationEvidenceSaver{result: VirtualFileMetadataUpdateResult{MetadataUpdated: true, RowsAffected: 1}}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
 		testPlaybackFileResolver: testPlaybackFileResolver{file: pinnedRow},
 		byPath:                   map[string]*models.MediaFile{ownerURI: ownerRow},
 	})
@@ -204,7 +204,7 @@ func TestPersistProbeEvidenceRotationPublishesVerifiedInventory(t *testing.T) {
 		t.Fatalf("SetEffectiveMediaFileID: %v", err)
 	}
 	saver := &persistRotationEvidenceSaver{result: VirtualFileMetadataUpdateResult{MetadataUpdated: true, RowsAffected: 1}}
-	h := NewPlaybackHandler(sessionMgr, persistRotationResolver{
+	h := newKeyedPlaybackHandler(sessionMgr, persistRotationResolver{
 		files:  map[int]*models.MediaFile{pinnedRow.ID: pinnedRow, ownerRow.ID: ownerRow},
 		byPath: map[string]*models.MediaFile{ownerURI: ownerRow},
 	})
@@ -387,7 +387,7 @@ func TestPersistProbeEvidenceRetriesAfterPathNotFound(t *testing.T) {
 		UpdatedAt: time.Now().UTC(),
 	}
 	saver := &persistRotationEvidenceSaver{result: VirtualFileMetadataUpdateResult{MetadataUpdated: true, RowsAffected: 1}}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), pathLookupFileResolver{
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), pathLookupFileResolver{
 		files:   map[int]*models.MediaFile{pinnedRow.ID: pinnedRow},
 		pathErr: scanner.ErrFileNotFound,
 	})
@@ -440,7 +440,7 @@ func TestPersistProbeEvidenceRefusedOwnershipServesLiveSessionInMemory(t *testin
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	h := NewPlaybackHandler(sessionMgr, pathLookupFileResolver{
+	h := newKeyedPlaybackHandler(sessionMgr, pathLookupFileResolver{
 		files:   map[int]*models.MediaFile{pinnedRow.ID: pinnedRow},
 		pathErr: errors.New("catalog unavailable"),
 	})
@@ -526,7 +526,7 @@ func TestPersistProbeEvidenceRotationDeliveryLoggedOnce(t *testing.T) {
 	if err := sessionMgr.SetEffectiveMediaFileID(session.ID, ownerRow.ID); err != nil {
 		t.Fatalf("SetEffectiveMediaFileID: %v", err)
 	}
-	h := NewPlaybackHandler(sessionMgr, persistRotationResolver{
+	h := newKeyedPlaybackHandler(sessionMgr, persistRotationResolver{
 		files:  map[int]*models.MediaFile{pinnedRow.ID: pinnedRow, ownerRow.ID: ownerRow},
 		byPath: map[string]*models.MediaFile{ownerURI: ownerRow},
 	})

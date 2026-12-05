@@ -164,7 +164,7 @@ func setupCanonicalCollectionFixture(t *testing.T, canonicalIdentity, pinnedIden
 	}
 
 	rows := newCanonicalCollectionResolver(canonical, pinned)
-	handler := NewPlaybackHandler(manager, rows)
+	handler := newKeyedPlaybackHandler(manager, rows)
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
 	handler.ServiceContext = serviceCtx

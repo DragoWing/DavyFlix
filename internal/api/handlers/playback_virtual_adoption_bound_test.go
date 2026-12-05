@@ -226,7 +226,7 @@ func TestRefusedProbeInventoryNeverReportsVerified(t *testing.T) {
 		AudioTracks:    []models.AudioTrack{{Codec: "aac", Channels: 2}},
 		SubtitleTracks: []models.SubtitleTrack{{Index: 1, Codec: "subrip", Language: "ko", Forced: true}},
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
 		files: map[int]*models.MediaFile{row.ID: row},
 	})
 	session := &playback.Session{ID: "s-refused", MediaFileID: row.ID, VirtualSourceURI: candidateURI}
@@ -264,7 +264,7 @@ func TestRefusedProbeInventoryStampedBaseRowStaysDeclared(t *testing.T) {
 		AudioTracks:    []models.AudioTrack{{Codec: "aac", Channels: 2}},
 		SubtitleTracks: []models.SubtitleTrack{{Index: 1, Codec: "subrip", Language: "ko", Forced: true}},
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
 		files: map[int]*models.MediaFile{row.ID: row},
 	})
 	session := &playback.Session{ID: "s-stamped", MediaFileID: row.ID, VirtualSourceURI: candidateURI}
@@ -303,7 +303,7 @@ func TestRefusedProbeInventoryVerifiedSessionStaysDeclared(t *testing.T) {
 		AudioTracks:    []models.AudioTrack{{Codec: "eac3", Channels: 6}},
 		SubtitleTracks: []models.SubtitleTrack{{Index: 1, Codec: "subrip", Language: "en"}},
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{
 		files: map[int]*models.MediaFile{row.ID: row},
 	})
 	session := &playback.Session{

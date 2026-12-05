@@ -569,7 +569,7 @@ func TestFallbackServesPersistedCandidateWithinTrustWindow(t *testing.T) {
 		ProviderVideoHash:          "hash-a",
 		ProviderReleaseName:        "Movie.2024.1080p",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualCandidateTrustWindow = func() time.Duration { return 720 * time.Hour }
 	h.VirtualPlaybackStreamLister = VirtualPlaybackStreamListerFunc(func(context.Context, string, int, string, int) ([]VirtualPlaybackStream, error) {
 		return []VirtualPlaybackStream{{
@@ -610,7 +610,7 @@ func TestFallbackDisplayDrivenCannotSwapLiveRelease(t *testing.T) {
 		ProviderVideoHash:          "hash-a",
 		ProviderReleaseName:        "Movie.2024.1080p",
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualCandidateTrustWindow = func() time.Duration { return 720 * time.Hour }
 	h.VirtualPlaybackStreamLister = VirtualPlaybackStreamListerFunc(func(context.Context, string, int, string, int) ([]VirtualPlaybackStream, error) {
 		return []VirtualPlaybackStream{{

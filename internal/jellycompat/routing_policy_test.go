@@ -14,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -128,7 +129,7 @@ func TestBuildPlaybackSourceHonorsProgressiveRemuxRoutingPolicy(t *testing.T) {
 			policy.RemuxEgress = test.egress
 			handler := &PlaybackHandler{
 				codec:     NewResourceIDCodec(),
-				JWTSecret: "test-secret",
+				JWTSecret: "test-secret", NodeKeys: nodeauthtest.SameKey("test-secret"),
 				PlaybackConfig: func() config.PlaybackConfig {
 					return config.PlaybackConfig{Routing: policy}
 				},
@@ -244,7 +245,7 @@ func TestEnsureUpstreamPlaybackClearsStaleHLSRouteOnMethodSwitch(t *testing.T) {
 			manager := &testCompatSessionManager{sessions: map[string]*playback.Session{
 				"old-upstream": {ID: "old-upstream", UserID: 7, MediaFileID: source.FileID, PlayMethod: playback.PlayTranscode},
 			}}
-			handler := &PlaybackHandler{playbackStore: store, sessionMgr: manager, tm: playback.NewTranscodeManager()}
+			handler := &PlaybackHandler{playbackStore: store, sessionMgr: manager, tm: keyedTestTranscodeManager()}
 
 			updated, err := handler.ensureUpstreamPlayback(
 				t.Context(),
@@ -327,7 +328,7 @@ func TestMethodSwitchEndsTheReplacedSession(t *testing.T) {
 			if held {
 				manager.sessions["old-upstream"] = &playback.Session{ID: "old-upstream", UserID: 7, ProfileID: "profile-1", MediaFileID: source.FileID, PlayMethod: playback.PlayTranscode, Position: 600}
 			}
-			handler := &PlaybackHandler{playbackStore: store, sessionMgr: manager, tm: playback.NewTranscodeManager()}
+			handler := &PlaybackHandler{playbackStore: store, sessionMgr: manager, tm: keyedTestTranscodeManager()}
 			updated, err := handler.ensureUpstreamPlayback(t.Context(),
 				&Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}, "play-1", source, "direct")
 			if tc.startFails != (err != nil) || (err == nil && updated.UpstreamSessionID == "old-upstream") {

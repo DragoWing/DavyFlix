@@ -107,7 +107,7 @@ func slowLinkAnchorFixture(t *testing.T, ownerInstallationID int) (*PlaybackHand
 		neutralURI = "virtual://movie/tt-slow-link"
 		pinnedURI  = neutralURI + "?result=pinned"
 	)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.AllowPrivateStreams = func(int) bool { return true }
 	handler.RemoteStreamRelay = remotestream.NewRelay()
 	t.Cleanup(func() { _ = handler.RemoteStreamRelay.Close(context.Background()) })

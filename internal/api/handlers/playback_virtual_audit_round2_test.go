@@ -86,7 +86,7 @@ func TestVirtualPathOwnerRowIdentityGuard(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			h := NewPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
+			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
 				testPlaybackFileResolver: testPlaybackFileResolver{file: tc.file},
 				byPath:                   map[string]*models.MediaFile{uri: tc.row},
 			})
@@ -118,12 +118,12 @@ func TestVirtualPathOwnerRowFailsClosed(t *testing.T) {
 	file := &models.MediaFile{ID: 100, ContentID: content, FilePath: uri, MediaFolderID: folderID, VirtualOwnerInstallationID: ownerID}
 
 	lookupErr := errors.New("catalog unavailable")
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), erroringPathFileResolver{err: lookupErr})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), erroringPathFileResolver{err: lookupErr})
 	if _, err := h.virtualPathOwnerRow(context.Background(), file, uri, ownerID, folderID); err == nil || !errors.Is(err, lookupErr) {
 		t.Fatalf("lookup failure err = %v, want it to wrap the lookup error", err)
 	}
 
-	incomplete := NewPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
+	incomplete := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
 		testPlaybackFileResolver: testPlaybackFileResolver{file: file},
 		byPath:                   map[string]*models.MediaFile{uri: {FilePath: uri, MediaFolderID: folderID}},
 	})
@@ -131,7 +131,7 @@ func TestVirtualPathOwnerRowFailsClosed(t *testing.T) {
 		t.Fatal("an incomplete owner row was treated as safe absence")
 	}
 
-	notFound := NewPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
+	notFound := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), byPathPlaybackFileResolver{
 		testPlaybackFileResolver: testPlaybackFileResolver{file: file},
 		byPath:                   map[string]*models.MediaFile{},
 	})

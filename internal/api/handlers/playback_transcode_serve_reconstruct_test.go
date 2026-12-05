@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession pins the
@@ -19,9 +21,10 @@ import (
 // front door the tone-mapped path uses.
 func TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession(t *testing.T) {
 	sessionMgr := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(sessionMgr)
+	handler := newKeyedPlaybackHandler(sessionMgr)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 
 	live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
 	if err != nil {
@@ -60,12 +63,13 @@ func TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession(t *testi
 // the second-chance reconstruct branch instead of degrading into a 503.
 func TestTranscodeServePlainCardRecoveryFailureStays404(t *testing.T) {
 	sessionMgr := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(sessionMgr)
+	handler := newKeyedPlaybackHandler(sessionMgr)
 	// A nonexistent ffmpeg binary fails at spawn time, so the reconstruction
 	// itself cannot be performed (as opposed to a binary that starts and never
 	// produces a manifest, which is a different 503 path).
 	handler.PlaybackConfig = playbackTestConfig(filepath.Join(t.TempDir(), "missing-ffmpeg"), t.TempDir())
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 
 	live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
 	if err != nil {
@@ -109,9 +113,10 @@ func TestTranscodeServePlainCardRecoveryFailureStays404(t *testing.T) {
 // playlist.
 func TestTranscodeManifestStatesItsLength(t *testing.T) {
 	sessionMgr := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(sessionMgr)
+	handler := newKeyedPlaybackHandler(sessionMgr)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 
 	live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
 	if err != nil {

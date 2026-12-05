@@ -9,6 +9,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // TestDefaultAudioReconcileReplanAppliesCorrectionThroughRealReplanPath is
@@ -31,8 +33,9 @@ func TestDefaultAudioReconcileReplanAppliesCorrectionThroughRealReplanPath(t *te
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "spa"})
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfig("", t.TempDir())
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}

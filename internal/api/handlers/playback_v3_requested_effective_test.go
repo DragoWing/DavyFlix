@@ -26,7 +26,7 @@ func TestHandleStartPlaybackV3ReplayKeepsRequestedEffectiveSplit(t *testing.T) {
 	servedCandidateID := source.ID + 1000
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(_ context.Context, path string, _ int, _ string, _ int) (string, error) {

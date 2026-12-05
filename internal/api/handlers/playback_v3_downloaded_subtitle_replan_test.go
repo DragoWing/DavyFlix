@@ -25,7 +25,7 @@ func downloadedSubtitleReplanFixtureV3(t *testing.T, startOrdinal int, rows ...s
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Language: "eng", Codec: "subrip"}}
 	repo := newMockSubtitleRepoForHandler()
 	setDownloadedSubtitleRowsV3(repo, rows...)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.SubtitleRepo = repo
@@ -211,7 +211,7 @@ func TestHandleReplanPlaybackV3TrackChangeCrossRowDownloadedInsertion(t *testing
 	}}
 	files := map[int]*models.MediaFile{publishedRowID: published}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -296,7 +296,7 @@ func TestHandleReplanPlaybackV3TrackChangeCrossRowDownloadedInsertion(t *testing
 func TestRekeyReplanUnknownDownloadedTailClearsSameRowSelection(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Language: "eng", Codec: "subrip"}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	// The session's evidence names the same row but carries no downloaded tail:
 	// its attempt record is unknown to the plan store.
 	session := &playback.Session{

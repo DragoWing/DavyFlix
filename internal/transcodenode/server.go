@@ -6,13 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,25 +26,23 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/downloadstorage"
-	"github.com/Silo-Server/silo-server/internal/httpheader"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
-	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
-	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
-	"github.com/Silo-Server/silo-server/internal/themesongs"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 )
 
 // TranscodeStartRequest is the JSON body for POST /transcode/start.
 type TranscodeStartRequest struct {
-	SessionID                  string                 `json:"session_id"`
+	SessionID string `json:"session_id"`
+	// PlaybackSessionID is the playback session the transcode serves, so the
+	// node files relay bytes under it.
+	PlaybackSessionID          string                 `json:"playback_session_id,omitempty"`
 	InputPath                  string                 `json:"input_path"`
 	SourceVideoCodec           string                 `json:"source_video_codec"`
 	SourceVideoProfile         string                 `json:"source_video_profile,omitempty"`
@@ -316,11 +312,6 @@ const TranscodeStartReadinessTimeout = playback.ManifestStartupTimeout
 // start deadline to it so a fallback that succeeds on the node is not canceled.
 const TranscodeStartReadyMaxDuration = time.Duration(playback.MaxAutoTranscodeStartupAttempts) * TranscodeStartReadinessTimeout
 
-// progressiveRemuxShutdownTimeout bounds a destructive reload when a canceled
-// FFmpeg process does not exit. A timed-out reload must fail rather than report
-// completion while the old-config process is still live.
-const progressiveRemuxShutdownTimeout = 10 * time.Second
-
 type sessionTracker interface {
 	Track(context.Context, nodesessions.SessionInfo)
 	Remove(context.Context, string)
@@ -329,43 +320,36 @@ type sessionTracker interface {
 	NodeName() string
 }
 
-type progressiveRemuxRequest struct {
-	id                uint64
-	playbackSessionID string
-	cancel            context.CancelFunc
-	done              <-chan struct{}
-}
-
 // Server is the HTTP handler for transcode mode.
 type Server struct {
-	// runtime is where the configuration comes from: watcher, or on a light
-	// node the main server.
+	// runtime is where the configuration and the node's identity come from:
+	// the core, through *nodeconfig.Remote.
 	runtime RuntimeConfig
-	// watcher is the database watcher of a node that holds the database.
-	watcher *nodeconfig.Watcher
-	// light is set on a DavyFlix light node (davyflix_thin.go).
-	light             *lightNode
-	sourcesMu         sync.Mutex
-	sessionSources    map[*playback.TranscodeSession]func()
-	streamDeny        *playback.StreamDeny
-	nodeRowID         func() (int, bool)
-	registeredNodeURL func() (string, bool)
-	tracker           sessionTracker
-	ffmpegSink        playback.FFmpegLogSink
-	prepareProgress   prepareProgressRegistry
-	inputPaths        InputPathAuthorizer
-	themeInputs       ThemeInputApprover
-	transcodeDir      string
-	artifactRoot      string
+	// core resolves lost transports and revokes this node's recipes.
+	core Core
+	// opener opens every job input through the core with the job's grant.
+	opener SourceOpener
+	// nodeKey verifies the core's requests and signs relay URLs.
+	nodeKey string
+	// coreURL is where virtual streams are read (davyflix_virtual_relay.go).
+	coreURL string
+	// identities maps a registered session id to the playback session it
+	// serves (streamtelemetry). Guarded by mu.
+	identities      map[string]sessionIdentity
+	sourcesMu       sync.Mutex
+	sessionSources  map[*playback.TranscodeSession]func()
+	tracker         sessionTracker
+	ffmpegSink      playback.FFmpegLogSink
+	prepareProgress prepareProgressRegistry
+	transcodeDir    string
+	artifactRoot    string
 	// artifactProber measures artifactRoot in the background for health,
 	// status, and the artifact listing.
 	artifactProber *downloadstorage.Prober
 	// artifactLister lists artifactRoot for the API, one read at a time.
-	artifactLister            downloadstorage.DirGuard
-	telemetry                 *streamtelemetry.Registry
-	sessions                  map[string]*playback.TranscodeSession
-	progressiveRemuxes        map[string]progressiveRemuxRequest
-	stoppedProgressiveRemuxes map[string]time.Time
+	artifactLister downloadstorage.DirGuard
+	telemetry      *streamtelemetry.Registry
+	sessions       map[string]*playback.TranscodeSession
 	// stoppedTranscodes records, per HLS transport id, until when a stream
 	// token may still ask this process to rebuild a transport the API stopped.
 	// Reconstruction refuses those ids, so a segment request still in flight
@@ -377,18 +361,12 @@ type Server struct {
 	stoppedTranscodes map[string]time.Time
 	// lastStopFencePrune is when the stop-fence maps were last swept; pruning
 	// runs at most once per stopFencePruneInterval. Guarded by mu.
-	lastStopFencePrune       time.Time
-	progressiveRemuxSequence atomic.Uint64
+	lastStopFencePrune time.Time
 	// lastAccess records, per registered session id, when a manifest or segment
 	// request last touched the job (registration counts as the first access).
 	// Guarded by mu alongside sessions; the idle reaper closes jobs whose entry
 	// is older than sessionIdleTTL.
 	lastAccess map[string]time.Time
-	// startedAs records, per registered session id, the identity this node had
-	// when it registered the job. Guarded by mu alongside sessions. A teardown
-	// judges the stored card against it, because the node's registration can
-	// change while the job runs.
-	startedAs  map[string]playback.RecipeExecutor
 	reaperOnce sync.Once
 	// mediaSamples admits media sampling runs up to the configured per-node
 	// capacity, whichever API servers send them.
@@ -464,10 +442,6 @@ type Server struct {
 	// arrival order (where the older target could win).
 	asyncRestartMu sync.Mutex
 	asyncRestarts  map[string]*pendingNodeAsyncRestart
-
-	// recipeStore is the control-plane recipe store consulted when a forwarded
-	// token carries no recipe (the jellycompat node hop). Nil disables that path.
-	recipeStore recipeStore
 
 	// capabilityHash is the last computed capability snapshot's hash, published
 	// by /health without probing. Nil until the first snapshot or capability
@@ -817,7 +791,6 @@ func (s *Server) recordRestartSegmentOutcome(
 // wedged resolver cannot leak the goroutine forever.
 const restartSegmentAsyncTimeout = 2 * time.Minute
 
-// NewServer creates a new transcode server.
 func playbackHWAccel(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "qsv", "vaapi", "nvenc", "cuda", "videotoolbox", "amf":
@@ -827,28 +800,9 @@ func playbackHWAccel(value string) bool {
 	}
 }
 
-func NewServer(watcher *nodeconfig.Watcher, tracker *nodesessions.Tracker) *Server {
-	var trackerImpl sessionTracker
-	if tracker != nil {
-		trackerImpl = tracker
-	}
-	var runtime RuntimeConfig
-	if watcher != nil {
-		runtime = watcher
-	}
-	s := newServer(runtime, trackerImpl)
-	s.watcher = watcher
-	if watcher != nil {
-		s.nodeRowID = watcher.NodeRowID
-		s.registeredNodeURL = watcher.NodeRegisteredURL
-	}
-	return s
-}
-
-// NewLightServer is NewServer for a DavyFlix light node: its configuration
-// comes from the main server (runtime) and tracker keeps its sessions for its
-// reports. Call SetLightNode before serving.
-func NewLightServer(runtime RuntimeConfig, tracker sessionTracker) *Server {
+// NewServer creates a transcode node server. runtime supplies its
+// configuration and identity, tracker keeps its sessions for its reports.
+func NewServer(runtime RuntimeConfig, tracker sessionTracker) *Server {
 	return newServer(runtime, tracker)
 }
 
@@ -868,16 +822,14 @@ func newServer(runtime RuntimeConfig, trackerImpl sessionTracker) *Server {
 		artifactRoot = config.EffectiveDownloadArtifactDir(artifactDir, transcodeDir)
 	}
 	s := &Server{
-		runtime:                   runtime,
-		tracker:                   trackerImpl,
-		transcodeDir:              transcodeDir,
-		artifactRoot:              artifactRoot,
-		artifactProber:            downloadstorage.NewProber(0),
-		sessions:                  make(map[string]*playback.TranscodeSession),
-		progressiveRemuxes:        make(map[string]progressiveRemuxRequest),
-		stoppedProgressiveRemuxes: make(map[string]time.Time),
-		stoppedTranscodes:         make(map[string]time.Time),
-		lastAccess:                make(map[string]time.Time),
+		runtime:           runtime,
+		tracker:           trackerImpl,
+		transcodeDir:      transcodeDir,
+		artifactRoot:      artifactRoot,
+		artifactProber:    downloadstorage.NewProber(0),
+		sessions:          make(map[string]*playback.TranscodeSession),
+		stoppedTranscodes: make(map[string]time.Time),
+		lastAccess:        make(map[string]time.Time),
 	}
 	return s
 }
@@ -998,16 +950,6 @@ func (s *Server) noteSessionAccessLocked(sessionID string) {
 	s.lastAccess[sessionID] = time.Now()
 }
 
-// noteStartedAsLocked records the identity a job was registered under. Callers
-// must hold s.mu for writing; recipeExecutor reads the watcher, so call it
-// before taking s.mu.
-func (s *Server) noteStartedAsLocked(sessionID string, executor playback.RecipeExecutor) {
-	if s.startedAs == nil {
-		s.startedAs = make(map[string]playback.RecipeExecutor)
-	}
-	s.startedAs[sessionID] = executor
-}
-
 // touchSession refreshes a registered job's idle clock so the reaper spares
 // it. Unknown ids are ignored — a reconstruct records its own first access
 // when it registers the rebuilt job.
@@ -1105,8 +1047,8 @@ func (s *Server) reapSession(sessionID string, session *playback.TranscodeSessio
 		return
 	}
 	delete(s.sessions, sessionID)
+	delete(s.identities, sessionID)
 	delete(s.lastAccess, sessionID)
-	delete(s.startedAs, sessionID)
 	s.mu.Unlock()
 
 	if err := s.closeSessionOffGPU(session); err != nil {
@@ -1146,96 +1088,10 @@ func (s *Server) retireGPUSession(close func() error) error {
 	return close()
 }
 
-// recipeStore reads a remote transport record written by central, keyed by the
-// transport id this node serves the job under. It is the reconstruct source for
-// every flow whose request cannot carry a complete recipe itself: the
-// jellycompat node-hop token is identity-only by
-// design — not because a Jellyfin client can't round-trip it, but because the
-// recipe is mutated in place and the client can't be driven to refresh a stale
-// token — and a header-authenticated (tokenless) attempt publishes no credential
-// at all, so the relayed request carries nothing to rebuild from (see
-// internal/noderecipe). On a node restart the node fetches the recipe here
-// instead of 404ing. Progressive remux uses the same record as durable active
-// authority before spawning FFmpeg. *noderecipe.Store implements it.
-type recipeStore interface {
-	Get(ctx context.Context, sessionID string) (*playback.RecipeCard, bool)
-	// DeleteUnlessMoved drops a session's recipe so a buffered/retrying request
-	// after a node restart cannot reconstruct a brand-new ffmpeg for an
-	// already-stopped session. It keeps, and reports kept, a card that names
-	// another node: the API stores the card of the node a transport moved to
-	// under the same id. Called only on deliberate teardown; nil-safe and a
-	// missing key is a no-op.
-	DeleteUnlessMoved(ctx context.Context, sessionID string, executor playback.RecipeExecutor) (kept bool, err error)
-	// RevokeNode invalidates all recipes issued for a node before a destructive
-	// reload under its legacy URL identity.
-	RevokeNode(ctx context.Context, nodeURL string) error
-	// RevokeNodeID invalidates current progressive-remux authority under the
-	// stable stream_nodes identity, which survives URL repoints and restarts.
-	RevokeNodeID(ctx context.Context, nodeID int) error
-}
-
-// SetRecipeStore wires the control-plane recipe store so this node can rebuild a
-// jellycompat or header-authenticated transcode after its own restart and
-// validate active progressive-remux transports. Optional for reconstruction;
-// transcode-executed progressive remux is not routed to a node without it.
-func (s *Server) SetRecipeStore(store recipeStore) {
-	s.recipeStore = store
-}
-
-// SetInputPathAuthorizer wires the library-root authority used by every node
-// endpoint that accepts an FFmpeg input path.
-func (s *Server) SetInputPathAuthorizer(authorizer InputPathAuthorizer) {
-	s.inputPaths = authorizer
-}
-
-// SetThemeInputAuthorizer wires the theme-file authority for theme AAC
-// conversions. A node without one does not advertise theme execution, so the
-// API never routes a theme conversion to it.
-func (s *Server) SetThemeInputAuthorizer(authorizer ThemeInputApprover) {
-	s.themeInputs = authorizer
-}
-
 // SetStreamTelemetry wires local stream observation. A nil registry is a
 // complete no-op.
 func (s *Server) SetStreamTelemetry(registry *streamtelemetry.Registry) {
 	s.telemetry = registry
-}
-
-// SetStreamDeny installs the session-deny marker store this node consults
-// before serving or reconstructing a session. A nil store disables the check,
-// which is the pre-marker behavior for a node without Redis.
-func (s *Server) SetStreamDeny(deny *playback.StreamDeny) {
-	s.streamDeny = deny
-}
-
-// sessionDenied reports whether the deny marker revokes the session a request
-// serves. The URL names the transcode transport; a forwarded stream token names
-// the playback session, which is what stop, expiry, and admin terminate deny.
-// Both are checked so a compat transport whose id differs from its playback
-// session is still cut. A missing or invalid token only removes the second
-// lookup; the token was never this route's authorization.
-func (s *Server) sessionDenied(r *http.Request, transportID string) bool {
-	if s.streamDeny == nil {
-		return false
-	}
-	if s.streamDeny.Denied(r.Context(), transportID) {
-		return true
-	}
-	if _, claims := s.canonicalSessionID(r, transportID); claims != nil && claims.SessionID != transportID {
-		return s.streamDeny.Denied(r.Context(), claims.SessionID)
-	}
-	return false
-}
-
-// claimsDenied is sessionDenied for a path that has already verified its token.
-func (s *Server) claimsDenied(ctx context.Context, claims *streamtoken.Claims, transportID string) bool {
-	if s.streamDeny == nil {
-		return false
-	}
-	if s.streamDeny.Denied(ctx, transportID) {
-		return true
-	}
-	return claims != nil && claims.SessionID != "" && claims.SessionID != transportID && s.streamDeny.Denied(ctx, claims.SessionID)
 }
 
 // writeStreamDenied answers a denied session: 410 with no media bytes. The
@@ -1302,8 +1158,6 @@ func (s *Server) router() chi.Router {
 		r.Get("/downloads/artifacts", s.handleListDownloadArtifacts)
 		r.Post("/transcode/start", s.handleStart)
 		r.Delete("/transcode/{session_id}", s.handleStop)
-		r.Head("/remux/{session_id}", observeNode(s.telemetry, http.MethodHead, "/remux/{session_id}", s.handleRemux))
-		r.Get("/remux/{session_id}", observeNode(s.telemetry, http.MethodGet, "/remux/{session_id}", s.handleRemux))
 		r.Get("/transcode/{session_id}/master.m3u8", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/master.m3u8", s.handleManifest))
 		r.Get("/transcode/{session_id}/segment/{name}", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/segment/{name}", s.handleSegment))
 		r.Post("/transcode/{session_id}/segment/{name}/downloaded", s.handleSegmentDownloaded)
@@ -1347,7 +1201,7 @@ func (s *Server) handleDownloadPrepare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "node not configured", http.StatusServiceUnavailable)
 		return
 	}
-	prepareInput, releasePrepareInput, approved := s.approveInput(w, r, req.InputPath, req.SourceGrant)
+	prepareInput, releasePrepareInput, approved := s.approveRequestInput(w, r, req.InputPath, req.SourceGrant)
 	if !approved {
 		return
 	}
@@ -1807,18 +1661,6 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 		return playback.HWAccelInfo{}, err
 	}
 	info.Transformations = registry.Advertised()
-	// Progressive remux tokens bind execution to the stable stream_nodes row.
-	// Do not let central commit work to this node until the watcher can resolve
-	// that identity; otherwise every committed GET would fail closed at serve
-	// time with no different route for a replan to choose.
-	if s.nodeRowID != nil {
-		if nodeID, ok := s.nodeRowID(); ok && nodeID > 0 {
-			info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxExecutionV1}
-			if s.themeInputs != nil {
-				info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureThemeAudioExecutionV1)
-			}
-		}
-	}
 	info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeaturePreparedTracksV1,
 		playback.TransportFeatureTrickplayExtractV1, playback.TransportFeatureTrickplayExtractV2,
 		playback.TransportFeatureHLSSubtitleRenditionV1, playback.TransportFeatureHLSRemuxSubtitleRenditionV1)
@@ -1907,7 +1749,7 @@ func (s *Server) handleChapterThumbnailExtract(w http.ResponseWriter, r *http.Re
 		writeChapterThumbnailError(w, http.StatusBadRequest, "invalid_request", "input_path is required")
 		return
 	}
-	chapterInput, releaseChapterInput, approved := s.approveInput(w, r, req.InputPath, req.SourceGrant)
+	chapterInput, releaseChapterInput, approved := s.approveRequestInput(w, r, req.InputPath, req.SourceGrant)
 	if !approved {
 		return
 	}
@@ -1972,7 +1814,7 @@ func (s *Server) requireBearer(next http.Handler) http.Handler {
 			http.Error(w, "node not configured", http.StatusServiceUnavailable)
 			return
 		}
-		if nodeauth.Verify(r, s.verificationKey(cfg)) != nil {
+		if nodeauth.Verify(r, s.nodeKey) != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -2010,7 +1852,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid copy-fmp4 recipe", http.StatusBadRequest)
 		return
 	}
-	input, releaseInput, approved := s.approveInput(w, r, req.InputPath, req.SourceGrant)
+	input, releaseInput, approved := s.approveRequestInput(w, r, req.InputPath, req.SourceGrant)
 	if !approved {
 		return
 	}
@@ -2235,12 +2077,11 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 
 	// The replacement has successfully spawned, so retire the old session and
 	// publish the new one under the same ID.
-	executor := s.recipeExecutor()
 	s.mu.Lock()
 	if old, ok := s.sessions[req.SessionID]; ok {
 		delete(s.sessions, req.SessionID)
+		delete(s.identities, req.SessionID)
 		delete(s.lastAccess, req.SessionID)
-		delete(s.startedAs, req.SessionID)
 		s.mu.Unlock()
 		_ = s.closeSessionOffGPU(old)
 		staleDir := outputDir + ".stale-" + strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -2257,12 +2098,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	inputOwned = false
 	s.mu.Lock()
 	s.sessions[req.SessionID] = session
+	s.setIdentityLocked(req.SessionID, sessionIdentity{playbackSessionID: req.PlaybackSessionID})
 	// A start is the API choosing this transport again (a Jellyfin retry or
 	// audio switch reuses the id after stopping it), so it lifts the stop fence.
 	delete(s.stoppedTranscodes, req.SessionID)
 	published = true
 	s.noteSessionAccessLocked(req.SessionID)
-	s.noteStartedAsLocked(req.SessionID, executor)
 	s.mu.Unlock()
 	unlock()
 	s.activeJobs.Add(1)
@@ -2310,145 +2151,6 @@ func softwareFallbackAllowed(value string) bool {
 	return !strings.EqualFold(strings.TrimSpace(value), "gpu_only")
 }
 
-func (s *Server) requireApprovedInputPath(w http.ResponseWriter, r *http.Request, path string) bool {
-	if s.inputPaths == nil {
-		http.Error(w, "input path authority unavailable", http.StatusServiceUnavailable)
-		return false
-	}
-	allowed, err := s.inputPaths.Allowed(r.Context(), path)
-	if err != nil {
-		slog.ErrorContext(r.Context(), "authorize transcode input path", "component", "transcodenode", "error", err)
-		http.Error(w, "input path authority unavailable", http.StatusServiceUnavailable)
-		return false
-	}
-	if !allowed {
-		http.Error(w, "input_path must be an approved absolute media file", http.StatusBadRequest)
-		return false
-	}
-	return true
-}
-
-// reconstructFromToken rebuilds a transcode session this node lost to its own
-// restart, from whichever recipe source the request has.
-//
-// A legacy attempt forwards the client's verified stream token in the
-// X-Vio-Stream-Token header, and a native token carries the full byte-affecting
-// recipe (the former Postgres "recipe card"), so the node can re-spawn ffmpeg
-// seeked to the requested segment rather than 404ing — mirroring the integrated
-// server's token-carried reconstruct.
-//
-// Two flows reach this path with no usable token at all and rebuild from the
-// control-plane recipe store instead: jellycompat, whose node-hop token is
-// identity-only by design (see internal/noderecipe), and a header-authenticated
-// (tokenless) attempt, where no client-visible URL carries a credential and the
-// relayed request therefore has no token to forward. The token was never this
-// route's authorization — the node signature already authenticated the caller —
-// so its absence only removes a recipe source, never a permission.
-//
-// Returns nil when no source yields a complete transcode recipe for the session
-// id in the URL, which the caller renders as a genuine not-found.
-//
-// requestedSegment is the segment the client is fetching, or negative on the
-// manifest path. Reconstruction is single-flighted per session id so concurrent
-// manifest and segment requests for the same lost session share one ffmpeg.
-func (s *Server) reconstructFromToken(r *http.Request, sessionID string, requestedSegment int) (*playback.TranscodeSession, error) {
-	var card playback.RecipeCard
-	tokenComplete := false
-	if tokenStr := httpheader.GetStreamToken(r.Header); tokenStr != "" {
-		cfg := s.runtime.Config()
-		if cfg == nil {
-			return nil, nil
-		}
-		claims, err := streamtoken.Verify(tokenStr, cfg.Auth.JWTSecret)
-		if err != nil {
-			slog.WarnContext(r.Context(), "transcode node reconstruct: invalid stream token", "component", "transcodenode", "error", err,
-				"session", sessionID, "playback_session_id", sessionID)
-			return nil, nil
-		}
-		card = playback.RecipeCardFromClaims(claims)
-		// A presented token's recipe must be a transcode card for the session id in
-		// the URL: a mismatch is a forged or stale request, and direct/remux cards
-		// carry no encode parameters to rebuild. An empty PlayMethod is a transcode
-		// card (back-compat).
-		if !recipeServesTransport(card, sessionID) {
-			return nil, nil
-		}
-		tokenComplete = recipeIsComplete(card)
-	}
-	// Without a complete token recipe the store is the only remaining source; with
-	// no store wired there is nothing to rebuild from, so 404.
-	if !tokenComplete && s.recipeStore == nil {
-		return nil, nil
-	}
-	// Cheap early refusal; spawnReconstruct re-checks under the lifecycle lock.
-	if s.transcodeStopped(sessionID) {
-		return nil, errTranscodeStopped
-	}
-
-	v, err, _ := s.reconstructGroup.Do(sessionID, func() (interface{}, error) {
-		// A concurrent reconstruct (or a fresh start) may already have registered the
-		// session; serve it rather than spawning a duplicate ffmpeg.
-		s.mu.RLock()
-		existing, ok := s.sessions[sessionID]
-		s.mu.RUnlock()
-		if ok {
-			return existing, nil
-		}
-		resolved := card
-		if !tokenComplete {
-			// No complete token recipe (jellycompat's identity-only token, or a
-			// header-authenticated attempt with no token at all): fetch the recipe
-			// central wrote to the control-plane store at transcode start. A miss,
-			// a recipe for another transport, or an incomplete one is a genuine
-			// not-found (404), never a spawn from a bad recipe.
-			fetched, ok := s.recipeStore.Get(r.Context(), sessionID)
-			if !ok || fetched == nil || !recipeServesTransport(*fetched, sessionID) || !recipeIsComplete(*fetched) {
-				return (*playback.TranscodeSession)(nil), nil
-			}
-			resolved = *fetched
-		} else if resolved.SubtitleRendition && len(resolved.SubtitleRenditionTracks) > 0 {
-			// Token claims carry the authoritative rendition identity and ordering;
-			// enrich them only with the stored descriptive metadata when the source
-			// version and track numbers still agree.
-			if fetched, ok := s.recipeStore.Get(r.Context(), sessionID); ok && fetched != nil &&
-				fetched.SubtitleRenditionSource == resolved.SubtitleRenditionSource &&
-				fetched.UserID == resolved.UserID && len(fetched.SubtitleRenditionTracks) == len(resolved.SubtitleRenditionTracks) {
-				// Track numbers identify the source rendition. Do not hydrate from a
-				// stale recipe when the token and stored card refer to different
-				// tracks: even fields that look descriptive (stream index, codec) can
-				// then point at a different stream and must remain token-authoritative.
-				matchingTracks := true
-				for i := range resolved.SubtitleRenditionTracks {
-					if fetched.SubtitleRenditionTracks[i].TrackNumber != resolved.SubtitleRenditionTracks[i].TrackNumber {
-						matchingTracks = false
-						break
-					}
-				}
-				if !matchingTracks {
-					return s.spawnReconstruct(r, sessionID, requestedSegment, resolved)
-				}
-				// Claims are authoritative for rendition identity and playback
-				// semantics (order, track number, forced/default flags). The stored
-				// card may add descriptive fields, but must not rewrite those
-				// authority-bearing values during reconstruction.
-				tracks := slices.Clone(resolved.SubtitleRenditionTracks)
-				for i := range tracks {
-					tracks[i].StreamIndex = fetched.SubtitleRenditionTracks[i].StreamIndex
-					tracks[i].Codec = fetched.SubtitleRenditionTracks[i].Codec
-					tracks[i].Name = fetched.SubtitleRenditionTracks[i].Name
-					tracks[i].Language = fetched.SubtitleRenditionTracks[i].Language
-				}
-				resolved.SubtitleRenditionTracks = tracks
-			}
-		}
-		return s.spawnReconstruct(r, sessionID, requestedSegment, resolved)
-	})
-	if session, _ := v.(*playback.TranscodeSession); session != nil {
-		return session, nil
-	}
-	return nil, err
-}
-
 // recipeServesTransport reports whether a recipe card describes the transcode
 // this node serves under transportID — the id in the node-facing URL.
 //
@@ -2478,22 +2180,27 @@ func recipeIsComplete(card playback.RecipeCard) bool {
 // registers it in the live map. It is only ever called inside the per-session
 // single-flight in reconstructFromToken, so it is the sole writer racing to
 // register sessionID. Returns nil if the spawn fails or the slot wait is canceled.
-func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSegment int, card playback.RecipeCard) (*playback.TranscodeSession, error) {
+func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSegment int, card playback.RecipeCard, grant string) (*playback.TranscodeSession, error) {
 	trackDone := s.trackInFlight()
 	defer trackDone()
 	if !s.validSessionID(sessionID) {
 		slog.WarnContext(r.Context(), "transcode node reconstruct session id rejected", "component", "transcodenode", "session", sessionID)
 		return nil, nil
 	}
-	if s.inputPaths == nil {
-		slog.ErrorContext(r.Context(), "transcode node reconstruct input authority unavailable", "component", "transcodenode", "session", sessionID)
-		return nil, nil
-	}
-	allowed, err := s.inputPaths.Allowed(r.Context(), card.InputPath)
-	if err != nil || !allowed {
+	// The core's grant names the file the recipe reads; the node opens it
+	// through the core, never by the path alone.
+	input, releaseInput, err := s.approveInput(r.Context(), card.InputPath, grant)
+	if err != nil {
 		slog.WarnContext(r.Context(), "transcode node reconstruct input rejected", "component", "transcodenode", "session", sessionID, "error", err)
 		return nil, nil
 	}
+	inputOwned := true
+	defer func() {
+		if inputOwned {
+			releaseInput()
+		}
+	}()
+	card.InputPath = input
 	s.mu.RLock()
 	existing, ok := s.sessions[sessionID]
 	s.mu.RUnlock()
@@ -2513,28 +2220,9 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 		return nil, nil
 	}
 	defer s.gpu.endWork()
-	outputDir := s.sessionOutputDir(sessionID)
-	opts := card.TranscodeOpts(outputDir, cfg.Playback.FFmpegPath, s.ffmpegSink)
-	opts.SessionID = sessionID
-	opts.Reconstructed = true
-	// Recipe cards preserve the original launch tuning, but reconstruction must
-	// retain the normal manifest cushion rather than the fresh-start fast path.
-	opts.FastStart = false
-	// Re-resolve environment-specific encode knobs from this node's live config; the
-	// token deliberately omits HWAccel/HWDevice so an operator change applies on
-	// rebuild. Run as a transcode node, not integrated (card.TranscodeOpts defaults).
-	opts.HWAccel = cfg.Playback.HWAccel
-	opts.HWDevice = cfg.Playback.HWDevice
-	opts.SegmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
-	opts.NodeType = nodeTypeTranscode
-	opts.ExecutionMode = "transcode_node"
-	if toneMapRecipeRequested(opts) {
-		err := s.resolveToneMapRecipe(context.WithoutCancel(r.Context()), &opts)
-		if err != nil {
-			slog.ErrorContext(r.Context(), "transcode node reconstruct tone-map recipe unavailable", "component", "transcodenode", "error", err,
-				"session", sessionID, "playback_session_id", sessionID)
-			return nil, err
-		}
+	opts, err := s.reconstructOpts(r, sessionID, card, cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	s.reloadMu.RLock()
@@ -2610,6 +2298,53 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 		return nil, err
 	}
 
+	session, err = s.retryReconstructInSoftware(r, sessionID, cfg, opts, adaptive, session)
+	if err != nil {
+		return nil, err
+	}
+
+	registered, held := s.registerReconstructed(r, sessionID, requestedSegment, opts.StartSegmentNumber, card, session, releaseInput)
+	if held {
+		inputOwned = false
+	}
+	return registered, nil
+}
+
+// reconstructOpts builds the ffmpeg options for rebuilding a lost session
+// from its recipe card, with this node's live encode settings.
+func (s *Server) reconstructOpts(r *http.Request, sessionID string, card playback.RecipeCard, cfg *config.Config) (playback.TranscodeOpts, error) {
+	outputDir := s.sessionOutputDir(sessionID)
+	opts := card.TranscodeOpts(outputDir, cfg.Playback.FFmpegPath, s.ffmpegSink)
+	opts.SessionID = sessionID
+	opts.Reconstructed = true
+	// Recipe cards preserve the original launch tuning, but reconstruction must
+	// retain the normal manifest cushion rather than the fresh-start fast path.
+	opts.FastStart = false
+	// Re-resolve environment-specific encode knobs from this node's live config; the
+	// token deliberately omits HWAccel/HWDevice so an operator change applies on
+	// rebuild. Run as a transcode node, not integrated (card.TranscodeOpts defaults).
+	opts.HWAccel = cfg.Playback.HWAccel
+	opts.HWDevice = cfg.Playback.HWDevice
+	opts.SegmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
+	opts.NodeType = nodeTypeTranscode
+	opts.ExecutionMode = "transcode_node"
+	if toneMapRecipeRequested(opts) {
+		err := s.resolveToneMapRecipe(context.WithoutCancel(r.Context()), &opts)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "transcode node reconstruct tone-map recipe unavailable", "component", "transcodenode", "error", err,
+				"session", sessionID, "playback_session_id", sessionID)
+			return opts, err
+		}
+	}
+	return opts, nil
+}
+
+// retryReconstructInSoftware waits for a rebuilt session's manifest when a
+// software retry could change its accel, and restarts it in software when the
+// hardware session died during startup. It returns the session to register.
+func (s *Server) retryReconstructInSoftware(r *http.Request, sessionID string, cfg *config.Config, opts playback.TranscodeOpts,
+	adaptive bool, session *playback.TranscodeSession,
+) (*playback.TranscodeSession, error) {
 	// Readiness is normally the caller's concern, but a VideoToolbox session
 	// can die at encoder init (e.g. a session the hardware cannot create at
 	// these dimensions), and registering the dead session would serve this
@@ -2640,12 +2375,13 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 					"component", "transcodenode", "error", waitErr, "session", sessionID, "playback_session_id", sessionID)
 				retryOpts := opts
 				retryOpts.HWAccel = retryAccel
-				session, err = playback.StartTranscode(context.WithoutCancel(r.Context()), retryOpts)
+				retried, err := playback.StartTranscode(context.WithoutCancel(r.Context()), retryOpts)
 				if err != nil {
 					slog.ErrorContext(r.Context(), "transcode node reconstruct retry failed", "component", "transcodenode", "error", err,
 						"session", sessionID, "playback_session_id", sessionID)
 					return nil, err
 				}
+				session = retried
 				if _, retryErr := session.WaitForManifest(playback.ManifestStartupTimeout); retryErr != nil {
 					_ = session.Close()
 					slog.ErrorContext(r.Context(), "reconstructed software retry failed readiness check", "component", "transcodenode", "error", retryErr,
@@ -2655,19 +2391,27 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 			}
 		}
 	}
+	return session, nil
+}
 
+// registerReconstructed publishes a rebuilt session, unless another path
+// registered one first: then it closes only the duplicate ffmpeg and returns
+// the winner. held reports whether the session took over releaseInput.
+func (s *Server) registerReconstructed(r *http.Request, sessionID string, requestedSegment, startSegment int, card playback.RecipeCard,
+	session *playback.TranscodeSession, releaseInput func(),
+) (registered *playback.TranscodeSession, held bool) {
 	// Yield to a winner registered by another path; close only the duplicate ffmpeg,
 	// never the shared output directory the winner is actively serving.
-	executor := s.recipeExecutor()
 	s.mu.Lock()
 	if existing, ok := s.sessions[sessionID]; ok {
 		s.mu.Unlock()
 		_ = session.CloseProcess()
-		return existing, nil
+		return existing, false
 	}
+	s.holdSessionSource(session, releaseInput)
 	s.sessions[sessionID] = session
+	s.setIdentityLocked(sessionID, sessionIdentity{playbackSessionID: card.SessionID})
 	s.noteSessionAccessLocked(sessionID)
-	s.noteStartedAsLocked(sessionID, executor)
 	s.mu.Unlock()
 	s.activeJobs.Add(1)
 	s.armSessionThrottler(session, card.ThrottleSeconds)
@@ -2691,8 +2435,8 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 
 	slog.InfoContext(r.Context(), "transcode node session reconstructed from token", "component", "transcodenode",
 		"session", sessionID, "playback_session_id", sessionID,
-		"requested_segment", requestedSegment, "start_segment_number", opts.StartSegmentNumber)
-	return session, nil
+		"requested_segment", requestedSegment, "start_segment_number", startSegment)
+	return session, true
 }
 
 // Shutdown prevents new sessions from registering, then closes every session
@@ -2716,13 +2460,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		victims = append(victims, victim{id: id, session: session})
 	}
 	clear(s.sessions)
+	clear(s.identities)
 	clear(s.lastAccess)
-	progressive := maps.Clone(s.progressiveRemuxes)
 	s.mu.Unlock()
 
-	for _, request := range progressive {
-		request.cancel()
-	}
 	var errs []error
 	for _, victim := range victims {
 		if err := ctx.Err(); err != nil {
@@ -2733,13 +2474,6 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		}
 		if s.tracker != nil {
 			s.tracker.Remove(ctx, victim.id)
-		}
-	}
-	waitCtx, cancelWait := context.WithTimeout(ctx, progressiveRemuxShutdownTimeout)
-	defer cancelWait()
-	for id, request := range progressive {
-		if err := waitForProgressiveRemuxShutdown(waitCtx, id, request); err != nil {
-			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
@@ -2764,262 +2498,6 @@ func (s *Server) acquireReconstructSlot(ctx context.Context) (func(), bool) {
 	}
 }
 
-// handleRemux executes a progressive remux on demand. The node signature
-// authenticates the proxy process; the independently verified stream token
-// binds the media recipe and the exact transcode-execution/proxy-egress route.
-func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
-	inFlightDone := s.trackInFlight()
-	defer inFlightDone()
-	cfg := s.runtime.Config()
-	if cfg == nil || cfg.Auth.JWTSecret == "" {
-		http.Error(w, "node not configured", http.StatusServiceUnavailable)
-		return
-	}
-	token := strings.TrimSpace(httpheader.GetStreamToken(r.Header))
-	claims, err := streamtoken.Verify(token, cfg.Auth.JWTSecret)
-	if err != nil {
-		http.Error(w, "invalid stream token", http.StatusUnauthorized)
-		return
-	}
-	transportID := claims.TranscodeTransportID
-	if transportID == "" {
-		transportID = claims.SessionID
-	}
-	if s.claimsDenied(r.Context(), claims, transportID) {
-		writeStreamDenied(w)
-		return
-	}
-	if transportID == "" || transportID != chi.URLParam(r, "session_id") ||
-		claims.TranscodeNode == "" ||
-		claims.RoutingWorkload != string(noderouting.WorkloadRemux) ||
-		claims.RoutingExecution != string(noderouting.ExecutionTranscode) ||
-		claims.RoutingEgress != string(noderouting.EgressProxy) ||
-		!transcodeNodeRemuxPlayMethod(claims.PlayMethod) {
-		http.Error(w, "routing policy unsatisfied", http.StatusServiceUnavailable)
-		return
-	}
-	if !s.progressiveRemuxRunsOnThisNode(claims) {
-		http.Error(w, "routing policy unsatisfied", http.StatusServiceUnavailable)
-		return
-	}
-	if claims.PlayMethod == streamtoken.PlayMethodAudioDownmixRemux &&
-		(!claims.TranscodeAudio || claims.TargetAudioChannels != 2 ||
-			!playback.IsAudioToAACStereoDownmixV3(claims.SourceAudioChannels, claims.TargetCodecAudio, claims.TargetAudioChannels)) {
-		http.NotFound(w, r)
-		return
-	}
-	theme := claims.PlayMethod == streamtoken.PlayMethodThemeAAC
-	if theme {
-		if !claims.TranscodeAudio || !claims.AudioOnly || claims.TargetCodecAudio != themesongs.CodecAAC || claims.ThemeID <= 0 {
-			http.NotFound(w, r)
-			return
-		}
-		if !s.requireApprovedThemeInput(w, r, claims) {
-			return
-		}
-	} else if !s.requireApprovedInputPath(w, r, claims.MediaPath) {
-		return
-	}
-	seekSeconds := 0.0
-	if rawSeek := r.URL.Query().Get("seek"); rawSeek != "" {
-		parsed, parseErr := strconv.ParseFloat(rawSeek, 64)
-		if parseErr != nil || parsed < 0 {
-			http.Error(w, "invalid seek", http.StatusBadRequest)
-			return
-		}
-		seekSeconds = parsed
-	}
-
-	// Admit against one stable configuration generation. Force reload takes the
-	// exclusive side, then cancels every request registered below before it
-	// returns; a request that waited through a reload must retry with a fresh
-	// route instead of starting FFmpeg from the stale cfg pointer above.
-	s.reloadMu.RLock()
-	if s.shuttingDown {
-		s.reloadMu.RUnlock()
-		http.Error(w, "node is shutting down", http.StatusServiceUnavailable)
-		return
-	}
-	// A draining node still serves its viewers' reconnects and seeks, which
-	// each arrive as a fresh GET, until it has reported itself drained.
-	if r.Method != http.MethodHead && s.reportedDrained() {
-		s.reloadMu.RUnlock()
-		http.Error(w, errNodeDraining, http.StatusServiceUnavailable)
-		return
-	}
-	if s.runtime.Config() != cfg {
-		s.reloadMu.RUnlock()
-		http.Error(w, "node configuration changed", http.StatusServiceUnavailable)
-		return
-	}
-	if !s.progressiveRemuxAuthorityActive(r.Context(), transportID, claims) {
-		s.reloadMu.RUnlock()
-		http.Error(w, "session stopped", http.StatusGone)
-		return
-	}
-	if r.Method == http.MethodHead {
-		s.reloadMu.RUnlock()
-		contentType := playback.RemuxContentType(claims.AudioOnly)
-		if contentType == "" {
-			contentType = "video/mp4"
-		}
-		w.Header().Set("Content-Type", contentType)
-		w.Header().Set("Cache-Control", "no-store, max-age=0")
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-
-	ctx, cancel := context.WithCancel(r.Context())
-	requestID := s.progressiveRemuxSequence.Add(1)
-	playbackSessionID := claims.SessionID
-	if playbackSessionID == "" {
-		playbackSessionID = transportID
-	}
-	abort := make(chan struct{})
-	stop := sync.OnceFunc(func() {
-		cancel()
-		close(abort)
-	})
-	done := make(chan struct{})
-	unlock := s.lockSessionLifecycle(transportID)
-	s.mu.Lock()
-	now := time.Now()
-	s.pruneStopFencesLocked(now)
-	if s.stoppedProgressiveRemuxes[transportID].After(now) {
-		s.mu.Unlock()
-		unlock()
-		s.reloadMu.RUnlock()
-		cancel()
-		http.Error(w, "session stopped", http.StatusGone)
-		return
-	}
-	if _, active := s.progressiveRemuxes[transportID]; active {
-		s.mu.Unlock()
-		unlock()
-		s.reloadMu.RUnlock()
-		cancel()
-		http.Error(w, "session already active", http.StatusConflict)
-		return
-	}
-	s.progressiveRemuxes[transportID] = progressiveRemuxRequest{
-		id: requestID, playbackSessionID: playbackSessionID, cancel: stop, done: done,
-	}
-	s.mu.Unlock()
-	unlock()
-	s.reloadMu.RUnlock()
-	defer func() {
-		cancel()
-		s.mu.Lock()
-		if current, ok := s.progressiveRemuxes[transportID]; ok && current.id == requestID {
-			delete(s.progressiveRemuxes, transportID)
-		}
-		s.mu.Unlock()
-		close(done)
-	}()
-
-	s.activeJobs.Add(1)
-	defer s.activeJobs.Add(-1)
-	if s.tracker != nil {
-		startedAt, source := claims.StartedAt()
-		if source == streamtoken.StartedAtSourceNone {
-			startedAt = time.Now().UTC()
-		}
-		trackerType := "remux"
-		if theme {
-			trackerType = "theme_audio"
-		}
-		s.tracker.Track(ctx, nodesessions.SessionInfo{
-			SessionID: playbackSessionID, NodeURL: s.tracker.NodeURL(), NodeName: s.tracker.NodeName(), Type: trackerType,
-			CodecAudio: claims.TargetCodecAudio, StartedAt: startedAt.Format(time.RFC3339), StartedAtUnixNano: startedAt.UnixNano(),
-			StartedAtSource: string(source), AuthUserID: claims.UserID, ProfileID: claims.ProfileID, MediaFileID: claims.MediaFileID,
-		})
-		defer s.tracker.Remove(context.WithoutCancel(ctx), playbackSessionID)
-	}
-
-	request := r.WithContext(ctx)
-	if theme {
-		// A theme conversion is a transfer attributed to its viewer, not a
-		// playback session.
-		streamtelemetry.Attach(ctx, streamtelemetry.Attachment{Subject: streamtelemetry.UserSubject(claims.UserID), ProfileID: claims.ProfileID})
-	} else {
-		s.attachTelemetrySession(request, transportID)
-	}
-	if err := playback.ServeRemuxWithOptions(w, request, claims.MediaPath, "mp4", seekSeconds, claims.TranscodeAudio, claims.AudioTrackIndex, claims.DVProfile, playback.RemuxServeOptions{
-		DVMode: playback.RemuxDVMode(claims.RemuxDVMode), FFmpegPath: cfg.Playback.FFmpegPath,
-		DropResumeLeadingPictures: claims.RemuxResumeLeadingPictureDrop,
-		ContentType:               playback.RemuxContentType(claims.AudioOnly), AudioOnly: claims.AudioOnly,
-		SourceAudioChannels: claims.SourceAudioChannels, TargetAudioChannels: claims.TargetAudioChannels,
-		TargetAudioBitrateKbps: claims.TargetAudioBitrateKbps, CopyAudioCodec: claims.CopyAudioCodec,
-		Abort: abort,
-	}); err != nil && !errors.Is(err, context.Canceled) {
-		slog.WarnContext(ctx, "progressive remux ended with an error", "component", "transcodenode", "error", err,
-			"session", transportID, "playback_session_id", claims.SessionID)
-	}
-}
-
-// progressiveRemuxRunsOnThisNode binds a routed remux to the stable database
-// identity selected by the planner. NODE_URL is only the worker's local
-// address and may intentionally differ from the registered route URL in a
-// split-horizon deployment. A transcode-executed progressive route has never
-// shipped without the additive row ID, so an ID-less token fails closed.
-func (s *Server) progressiveRemuxRunsOnThisNode(claims *streamtoken.Claims) bool {
-	if s == nil || claims == nil || claims.RoutingExecutionNodeID <= 0 || s.nodeRowID == nil {
-		return false
-	}
-	nodeID, ok := s.nodeRowID()
-	return ok && nodeID == claims.RoutingExecutionNodeID
-}
-
-func transcodeNodeRemuxPlayMethod(method string) bool {
-	return method == string(playback.PlayRemux) || method == streamtoken.PlayMethodAudioDownmixRemux ||
-		method == streamtoken.PlayMethodThemeAAC
-}
-
-// requireApprovedThemeInput is requireApprovedInputPath for theme conversions:
-// the theme authority, not the media_files catalog, approves the input.
-func (s *Server) requireApprovedThemeInput(w http.ResponseWriter, r *http.Request, claims *streamtoken.Claims) bool {
-	if s.themeInputs == nil {
-		http.Error(w, "theme input authority unavailable", http.StatusServiceUnavailable)
-		return false
-	}
-	allowed, err := s.themeInputs.AllowedTheme(r.Context(), claims.ThemeID, claims.MediaPath, claims.ThemeSize, time.Unix(0, claims.ThemeModifiedUnixNano))
-	if err != nil {
-		slog.ErrorContext(r.Context(), "authorize theme conversion input", "component", "transcodenode", "error", err)
-		http.Error(w, "theme input authority unavailable", http.StatusServiceUnavailable)
-		return false
-	}
-	if !allowed {
-		http.Error(w, "theme input is not an approved theme file", http.StatusBadRequest)
-		return false
-	}
-	return true
-}
-
-// progressiveRemuxAuthorityActive checks the durable transport record written
-// before central publishes this node route. Stop and force reload delete the
-// record, so a signed token that remains cryptographically valid cannot start a
-// new FFmpeg process after this node's in-memory stop fence is lost on restart.
-func (s *Server) progressiveRemuxAuthorityActive(ctx context.Context, transportID string, claims *streamtoken.Claims) bool {
-	if s.recipeStore == nil || claims == nil {
-		return false
-	}
-	card, ok := s.recipeStore.Get(ctx, transportID)
-	if !ok || card == nil {
-		return false
-	}
-	stored := card.ToClaims()
-	return stored.SessionID == claims.SessionID &&
-		stored.MediaPath == claims.MediaPath &&
-		stored.PlayMethod == claims.PlayMethod &&
-		stored.TranscodeNode == claims.TranscodeNode &&
-		stored.TranscodeTransportID == transportID &&
-		stored.RoutingWorkload == claims.RoutingWorkload &&
-		stored.RoutingExecution == claims.RoutingExecution &&
-		stored.RoutingExecutionNodeID == claims.RoutingExecutionNodeID &&
-		stored.RoutingEgress == claims.RoutingEgress &&
-		stored.RoutingEgressNodeID == claims.RoutingEgressNodeID
-}
-
 // stopFencePruneInterval bounds how often a stop or remux registration sweeps
 // the fence maps under mu. Every fence lookup compares its expiry with the
 // current time, so an expired entry left until the next sweep is inert.
@@ -3030,11 +2508,6 @@ func (s *Server) pruneStopFencesLocked(now time.Time) {
 		return
 	}
 	s.lastStopFencePrune = now
-	for id, expiresAt := range s.stoppedProgressiveRemuxes {
-		if !expiresAt.After(now) {
-			delete(s.stoppedProgressiveRemuxes, id)
-		}
-	}
 	for id, expiresAt := range s.stoppedTranscodes {
 		if !expiresAt.After(now) {
 			delete(s.stoppedTranscodes, id)
@@ -3054,43 +2527,6 @@ func (s *Server) transcodeStopped(transportID string) bool {
 	return s.stoppedTranscodes[transportID].After(time.Now())
 }
 
-// recipeExecutor names this node to the recipe store, so a teardown can tell
-// a card issued for another node from its own.
-func (s *Server) recipeExecutor() playback.RecipeExecutor {
-	var executor playback.RecipeExecutor
-	if s.nodeRowID != nil {
-		if nodeID, known := s.nodeRowID(); known {
-			executor.NodeID = nodeID
-		}
-	}
-	if s.registeredNodeURL != nil {
-		if nodeURL, known := s.registeredNodeURL(); known {
-			executor.NodeURL = nodeURL
-		}
-	}
-	return executor
-}
-
-// deleteRecipeUnlessMoved deletes the recipe stored under transportID unless
-// it names another node, which happens when a stop reaches this node after the
-// API moved the transport away. startedAs is the identity the job was
-// registered under, if any; a field it lacks comes from the node's current
-// registration.
-func (s *Server) deleteRecipeUnlessMoved(ctx context.Context, transportID string, startedAs playback.RecipeExecutor) error {
-	executor := s.recipeExecutor()
-	if startedAs.NodeID > 0 {
-		executor.NodeID = startedAs.NodeID
-	}
-	if startedAs.NodeURL != "" {
-		executor.NodeURL = startedAs.NodeURL
-	}
-	kept, err := s.recipeStore.DeleteUnlessMoved(ctx, transportID, executor)
-	if kept {
-		slog.InfoContext(ctx, "kept a transcode recipe that names another node", "component", "transcodenode", "session", transportID, "playback_session_id", transportID)
-	}
-	return err
-}
-
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")
 
@@ -3103,32 +2539,11 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	unlock := s.lockSessionLifecycle(sessionID)
 	defer unlock()
 
-	durableProgressive := false
-	authorityFound := false
-	if s.recipeStore != nil {
-		card, ok := s.recipeStore.Get(r.Context(), sessionID)
-		authorityFound = ok && card != nil
-		durableProgressive = authorityFound && card.PlayMethod == playback.PlayRemux
-	}
-
+	// The core deletes the transport's stored recipe before it calls here;
+	// the node keeps only its in-memory fences.
 	s.mu.Lock()
 	now := time.Now()
 	s.pruneStopFencesLocked(now)
-	progressive, progressiveFound := s.progressiveRemuxes[sessionID]
-	// An HLS job is tracked under the transport id it started with, which for a
-	// native v3 transcode is not its card's SessionID. Only a progressive remux
-	// still running here is tracked under the viewer's playback session id; one
-	// that has ended already removed its own record.
-	trackerSessionID := sessionID
-	if progressiveFound && progressive.playbackSessionID != "" {
-		trackerSessionID = progressive.playbackSessionID
-	}
-	if progressiveFound || durableProgressive {
-		if s.stoppedProgressiveRemuxes == nil {
-			s.stoppedProgressiveRemuxes = make(map[string]time.Time)
-		}
-		s.stoppedProgressiveRemuxes[sessionID] = now.Add(playback.MaxTokenTTL)
-	}
 	// Fence every stopped transport, found or not: a segment request already in
 	// flight, or one carrying a retired transport's token, would otherwise rebuild
 	// the job from its stream token after this stop returns. A release (the API
@@ -3140,40 +2555,19 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 		s.stoppedTranscodes[sessionID] = now.Add(playback.MaxTokenTTL)
 	}
 	session, ok := s.sessions[sessionID]
-	startedAs := s.startedAs[sessionID]
-	found := ok || progressiveFound || authorityFound
 	if ok {
 		delete(s.sessions, sessionID)
+		delete(s.identities, sessionID)
 		delete(s.lastAccess, sessionID)
-		delete(s.startedAs, sessionID)
 	}
 	s.mu.Unlock()
-	if progressiveFound {
-		progressive.cancel()
-	}
 
 	if ok {
 		if err := s.closeSessionOffGPU(session); err != nil {
 			slog.ErrorContext(r.Context(), "close transcode session", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", sessionID)
 		}
-	}
-
-	if ok {
 		if err := os.RemoveAll(s.sessionOutputDir(sessionID)); err != nil {
 			slog.WarnContext(r.Context(), "remove transcode session directory", "component", "transcodenode", "session", sessionID, "error", err)
-		}
-	}
-
-	// Drop the recipe so a buffered/retrying request after a node restart cannot
-	// reconstruct a new ffmpeg for this now-stopped session. A failed deletion
-	// must be visible to the caller: the in-memory fence cannot survive a node
-	// replacement, so reporting success would make the stop revocable only until
-	// this process exits.
-	var authorityErr error
-	if s.recipeStore != nil {
-		authorityErr = s.deleteRecipeUnlessMoved(r.Context(), sessionID, startedAs)
-		if authorityErr != nil {
-			slog.WarnContext(r.Context(), "delete transcode recipe on stop", "component", "transcodenode", "error", authorityErr, "session", sessionID, "playback_session_id", sessionID)
 		}
 	}
 
@@ -3181,24 +2575,10 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 		// The job has already been stopped, so its record goes even if the
 		// caller gave up on this request.
 		removeCtx, cancelRemove := context.WithTimeout(context.WithoutCancel(r.Context()), sessionTrackingOperationTimeout)
-		s.tracker.Remove(removeCtx, trackerSessionID)
+		s.tracker.Remove(removeCtx, sessionID)
 		cancelRemove()
 	}
-	var shutdownErr error
-	if progressiveFound {
-		waitCtx, cancelWait := context.WithTimeout(r.Context(), progressiveRemuxShutdownTimeout)
-		shutdownErr = waitForProgressiveRemuxShutdown(waitCtx, sessionID, progressive)
-		cancelWait()
-	}
-	if authorityErr != nil {
-		http.Error(w, "transcode authority revocation unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	if shutdownErr != nil {
-		http.Error(w, "progressive remux shutdown unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	if !found {
+	if !ok {
 		http.Error(w, "session not found", http.StatusNotFound)
 		return
 	}
@@ -3208,11 +2588,6 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")
-	// A denied session is neither served from memory nor reconstructed.
-	if s.sessionDenied(r, sessionID) {
-		writeStreamDenied(w)
-		return
-	}
 
 	// Lookup and liveness refresh happen atomically so the idle reaper can
 	// never unregister the job between them and tear down a session this
@@ -3225,15 +2600,7 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 		var reconstructErr error
 		session, reconstructErr = s.reconstructFromToken(r, sessionID, -1)
 		if session == nil {
-			if errors.Is(reconstructErr, errTranscodeStopped) {
-				writeStreamDenied(w)
-				return
-			}
-			if reconstructErr != nil && isToneMapRecipeError(reconstructErr) {
-				writeToneMapRecipeError(w, reconstructErr)
-				return
-			}
-			http.Error(w, "session not found", http.StatusNotFound)
+			writeReconstructFailure(w, reconstructErr)
 			return
 		}
 		// A reconstruct that yielded to a concurrently registered winner has
@@ -3286,11 +2653,6 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")
 	name := chi.URLParam(r, "name")
-	// A denied session is neither served from memory nor reconstructed.
-	if s.sessionDenied(r, sessionID) {
-		writeStreamDenied(w)
-		return
-	}
 
 	// Lookup and liveness refresh happen atomically so the idle reaper can
 	// never unregister the job between them and tear down a session this
@@ -3311,15 +2673,7 @@ func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {
 		var reconstructErr error
 		session, reconstructErr = s.reconstructFromToken(r, sessionID, requestedSegment)
 		if session == nil {
-			if errors.Is(reconstructErr, errTranscodeStopped) {
-				writeStreamDenied(w)
-				return
-			}
-			if reconstructErr != nil && isToneMapRecipeError(reconstructErr) {
-				writeToneMapRecipeError(w, reconstructErr)
-				return
-			}
-			http.Error(w, "session not found", http.StatusNotFound)
+			writeReconstructFailure(w, reconstructErr)
 			return
 		}
 		// A reconstruct that yielded to a concurrently registered winner has
@@ -3688,16 +3042,14 @@ type outputBoundResponse struct {
 // has fetched all produced segments but at most the newest
 // (playback.TranscodeSession.OutputBoundsClient). A stall the client reports
 // then was paced by this node's encoder, not the link, and the core learns no
-// bandwidth limit from it. A progressive remux has no segment lead to compare
-// and answers false. A transport the node does not run is 404, and the read
+// bandwidth limit from it. A transport the node does not run is 404, and the read
 // neither reconstructs one nor counts as client activity.
 func (s *Server) handleOutputBound(w http.ResponseWriter, r *http.Request) {
 	sessionID := chi.URLParam(r, "session_id")
 	s.mu.RLock()
 	session, transcoding := s.sessions[sessionID]
-	_, remuxing := s.progressiveRemuxes[sessionID]
 	s.mu.RUnlock()
-	if !transcoding && !remuxing {
+	if !transcoding {
 		http.Error(w, "session not found", http.StatusNotFound)
 		return
 	}
@@ -3733,19 +3085,11 @@ func (s *Server) handleReloadConfig(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleForceReload(w http.ResponseWriter, r *http.Request) {
 	s.reloadMu.Lock()
 	defer s.reloadMu.Unlock()
-	previousRegisteredURL := ""
-	previousNodeID := 0
-	if s.registeredNodeURL != nil {
-		previousRegisteredURL, _ = s.registeredNodeURL()
-	}
-	if s.nodeRowID != nil {
-		previousNodeID, _ = s.nodeRowID()
-	}
 	if err := s.runtime.ForceReload(r.Context()); err != nil {
 		http.Error(w, "reload failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := s.teardownForForceReload(r.Context(), previousRegisteredURL, previousNodeID); err != nil {
+	if err := s.teardownForForceReload(r.Context()); err != nil {
 		http.Error(w, "force reload teardown failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -3754,64 +3098,11 @@ func (s *Server) handleForceReload(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) teardownForForceReload(ctx context.Context, previousRegisteredURL string, previousNodeID int) error {
+func (s *Server) teardownForForceReload(ctx context.Context) error {
 	var authorityErr error
-	if s.recipeStore != nil {
-		var revokeErrs []error
-		nodeIDs := []int{previousNodeID}
-		if s.nodeRowID != nil {
-			if nodeID, ok := s.nodeRowID(); ok {
-				nodeIDs = append(nodeIDs, nodeID)
-			}
-		}
-		seenNodeIDs := make(map[int]struct{}, len(nodeIDs))
-		for _, nodeID := range nodeIDs {
-			if nodeID <= 0 {
-				continue
-			}
-			if _, duplicate := seenNodeIDs[nodeID]; duplicate {
-				continue
-			}
-			seenNodeIDs[nodeID] = struct{}{}
-			if err := s.recipeStore.RevokeNodeID(ctx, nodeID); err != nil {
-				revokeErrs = append(revokeErrs, fmt.Errorf("revoke node id %d: %w", nodeID, err))
-			}
-		}
-
-		nodeURLs := append([]string(nil), s.pendingAuthorityRevocations...)
-		nodeURLs = append(nodeURLs, previousRegisteredURL)
-		registeredURLResolved := false
-		if s.registeredNodeURL != nil {
-			registeredURL, ok := s.registeredNodeURL()
-			if ok {
-				nodeURLs = append(nodeURLs, registeredURL)
-				registeredURLResolved = true
-			}
-		}
-		if !registeredURLResolved && s.tracker != nil {
-			nodeURLs = append(nodeURLs, s.tracker.NodeURL())
-		}
-		seen := make(map[string]struct{}, len(nodeURLs))
-		failedURLs := make([]string, 0, len(s.pendingAuthorityRevocations))
-		for _, nodeURL := range nodeURLs {
-			nodeURL = strings.TrimRight(strings.TrimSpace(nodeURL), "/")
-			if nodeURL == "" {
-				continue
-			}
-			if _, duplicate := seen[nodeURL]; duplicate {
-				continue
-			}
-			seen[nodeURL] = struct{}{}
-			if err := s.recipeStore.RevokeNode(ctx, nodeURL); err != nil {
-				failedURLs = append(failedURLs, nodeURL)
-				revokeErrs = append(revokeErrs, fmt.Errorf("revoke %s: %w", nodeURL, err))
-			}
-		}
-		s.pendingAuthorityRevocations = failedURLs
-		if len(seenNodeIDs) == 0 && len(seen) == 0 {
-			authorityErr = errors.New("transcode node URL unavailable")
-		} else {
-			authorityErr = errors.Join(revokeErrs...)
+	if s.core != nil {
+		if err := s.core.RevokeRecipes(ctx); err != nil {
+			authorityErr = fmt.Errorf("revoke this node's recipes: %w", err)
 		}
 	}
 
@@ -3835,26 +3126,14 @@ func (s *Server) teardownForForceReload(ctx context.Context, previousRegisteredU
 			unlock()
 			continue
 		}
-		startedAs := s.startedAs[victim.id]
 		delete(s.sessions, victim.id)
+		delete(s.identities, victim.id)
 		delete(s.lastAccess, victim.id)
-		delete(s.startedAs, victim.id)
 		s.mu.Unlock()
 
 		_ = s.closeSessionOffGPU(victim.session)
 		if err := os.RemoveAll(s.sessionOutputDir(victim.id)); err != nil {
 			slog.WarnContext(ctx, "remove transcode session directory during reload", "component", "transcodenode", "session", victim.id, "error", err)
-		}
-
-		// A force-reload tears this session down for good, so drop its recipe too:
-		// otherwise a buffered/retrying request could reconstruct a session this
-		// reload deliberately killed. Keep the lifecycle lock through deletion so a
-		// concurrent same-ID start cannot have its newly written recipe removed.
-		if s.recipeStore != nil {
-			id := victim.id
-			if err := s.deleteRecipeUnlessMoved(ctx, id, startedAs); err != nil {
-				slog.WarnContext(ctx, "delete transcode recipe on force reload", "component", "transcodenode", "error", err, "session", id, "playback_session_id", id)
-			}
 		}
 
 		// Drop only this victim from the tracker. A blanket Cleanup here would
@@ -3865,68 +3144,14 @@ func (s *Server) teardownForForceReload(ctx context.Context, previousRegisteredU
 		}
 		unlock()
 	}
-
-	s.mu.Lock()
-	now := time.Now()
-	s.pruneStopFencesLocked(now)
-	if s.stoppedProgressiveRemuxes == nil {
-		s.stoppedProgressiveRemuxes = make(map[string]time.Time)
-	}
-	progressiveVictims := make(map[string]progressiveRemuxRequest, len(s.progressiveRemuxes))
-	for id, request := range s.progressiveRemuxes {
-		progressiveVictims[id] = request
-		s.stoppedProgressiveRemuxes[id] = now.Add(playback.MaxTokenTTL)
-	}
-	s.mu.Unlock()
-
-	for id, request := range progressiveVictims {
-		request.cancel()
-		if s.recipeStore != nil {
-			if err := s.deleteRecipeUnlessMoved(ctx, id, playback.RecipeExecutor{}); err != nil {
-				slog.WarnContext(ctx, "delete progressive remux authority on force reload", "component", "transcodenode", "error", err, "session", id, "playback_session_id", id)
-			}
-		}
-		if s.tracker != nil {
-			trackerSessionID := request.playbackSessionID
-			if trackerSessionID == "" {
-				trackerSessionID = id
-			}
-			s.tracker.Remove(ctx, trackerSessionID)
-		}
-	}
-
-	waitCtx, cancelWait := context.WithTimeout(ctx, progressiveRemuxShutdownTimeout)
-	defer cancelWait()
-	for id, request := range progressiveVictims {
-		if err := waitForProgressiveRemuxShutdown(waitCtx, id, request); err != nil {
-			return errors.Join(authorityErr, err)
-		}
-	}
 	return authorityErr
-}
-
-func waitForProgressiveRemuxShutdown(ctx context.Context, transportID string, request progressiveRemuxRequest) error {
-	if request.done == nil {
-		return nil
-	}
-	select {
-	case <-request.done:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("wait for progressive remux %s shutdown: %w", transportID, ctx.Err())
-	}
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
-	sessionIDs := make([]string, 0, len(s.sessions)+len(s.progressiveRemuxes))
+	sessionIDs := make([]string, 0, len(s.sessions))
 	for id := range s.sessions {
 		sessionIDs = append(sessionIDs, id)
-	}
-	for id := range s.progressiveRemuxes {
-		if _, exists := s.sessions[id]; !exists {
-			sessionIDs = append(sessionIDs, id)
-		}
 	}
 	s.mu.RUnlock()
 
@@ -3946,4 +3171,13 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		SampledAt:   snapshot.SampledAt,
 		Artifacts:   artifacts,
 	})
+}
+
+// setIdentityLocked records the playback session transportID serves. The
+// caller holds mu.
+func (s *Server) setIdentityLocked(transportID string, identity sessionIdentity) {
+	if s.identities == nil {
+		s.identities = make(map[string]sessionIdentity)
+	}
+	s.identities[transportID] = identity
 }

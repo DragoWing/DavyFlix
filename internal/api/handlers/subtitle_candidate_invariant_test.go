@@ -227,7 +227,7 @@ func TestSubtitleDegradeInPlaceNeverResolvesProviderCandidate(t *testing.T) {
 	file.AudioTracks = nil
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig("", t.TempDir())
 

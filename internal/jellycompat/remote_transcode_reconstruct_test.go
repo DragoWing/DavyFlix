@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -297,8 +298,8 @@ func TestPersistLocalTranscodeStopsReplacedRemoteAfterCommit(t *testing.T) {
 			ID: "upstream-1", UserID: 7, ProfileID: "profile-1", MediaFileID: 42,
 			PlayMethod: playback.PlayTranscode, BasePlayMethod: playback.PlayTranscode,
 		}},
-		tm:              playback.NewTranscodeManager(),
-		JWTSecret:       "test-secret",
+		tm:        keyedTestTranscodeManager(),
+		JWTSecret: "test-secret", NodeKeys: nodeauthtest.SameKey("test-secret"),
 		RecipeNodeStore: recipeStore,
 	}
 
@@ -815,11 +816,11 @@ func newRemoteTranscodeHandler(t *testing.T, nodeURL string, recipeStore *stubRe
 		},
 	}
 	handler := &PlaybackHandler{
-		playbackStore:   playbackStore,
-		sessionMgr:      sessionMgr,
-		fileResolver:    testCompatFileResolver{file: &models.MediaFile{ID: 42, FilePath: "/media/movie.mkv"}},
-		tm:              playback.NewTranscodeManager(),
-		JWTSecret:       "test-secret",
+		playbackStore: playbackStore,
+		sessionMgr:    sessionMgr,
+		fileResolver:  testCompatFileResolver{file: &models.MediaFile{ID: 42, FilePath: "/media/movie.mkv"}},
+		tm:            keyedTestTranscodeManager(),
+		JWTSecret:     "test-secret", NodeKeys: nodeauthtest.SameKey("test-secret"),
 		RecipeNodeStore: recipeStore,
 	}
 	return handler, sessionMgr, playbackStore

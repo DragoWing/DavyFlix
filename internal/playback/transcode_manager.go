@@ -72,9 +72,14 @@ type TranscodeManager struct {
 	Config func() TranscodeRuntimeConfig
 	// LogSinkFn returns the ffmpeg log sink for reconstructed processes.
 	LogSinkFn func() FFmpegLogSink
-	// JWTSecretFn returns the shared secret that signs remote transcode-node
-	// DELETEs.
-	JWTSecretFn func() string
+	// NodeKeysFn returns the keyring that signs remote transcode-node
+	// calls with each node's own key.
+	NodeKeysFn func() nodeauth.Keyring
+	// NodeRecipesFn returns the store transcode nodes rebuild their
+	// transports from (internal/noderecipe). StopRemoteTranscode deletes the
+	// stopped transport's recipe there before it sends the node its DELETE.
+	// Nil, or a nil result, deletes nothing.
+	NodeRecipesFn func() NodeRecipeDeleter
 	// OnFFmpegCrash is invoked when a reconstructed/local ffmpeg exits with an
 	// error so the embedding handler can tear down the playback session (keeping
 	// the card, so a resume can respawn). dead is the exact session that crashed;
@@ -191,11 +196,11 @@ func NewTranscodeManager() *TranscodeManager {
 	}
 }
 
-func (m *TranscodeManager) jwtSecret() string {
-	if m.JWTSecretFn == nil {
-		return ""
+func (m *TranscodeManager) nodeKeys() nodeauth.Keyring {
+	if m.NodeKeysFn == nil {
+		return nil
 	}
-	return m.JWTSecretFn()
+	return m.NodeKeysFn()
 }
 
 func (m *TranscodeManager) logSink() FFmpegLogSink {
@@ -368,8 +373,47 @@ func (m *TranscodeManager) SwapTranscodeSessionIf(
 // leaves the local live-map entry untouched for an atomic remote-to-local v3
 // replacement.
 func (m *TranscodeManager) StopRemoteTranscode(sessionID, transcodeNodeURL string) {
+	if transcodeNodeURL == "" {
+		return
+	}
+	m.deleteNodeRecipeUnlessMoved(sessionID, transcodeNodeURL)
 	if err := m.deleteRemoteTranscode(context.Background(), sessionID, transcodeNodeURL, true); err != nil {
 		slog.Warn("remote transcode delete failed", "error", err, "session", sessionID, "node", transcodeNodeURL, "playback_session_id", sessionID)
+	}
+}
+
+// NodeRecipeDeleter drops a stopped transport's stored node recipe, so a
+// transcode node cannot rebuild it from the core after the stop.
+// *noderecipe.Store implements it.
+type NodeRecipeDeleter interface {
+	DeleteUnlessMoved(ctx context.Context, transportID string, executor RecipeExecutor) (kept bool, err error)
+}
+
+// nodeRecipeDeleteTimeout bounds the recipe deletion a remote stop runs
+// before it tells the node to stop.
+const nodeRecipeDeleteTimeout = 5 * time.Second
+
+// deleteNodeRecipeUnlessMoved deletes transportID's stored node recipe unless
+// it names a node other than the one at transcodeNodeURL: a transport keeps
+// its id when it moves, so a late stop on one node must not remove the card of
+// the node that runs it now. A failed deletion is logged and the node is told
+// to stop either way.
+func (m *TranscodeManager) deleteNodeRecipeUnlessMoved(transportID, transcodeNodeURL string) {
+	if m.NodeRecipesFn == nil {
+		return
+	}
+	recipes := m.NodeRecipesFn()
+	if recipes == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), nodeRecipeDeleteTimeout)
+	defer cancel()
+	kept, err := recipes.DeleteUnlessMoved(ctx, transportID, RecipeExecutor{NodeURL: transcodeNodeURL})
+	switch {
+	case err != nil:
+		slog.Warn("delete the stopped transport's node recipe failed", "error", err, "session", transportID, "node", transcodeNodeURL, "playback_session_id", transportID)
+	case kept:
+		slog.Info("kept a node recipe that names another node", "session", transportID, "node", transcodeNodeURL, "playback_session_id", transportID)
 	}
 }
 
@@ -1892,7 +1936,7 @@ func (m *TranscodeManager) RemoteOutputBound(ctx context.Context, transportID, t
 	if err != nil {
 		return false, fmt.Errorf("build output-bound read: %w", err)
 	}
-	if err := nodeauth.SignTranscode(req, transcodeNodeURL, nil); err != nil {
+	if err := nodeauth.SignTranscode(req, transcodeNodeURL, m.nodeKeys()); err != nil {
 		return false, fmt.Errorf("sign output-bound read: %w", err)
 	}
 	resp, err := telemetry.DoTrustedNode(remoteTranscodeControlClient, req, "output_bound")
@@ -1933,7 +1977,7 @@ func (m *TranscodeManager) deleteRemoteTranscode(ctx context.Context, sessionID,
 	if err != nil {
 		return fmt.Errorf("build remote transcode delete request: %w", err)
 	}
-	if err := nodeauth.Sign(req, transcodeNodeURL, m.jwtSecret()); err != nil {
+	if err := nodeauth.SignTranscode(req, transcodeNodeURL, m.nodeKeys()); err != nil {
 		return fmt.Errorf("sign remote transcode delete: %w", err)
 	}
 

@@ -42,7 +42,7 @@ func newSeekSubtitleSubstitutionV3(t *testing.T) *seekSubtitleSubstitutionV3 {
 	repo.list = []subtitles.DownloadedSubtitle{downloaded}
 	repo.subtitles[downloaded.ID] = &downloaded
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{
 		source.ID: source, substitute.ID: substitute,
 	}})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}

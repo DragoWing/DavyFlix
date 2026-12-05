@@ -14,6 +14,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 const (
@@ -65,8 +67,9 @@ func TestPrepareTransportV3ProviderPathNeverReceivesALANOrigin(t *testing.T) {
 		{"authorized origins", authorizedOriginsModeV3()},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			planner, proxies := lanOnlyProxyPlanner(false)
 			handler.NodePlanner = planner
 			grants := &recordingRecipeCardStoreV3{}
@@ -115,8 +118,9 @@ func TestPrepareTransportV3ProviderPathNeverReceivesALANOrigin(t *testing.T) {
 // Once the proxy reports a connected origin on the client's provider, that
 // origin — and only that origin — is what the client is handed.
 func TestPrepareTransportV3ProviderPathUsesTheProviderOrigin(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	planner, _ := lanOnlyProxyPlanner(true)
 	handler.NodePlanner = planner
 	handler.ProxyGrantStore = &recordingRecipeCardStoreV3{}
@@ -173,8 +177,9 @@ func TestPrepareTransportV3ProviderPathUsesTheProviderOrigin(t *testing.T) {
 // gets the existing capacity-unavailable refusal rather than a LAN URL it
 // cannot open or an API fallback the operator forbade.
 func TestPrepareTransportV3ProviderPathProxyOnlyRefusesWithoutAReachableProxy(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	planner, _ := lanOnlyProxyPlanner(false)
 	handler.NodePlanner = planner
 	policy := config.DefaultPlaybackRoutingPolicy()
@@ -194,8 +199,9 @@ func TestPrepareTransportV3ProviderPathProxyOnlyRefusesWithoutAReachableProxy(t 
 // The URL builders are the last line: even a caller that forgot the predicate
 // cannot mint a LAN URL for a provider-path client.
 func TestProxyURLBuildersRefuseALANOnlyProxyOnAProviderPath(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	file := v3HandlerFixtureFile(t)
 	lanOnly := &nodepool.Node{ID: 41, URL: testLANProxyURL}
 	tailnet := netaccess.Path{Provider: testTailnetProvider}

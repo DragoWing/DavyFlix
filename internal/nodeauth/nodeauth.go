@@ -137,57 +137,6 @@ func ReloadAfterRefusal(keys Keyring) {
 	}
 }
 
-// Sign authenticates req with a caller-supplied shared secret. Vio's
-// transcode nodes still share auth.jwt_secret rather than holding a per-node
-// key, so the fork's remote control calls sign this way.
-//
-// An empty secret means node auth is not configured on this deployment, which
-// is how the fork's worker links have always run: the request goes out
-// unsigned instead of failing. A receiver that does hold a key still refuses
-// it, so this cannot stand in for a configured secret.
-//
-// DavyFlix: a transcode node that holds its own key (a light node, started
-// with SILO_CORE_URL and SILO_NODE_KEY) is always signed for with that key,
-// whatever secret the caller passes; see SetTranscodeKeyLookup.
-func Sign(req *http.Request, nodeURL, secret string) error {
-	if key, ok := lookupTranscodeKey(nodeURL); ok {
-		return sign(req, nodeURL, key, time.Now())
-	}
-	if secret == "" {
-		return nil
-	}
-	return sign(req, nodeURL, secret, time.Now())
-}
-
-// TranscodeKeyLookup returns the own key of the transcode node registered at
-// nodeURL, and false for a URL with no keyed transcode node. It must answer
-// from memory: it runs on every call to a stream node.
-type TranscodeKeyLookup func(nodeURL string) (string, bool)
-
-var transcodeKeyLookup atomic.Pointer[TranscodeKeyLookup]
-
-// SetTranscodeKeyLookup installs the process-wide lookup of transcode node
-// keys (DavyFlix). An API server installs its credential registry at startup,
-// so every call it makes to a keyed transcode node is signed with that node's
-// own key, while nodes without a key (the DavyFlix shared-secret nodes that
-// still hold the database) keep the shared secret. Nil removes it.
-func SetTranscodeKeyLookup(lookup TranscodeKeyLookup) {
-	if lookup == nil {
-		transcodeKeyLookup.Store(nil)
-		return
-	}
-	transcodeKeyLookup.Store(&lookup)
-}
-
-func lookupTranscodeKey(nodeURL string) (string, bool) {
-	lookup := transcodeKeyLookup.Load()
-	if lookup == nil {
-		return "", false
-	}
-	key, ok := (*lookup)(nodeURL)
-	return key, ok && key != ""
-}
-
 // SignTranscode authenticates req for the transcode node registered at
 // nodeURL with that node's own key. See SignWith.
 func SignTranscode(req *http.Request, nodeURL string, keys Keyring) error {
@@ -201,18 +150,10 @@ func SignProxy(req *http.Request, nodeURL string, keys Keyring) error {
 }
 
 // SignWith authenticates req for the worker of kind target registered at
-// nodeURL with the key keys returns for it (see sign). A nil keyring is
-// ErrNoSecret, so a sender that was never given its keys fails where it is.
-// An empty key means node auth is not configured on this deployment, the
-// fork's shared-secret mode: the request goes out unsigned rather than
-// failing, exactly as Sign does.
+// nodeURL with the key keys returns for it (see sign). A nil keyring or an
+// empty key is ErrNoSecret, so a sender that was never given its keys fails
+// where it is.
 func SignWith(req *http.Request, target Target, nodeURL string, keys Keyring) error {
-	// DavyFlix: a URL that names a keyed transcode node is never a proxy's
-	// (the registry prefers the transcode row), so whatever target the caller
-	// names, that node gets its own key.
-	if key, ok := lookupTranscodeKey(nodeURL); ok {
-		return sign(req, nodeURL, key, time.Now())
-	}
 	if keys == nil {
 		return ErrNoSecret
 	}
@@ -221,7 +162,7 @@ func SignWith(req *http.Request, target Target, nodeURL string, keys Keyring) er
 		return err
 	}
 	if key == "" {
-		return nil
+		return ErrNoSecret
 	}
 	return sign(req, nodeURL, key, time.Now())
 }

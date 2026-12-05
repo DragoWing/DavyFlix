@@ -22,7 +22,7 @@ func TestReplanDeliverySwapMarkerAndLog(t *testing.T) {
 	setup := func(t *testing.T) (*PlaybackHandler, playback.StartRequestV3) {
 		t.Helper()
 		file := v3HandlerFixtureFile(t)
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 		stubCopySeekAnchorV3(handler)
 		handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 		presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
@@ -211,7 +211,7 @@ func TestDeliveryChangeV3NoMarkerForUnchangedRoute(t *testing.T) {
 func TestSeekReanchorAfterDeliverySwapOmitsMarker(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{

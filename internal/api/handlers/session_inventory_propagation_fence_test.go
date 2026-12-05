@@ -147,7 +147,7 @@ func TestDeferredProbePropagationIgnoresInPlaceAdoptionReread(t *testing.T) {
 		t.Fatalf("UpdateStreamState: %v", err)
 	}
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
 	handler.ServiceContext = serviceCtx
@@ -396,7 +396,7 @@ func TestDeferredProbeExplicitSelectionPreservedAcrossOverlaySwap(t *testing.T) 
 		t.Fatalf("UpdateStreamState: %v", err)
 	}
 	resolver := &syncPlaybackFileResolver{file: *source}
-	handler := NewPlaybackHandler(manager, resolver)
+	handler := newKeyedPlaybackHandler(manager, resolver)
 	handler.RealtimeHub = playback.NewRealtimeHub()
 	handler.InstallationID = "test-install"
 	serviceCtx, serviceCancel := context.WithCancel(context.Background())
@@ -758,7 +758,7 @@ func TestDeferredProbeOverlayTransportOrdinalCoherentAfterReorderAndRemoval(t *t
 				t.Fatalf("UpdateStreamState: %v", err)
 			}
 			resolver := &syncPlaybackFileResolver{file: *source}
-			handler := NewPlaybackHandler(manager, resolver)
+			handler := newKeyedPlaybackHandler(manager, resolver)
 			handler.RealtimeHub = playback.NewRealtimeHub()
 			handler.InstallationID = "test-install"
 			serviceCtx, serviceCancel := context.WithCancel(context.Background())

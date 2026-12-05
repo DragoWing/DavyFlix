@@ -33,7 +33,7 @@ func shortenSeekAnchorRetryWindows(t *testing.T, first, reserve, retry time.Dura
 
 func seekAnchorRetryFixture(t *testing.T, name string, target float64) (*PlaybackHandler, *playback.Session, *models.MediaFile, *playback.PlanV3) {
 	t.Helper()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	file := &models.MediaFile{ID: 71, ContentID: "movie-" + name, FilePath: "/media/" + name + ".mkv"}
 	session := &playback.Session{ID: "session-" + name, UserID: 1, ProfileID: seekAnchorRetryTestProfile, RequestedMediaFileID: file.ID}
 	plan := &playback.PlanV3{
@@ -257,7 +257,7 @@ func TestHandleStartPlaybackSeekAnchorRetryEscalatesOnce(t *testing.T) {
 	source.VirtualOwnerInstallationID = 5
 	source.ProbeUpdatedAt = &stamp
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.PlaybackConfig = playbackTestConfig("", "")
@@ -353,7 +353,7 @@ func TestHandleReplanPlaybackSeekAnchorRefusalThenStartRetryEscalates(t *testing
 	file := v3HandlerFixtureFile(t)
 	file.Container = "mkv"
 	file.FilePath = writePlaybackTestMediaFile(t, "movie.mkv")
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}

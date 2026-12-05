@@ -92,7 +92,7 @@ func (s *intentCountingPlanStoreV3) GetAttempt(_ context.Context, _ string) (*pl
 // shape slept and read twice.
 func TestAudioSelectionIntentPresentWithoutIntentReadsOnce(t *testing.T) {
 	session := &playback.Session{ID: "11111111-1111-1111-1111-111111111111", UserID: 1, ProfileID: "profile-1", MediaFileID: 7}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	store := &intentCountingPlanStoreV3{
 		PlanStoreV3: handler.PlanStoreV3,
 		record:      &playback.AttemptRecordV3{PlaybackAttemptID: "attempt-empty-intent", SessionID: session.ID},
@@ -117,7 +117,7 @@ func TestAudioSelectionIntentPersistentErrorBoundedRetryThenMirrorFallback(t *te
 		SelectionOrigin:        SelectionOriginAuto,
 		PreferredAudioLanguage: "pt",
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	store := &intentCountingPlanStoreV3{PlanStoreV3: handler.PlanStoreV3, err: errors.New("attempt store unavailable")}
 	handler.PlanStoreV3 = store
 

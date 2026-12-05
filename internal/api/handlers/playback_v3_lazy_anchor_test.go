@@ -17,7 +17,7 @@ import (
 // probed cannot pass.
 func TestPrepareTransportTimelineV3LazyAnchorHitSkipsRelayReopen(t *testing.T) {
 	const pinnedURI = "virtual://movie/lazy-hit?result=pinned"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.AllowPrivateStreams = func(int) bool { return true }
 	handler.RemoteStreamRelay = remotestream.NewRelay()
 	defer func() { _ = handler.RemoteStreamRelay.Close(context.Background()) }()
@@ -70,7 +70,7 @@ func TestPrepareTransportTimelineV3LazyAnchorHitSkipsRelayReopen(t *testing.T) {
 // relay reopen that cancellation would immediately supersede.
 func TestPrepareTransportTimelineV3LazyAnchorHitStartsNoProviderWork(t *testing.T) {
 	const pinnedURI = "virtual://movie/lazy-canceled?result=pinned"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.AllowPrivateStreams = func(int) bool { return true }
 	handler.RemoteStreamRelay = remotestream.NewRelay()
 	defer func() { _ = handler.RemoteStreamRelay.Close(context.Background()) }()
@@ -118,7 +118,7 @@ func TestPrepareTransportTimelineV3LazyAnchorMissReopensAndProbes(t *testing.T) 
 		neutralURI = "virtual://movie/lazy-miss"
 		pinnedURI  = neutralURI + "?result=pinned"
 	)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.AllowPrivateStreams = func(int) bool { return true }
 	handler.RemoteStreamRelay = remotestream.NewRelay()
 	defer func() { _ = handler.RemoteStreamRelay.Close(context.Background()) }()

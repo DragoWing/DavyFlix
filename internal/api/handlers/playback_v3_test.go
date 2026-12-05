@@ -38,6 +38,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 
 	"github.com/Silo-Server/silo-server/internal/remotestream"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 type mutablePlaybackSettingsV3 struct {
@@ -222,7 +224,7 @@ func TestHandleStartPlaybackV3OriginalQualityFallsBackFrom4K(t *testing.T) {
 				versions = append(versions, alternate)
 			}
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 			handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: versions}}
 			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 			handler.PlaybackConfig = playbackTestConfig("", "")
@@ -263,7 +265,7 @@ func TestHandleStartPlaybackV3TriesAlternateAfterHDRTerminal(t *testing.T) {
 				FrameRate: "24000/1001", Bitrate: 8_000, BitDepth: 8, VideoRange: videoRangeSDR, VideoRangeType: videoRangeSDR,
 			}}
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 			handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 				source.ContentID: {source, alternate},
 			}}
@@ -329,7 +331,7 @@ func TestHandleStartPlaybackV3KeepsAnExplicitVersionPick(t *testing.T) {
 
 	start := func(t *testing.T, selection playback.FileSelectionV3) playback.DecisionResponseV3 {
 		t.Helper()
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 		handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 			source.ContentID: {source, alternate},
 		}}
@@ -402,7 +404,7 @@ func TestHandleStartPlaybackV3SubtitleOnlyTerminalDegradesInPlace(t *testing.T) 
 	alternate.ExternalSubtitles = []models.ExternalSubtitle{{Path: writePlaybackTestMediaFile(t, "movie.eng.srt"), Language: "eng", Format: "srt"}}
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, alternate},
 	}}
@@ -472,7 +474,7 @@ func TestHandleStartPlaybackV3SubtitleReasonWithBlockedVideoStillMovesVersion(t 
 	alternate.SubtitleTracks = nil
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, alternate},
 	}}
@@ -534,7 +536,7 @@ func TestHandleStartPlaybackV3TriesLater4KAlternateAfterNon4KTerminal(t *testing
 		VideoRange: videoRangeSDR, VideoRangeType: videoRangeSDR,
 	}}
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, lower, playable},
 	}}
@@ -598,7 +600,7 @@ func TestHandleReplanPlaybackV3TriesLater4KAlternateAfterNon4KTerminal(t *testin
 
 			manager := playback.NewSessionManager(0, 0)
 			files := map[int]*models.MediaFile{source.ID: source, lower.ID: lower, playable.ID: playable}
-			handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+			handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 			handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 				source.ContentID: {source, lower, playable},
 			}}
@@ -713,7 +715,7 @@ func TestHandleStartPlaybackV3CommitsStartSideEffectsOnce(t *testing.T) {
 	file.MediaFolderID = 7
 	scrobbler := &recordingPlaybackWatchScrobbler{}
 	analyzer := &fakePlaybackIntroAnalyzer{started: make(chan struct{}, 1)}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
 		markers.SettingLazyPlayback: "true",
 		markers.SettingMode:         "local",
@@ -762,7 +764,7 @@ func TestHandleStartPlaybackV3DoesNotWaitForSessionSync(t *testing.T) {
 		started: make(chan struct{}, 1),
 		release: make(chan struct{}),
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.SessionSyncer = syncer
@@ -809,7 +811,7 @@ func (m *preparedAtSessionManager) UpdateStreamState(sessionID string, state pla
 func TestHandleStartPlaybackV3StartsStartupGraceAfterTransportPreparation(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	manager := &preparedAtSessionManager{SessionManager: playback.NewSessionManager(0, 0)}
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 
@@ -829,7 +831,7 @@ func TestPlaybackStartSideEffectsPreserveImmediateStopScrobbleOrder(t *testing.T
 		startEntered: make(chan struct{}, 1),
 		releaseStart: make(chan struct{}),
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.WatchScrobbler = scrobbler
@@ -870,7 +872,7 @@ func TestQueuedPlaybackStartSideEffectsAreDroppedOnStop(t *testing.T) {
 		entered: make(chan string, playbackStartSideEffectsWorkersV3+1),
 		release: make(chan struct{}),
 	}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.WatchScrobbler = scrobbler
 	file := &models.MediaFile{ID: 1, ContentID: "movie-1", Duration: 600}
 
@@ -899,7 +901,7 @@ func TestQueuedPlaybackStartSideEffectsAreDroppedOnStop(t *testing.T) {
 
 func TestHandleStartPlaybackV3RejectsAttemptReplayFromAnotherDevice(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	body := marshalV3StartRequest(t, v3HandlerStartRequest())
@@ -933,8 +935,9 @@ func TestHandleStartPlaybackV3RejectsAttemptReplayFromAnotherDevice(t *testing.T
 func TestHandleReplanPlaybackV3CannotDowngradeHeaderAuthenticatedAttempt(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.JWTSecret = "test-stream-signing-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 
@@ -988,7 +991,7 @@ func TestHandleStartPlaybackV3PublishesSubtitleURLsWithSubtitlesOff(t *testing.T
 		{Index: 1, Codec: "dvd_subtitle", Language: "fra"},
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 
@@ -1024,7 +1027,7 @@ func TestHandleStartPlaybackV3PublishesSubtitleURLsWithSubtitlesOff(t *testing.T
 
 func TestHandleStartPlaybackV3PersistsAndReplaysTerminalDecision(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	request := v3HandlerStartRequest()
@@ -1073,7 +1076,7 @@ func TestHandleStartPlaybackV3PersistsAndReplaysTerminalDecision(t *testing.T) {
 
 func TestHandleStartPlaybackV3RejectsProfileMismatch(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	request := v3HandlerStartRequest()
 	request.ProfileID = "profile-other"
@@ -1089,8 +1092,9 @@ func TestHandleReplanPlaybackV3UpdatesSelectedAudioAndReplaysIdempotently(t *tes
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "spa"})
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -1219,8 +1223,9 @@ func TestHandleReplanPlaybackV3ReplaysCompletedLeaseFromPostLockRecord(t *testin
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "spa"})
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -1315,8 +1320,9 @@ func TestHandleReplanPlaybackV3MergesEmptyClientFeaturesFromDurableRecord(t *tes
 			file := v3HandlerFixtureFile(t)
 			file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "spa"})
 			manager := playback.NewSessionManager(0, 0)
-			handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+			handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			stubCopySeekAnchorV3(handler)
 			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -1424,7 +1430,7 @@ func streamClaimsFromPlanURL(t *testing.T, rawURL, secret string) *streamtoken.C
 func TestHandleReplanPlaybackV3FailureDoesNotReplaceDurableStartDecision(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	startRequest := v3HandlerStartRequest()
 	startBody := marshalV3StartRequest(t, startRequest)
@@ -1475,7 +1481,7 @@ func TestHandleReplanPlaybackV3FailureDoesNotReplaceDurableStartDecision(t *test
 
 func TestHandleReplanPlaybackV3BoundsDeferredLeaseRelease(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	startRequest := v3HandlerStartRequest()
 	started := startPlayablePlaybackV3(t, handler, marshalV3StartRequest(t, startRequest))
@@ -1518,7 +1524,7 @@ func TestHandleReplanPlaybackV3RollsBackLiveSessionWhenPersistenceFails(t *testi
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "spa"})
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	startRequest := v3HandlerStartRequest()
@@ -1611,7 +1617,7 @@ func TestHandleReplanPlaybackV3SeekReanchorKeepsCurrentRecipeEligible(t *testing
 	file := v3HandlerFixtureFile(t)
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Codec: "ass", Language: "eng"}}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	startRequest := v3HandlerStartRequest()
@@ -1790,7 +1796,7 @@ func TestStartPlaybackV3FreezesDownloadedSubtitleFromPlanningSnapshot(t *testing
 	repo.subtitles[first.ID] = &first
 	repo.subtitles[reordered.ID] = &reordered
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.SubtitleRepo = repo
@@ -1819,7 +1825,7 @@ func TestStartPlaybackV3FreezesDownloadedSubtitleFromPlanningSnapshot(t *testing
 func TestHandleReplanPlaybackV3SeekReanchorPreservesFallbackRecipe(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
@@ -1899,7 +1905,7 @@ func TestHandleReplanPlaybackV3SeekFailureRecoveryNeverChangesMediaVersion(t *te
 	files := map[int]*models.MediaFile{
 		source.ID: source, alternate.ID: alternate,
 	}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, alternate},
@@ -2032,7 +2038,7 @@ func TestHandleReplanPlaybackV3SeekFailureRecoveryNeverChangesMediaVersion(t *te
 func TestHandleReplanPlaybackV3SeekUsesEffectiveEditionWhenRequestedEditionIsGone(t *testing.T) {
 	effective := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{effective.ID: effective}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{effective.ID: effective}})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 
@@ -2383,7 +2389,7 @@ func TestFrozenDownloadedSubtitleV3AcceptsInventoryReordering(t *testing.T) {
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Codec: "ass"}}
 	repo := newMockSubtitleRepoForHandler()
 	repo.subtitles[71] = &subtitles.DownloadedSubtitle{ID: 71, MediaFileID: file.ID, Format: subtitles.FormatSRT}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.SubtitleRepo = repo
 	downloadedIndex := len(file.ExternalSubtitles) + len(file.SubtitleTracks)
 	plan := &playback.PlanV3{PlanID: "plan:downloaded", SelectedTracks: playback.SelectedTracksV3{Subtitle: &playback.TrackIdentityV3{ID: playback.TrackIDV3(file.ID, "subtitle", downloadedIndex), Index: &downloadedIndex}}}
@@ -2434,7 +2440,7 @@ func TestAttachSubtitleArtifactV3ClearsStaleArtifactWhenNoArtifactMode(t *testin
 			file := v3HandlerFixtureFile(t)
 			file.ExternalSubtitles = []models.ExternalSubtitle{{Path: "/subs/a.srt", Language: "eng", Format: "srt"}}
 			file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Codec: "subrip", Language: "fra"}}
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			plan := &playback.PlanV3{
 				Subtitle: playback.SubtitleDecisionV3{
 					Mode:      test.mode,
@@ -2480,7 +2486,7 @@ func TestSubtitleArtifactStoreFailuresAreRetryable(t *testing.T) {
 	file.SubtitleTracks = nil
 	repo := newMockSubtitleRepoForHandler()
 	repo.getErr = storeErr
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.SubtitleRepo = repo
 	plan := &playback.PlanV3{
 		Subtitle: playback.SubtitleDecisionV3{Mode: playback.SubtitleRenderV3},
@@ -2497,7 +2503,7 @@ func TestSubtitleArtifactStoreFailuresAreRetryable(t *testing.T) {
 
 func TestFreezeExecutableRecipeV3FailsLoudlyWhenDownloadedIdentityUnavailable(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	downloadedIndex := len(file.ExternalSubtitles) + len(file.SubtitleTracks)
 	result := playback.PlannerResultV3{Plan: &playback.PlanV3{PlanID: "plan:downloaded"}, PlayMethod: playback.PlayDirect, SubtitleTrackIndex: downloadedIndex, SubtitleTransportTrackIndex: downloadedIndex}
 	if _, err := handler.freezeExecutableRecipeV3(context.Background(), file, result); err == nil {
@@ -2515,7 +2521,7 @@ func TestFrozenSubtitleIdentityV3RejectsExternalAndEmbeddedInventoryDrift(t *tes
 	file := v3HandlerFixtureFile(t)
 	file.ExternalSubtitles = []models.ExternalSubtitle{{Path: "/subs/en.srt", Format: "srt"}, {Path: "/subs/de.srt", Format: "srt"}}
 	file.SubtitleTracks = []models.SubtitleTrack{{Index: 3, Codec: "ass"}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 
 	externalIndex := 1 // /subs/de.srt
 	externalResult := playback.PlannerResultV3{Plan: &playback.PlanV3{PlanID: "plan:external"}, PlayMethod: playback.PlayDirect, SubtitleTrackIndex: externalIndex, SubtitleTransportTrackIndex: externalIndex}
@@ -2558,8 +2564,9 @@ func TestFrozenSubtitleIdentityV3RejectsExternalAndEmbeddedInventoryDrift(t *tes
 }
 
 func TestPrepareTransportV3ProgressiveRemuxUsesResolvedCopyAnchor(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.copySeekAnchor = func(_ context.Context, _ string, inputPath string, requested float64, segmentDuration int) (float64, int, error) {
 		if inputPath != "/media/movie.mkv" || segmentDuration != 2 {
 			t.Fatalf("copy seek probe input=%q segment=%d", inputPath, segmentDuration)
@@ -2602,8 +2609,9 @@ func TestPrepareTransportV3ProgressiveRemuxUsesResolvedCopyAnchor(t *testing.T) 
 }
 
 func TestPrepareTransportV3AudioOnlyRemuxSkipsVideoCopyAnchor(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	probeCalls := 0
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		probeCalls++
@@ -2655,7 +2663,7 @@ func TestPrepareTransportV3AudioOnlyRemuxSkipsVideoCopyAnchor(t *testing.T) {
 }
 
 func TestPrepareTransportV3CopyAnchorFailureIsRetryable(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		return 0, 0, errors.New("probe failed")
 	}
@@ -2675,7 +2683,7 @@ func TestPrepareTransportV3CopyAnchorFailureIsRetryable(t *testing.T) {
 // and fails fast with the retryable anchor error, instead of burning the rest of
 // the budget on a doomed attempt.
 func TestPrepareTransportV3CopyAnchorRetrySkipsWithoutBudget(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	probeCalls := 0
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		probeCalls++
@@ -2701,8 +2709,9 @@ func TestPrepareTransportV3CopyAnchorRetrySkipsWithoutBudget(t *testing.T) {
 // TestPrepareTransportV3CopyAnchorRetriesWithBudget proves the bounded retry
 // still runs when the caller's remaining budget comfortably fits a second probe.
 func TestPrepareTransportV3CopyAnchorRetriesWithBudget(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	probeCalls := 0
 	handler.copySeekAnchor = func(_ context.Context, _ string, _ string, requested float64, segmentDuration int) (float64, int, error) {
 		probeCalls++
@@ -2740,7 +2749,7 @@ func TestPrepareTransportV3CopyAnchorRetriesWithBudget(t *testing.T) {
 // but only after a bounded backoff rather than an immediate re-probe, so a
 // provider that is already failing is not hammered.
 func TestPrepareTransportV3CopyAnchorTransientProviderBacksOffBeforeRetry(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	probeCalls := 0
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		probeCalls++
@@ -2782,7 +2791,7 @@ func TestPrepareTransportV3CopyAnchorTransientProviderBacksOffBeforeRetry(t *tes
 // backoff is scoped to the transient provider classification: a genuine probe
 // failure keeps today's immediate single retry with no pause.
 func TestPrepareTransportV3CopyAnchorGenericFailureDoesNotBackOff(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	probeCalls := 0
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		probeCalls++
@@ -2835,8 +2844,9 @@ printf '%s\n' '0,      118000,      120000,       41,   178989, 0xd16e41c4'
 		t.Fatalf("write fake ffmpeg: %v", err)
 	}
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	probeCalls := 0
 	handler.copySeekAnchor = func(ctx context.Context, _ string, inputPath string, requested float64, segmentDuration int) (float64, int, error) {
 		probeCalls++
@@ -2882,7 +2892,7 @@ printf '%s\n' '0,      118000,      120000,       41,   178989, 0xd16e41c4'
 // caller context and return instead of spending the bounded retry on a request
 // nobody is waiting for.
 func TestPrepareTransportV3CopyAnchorCallerCanceledProbeIsNotRetried(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	probeCalls := 0
@@ -2929,7 +2939,7 @@ func TestPrepareTransportV3RejectsNodeMissingRequiredTransformation(t *testing.T
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
 	requireWorkerRoutingV3(handler)
 	plan := &playback.PlanV3{
@@ -2973,8 +2983,9 @@ func TestPrepareTransportV3RequiresRemoteManifestReadiness(t *testing.T) {
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
 	plan := &playback.PlanV3{
 		PlanID:   "plan:remote-ready",
@@ -3025,8 +3036,9 @@ func TestPrepareTransportV3KeepsHeaderAuthenticatedRemoteHLSBehindAPI(t *testing
 			}))
 			defer remote.Close()
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-stream-signing-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{
 				TranscodeNode: &nodepool.Node{URL: remote.URL},
 				ProxyNode:     &nodepool.Node{URL: "http://proxy.example"},
@@ -3086,8 +3098,9 @@ func TestPrepareTransportV3SendsResolvedCopyAnchorToRemoteExecutor(t *testing.T)
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		return 1085.501, 542, nil
@@ -3147,8 +3160,9 @@ func TestPrepareRemoteTransportV3RemuxOmitsToneMapOnlyDolbyVisionEvidence(t *tes
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
 	file := v3HandlerFixtureFile(t)
 	file.CodecVideo = "hevc"
@@ -3185,7 +3199,7 @@ func TestPrepareRemoteTransportV3RemuxOmitsToneMapOnlyDolbyVisionEvidence(t *tes
 // /api/v1 surface never advertised the feature and ignores it.
 func TestStartPlaybackV3HLSCopyMPEGTSOnV2Only(t *testing.T) {
 	newHandler := func(t *testing.T) *PlaybackHandler {
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
 		stubCopySeekAnchorV3(handler)
 		handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 		handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
@@ -3275,8 +3289,9 @@ func TestPrepareRemoteTransportV3RefusesUnattestedMPEGTSCopy(t *testing.T) {
 			}))
 			defer remote.Close()
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
 			plan := &playback.PlanV3{PlanID: "plan:remote-mpegts-copy", Delivery: playback.DeliveryRemuxHLSV3,
 				EffectiveRecipe: playback.EffectiveRecipeV3{SegmentContainer: playback.SegmentContainerMPEGTSV3}}
@@ -3389,8 +3404,9 @@ func TestPrepareTransportV3UsesFrozenSourceMetadataAfterProbeDrift(t *testing.T)
 	file.VideoTracks[0].Profile = "High 10"
 	file.VideoTracks[0].BitDepth = 10
 	file.Duration = 7_201
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
 	plan := &playback.PlanV3{PlanID: "plan:frozen-source", Delivery: playback.DeliveryTranscodeHLSV3}
 	initial := playback.PlannerResultV3{
@@ -3432,7 +3448,7 @@ func TestSourceExecutionMetadataV3FreezesH264High10SoftwareDecode(t *testing.T) 
 		t.Fatalf("track-backed High 10 AVC source metadata = %#v, want h264 software decode", metadata)
 	}
 	plan := &playback.PlanV3{PlanID: "plan:high10", Delivery: playback.DeliveryTranscodeHLSV3}
-	recipe, err := NewPlaybackHandler(playback.NewSessionManager(0, 0)).freezeExecutableRecipeV3(context.Background(), file, playback.PlannerResultV3{
+	recipe, err := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0)).freezeExecutableRecipeV3(context.Background(), file, playback.PlannerResultV3{
 		Plan: plan, PlayMethod: playback.PlayTranscode, TargetVideoCodec: "h264", TargetAudioCodec: "aac",
 		SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1,
 	})
@@ -3482,7 +3498,7 @@ func TestSourceExecutionMetadataV3ScopesDolbyVisionProvenanceToToneMapRecipe(t *
 
 func TestPrepareLocalTransportV3AllowsDolbyVisionVideoCopyAudioAdaptation(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	ffmpegPath := writePlaybackTestFFmpeg(t)
 	transcodeDir := t.TempDir()
 	handler.PlaybackConfig = func() config.PlaybackConfig {
@@ -3528,7 +3544,7 @@ func TestSourceVideoTranscodeFactsV3UsesFrozenProfileAndBitDepth(t *testing.T) {
 
 func TestPrepareLocalTransportV3ReturnsStableTerminalWhenFFmpegExitsBeforeReady(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegAlwaysFailing(t), t.TempDir())
 	file := v3HandlerFixtureFile(t)
 	plan := &playback.PlanV3{PlanID: "plan:startup-failure", Delivery: playback.DeliveryTranscodeHLSV3}
@@ -3555,7 +3571,7 @@ func TestPrepareLocalTransportV3ReturnsStableTerminalWhenFFmpegExitsBeforeReady(
 }
 
 func TestPrepareLocalTransportV3CommitRejectsPublicationDuringShutdown(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	file := v3HandlerFixtureFile(t)
 	plan := &playback.PlanV3{PlanID: "plan:shutdown-race", Delivery: playback.DeliveryTranscodeHLSV3}
@@ -3603,7 +3619,7 @@ func TestHandleStartPlaybackV3SafariDolbyVisionRemuxServesHLSManifest(t *testing
 	}
 	file.AudioTracks[0] = models.AudioTrack{Codec: "eac3", Channels: 6, Layout: "5.1", Default: true}
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "true", "allow_4k_transcode": "true"}}
@@ -3701,7 +3717,7 @@ func TestManifestStartupTimeoutWhileRunningIsPersistedIdempotently(t *testing.T)
 		t.Fatalf("manifest wait err=%v running=%v, want running timeout", waitErr, session.IsRunning())
 	}
 	failure := manifestStartupTransportErrorV3(session.IsRunning(), waitErr)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	request := v3HandlerStartRequest()
 	requestDigests := playbackStartRequestDigestsV3{current: "digest"}
 	response, err := handler.startFailureDecisionV3(context.Background(), 1, request.ProfileID, request, requestDigests, request.FileID, request.FileID, failure)
@@ -3775,7 +3791,7 @@ func TestCombineTransportErrorsV3KeepsAnyRetryableValidationFailure(t *testing.T
 }
 
 func TestPrepareTransportTimelineV3StartsTranscodeAtResumePosition(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		return 0, 0, errors.New("copy anchor must not resolve an encoded transcode")
 	}
@@ -3869,7 +3885,7 @@ func TestConfigureHLSTimelineV3MatchesTransportSeekSemantics(t *testing.T) {
 }
 
 func TestBitmapFastStartKeepsDefaultTimelineAndSessionSegments(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	plan := &playback.PlanV3{
 		Delivery: playback.DeliveryTranscodeHLSV3,
 		Timeline: playback.TimelineV3{SourceStartSeconds: 658},
@@ -3895,7 +3911,7 @@ func TestBitmapFastStartKeepsDefaultTimelineAndSessionSegments(t *testing.T) {
 }
 
 func TestV3SessionOutputFormatMatchesDelivery(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	for _, tc := range []struct {
 		name                                string
 		delivery                            playback.DeliveryV3
@@ -3931,7 +3947,7 @@ func TestRemuxDVModeForPlanV3ExecutesProfile8Strip(t *testing.T) {
 }
 
 func TestHandlePlaybackRouteEventV3RejectsMalformedEvents(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/playback/route-events", strings.NewReader(`{}`)).WithContext(newAuthorizedPlaybackContext())
 	rr := httptest.NewRecorder()
 	handler.HandlePlaybackRouteEventV3(rr, req)
@@ -3941,7 +3957,7 @@ func TestHandlePlaybackRouteEventV3RejectsMalformedEvents(t *testing.T) {
 }
 
 func TestHandlePlaybackRouteEventV3RejectsPlanSummary(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	body := `{"protocol_version":3,"playback_attempt_id":"attempt-summary-0001","event":"plan_summary","diagnostics":{"played_ms":"60000","buffering_mode":"always","buffering_action":"none"}}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/playback/route-events", strings.NewReader(body)).WithContext(newAuthorizedPlaybackContext())
 	rr := httptest.NewRecorder()
@@ -3952,7 +3968,7 @@ func TestHandlePlaybackRouteEventV3RejectsPlanSummary(t *testing.T) {
 }
 
 func TestHandlePlaybackRouteEventV3AuthorizesPersistedTerminalStart(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	store := &recordingRouteEventPlanStoreV3{
 		PlanStoreV3: handler.PlanStoreV3,
 		events:      make(chan playback.RouteEventRecordV3, 1),
@@ -4059,7 +4075,7 @@ func TestRemapSubtitleSelectionV3RejectsNegativeIndex(t *testing.T) {
 	request := playback.StartRequestV3{SubtitleTrackIndex: &index}
 	source := &models.MediaFile{ID: 1, ExternalSubtitles: []models.ExternalSubtitle{{Language: "eng", Format: "srt"}}}
 	target := &models.MediaFile{ID: 2, ExternalSubtitles: []models.ExternalSubtitle{{Language: "eng", Format: "srt"}}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	dropped, err := handler.remapSubtitleSelectionV3(context.Background(), source, target, &request)
 	if err != nil || dropped {
 		t.Fatalf("explicit off remap = (dropped=%v, err=%v), want it preserved", dropped, err)
@@ -4213,7 +4229,7 @@ func TestHandleStartPlaybackV3WarnsWhenCarriedAudioHasNoEquivalent(t *testing.T)
 	target := v3HandlerFixtureFile(t)
 	target.ID = 200
 	target.AudioTracks = []models.AudioTrack{{Index: 0, Language: "fr", Codec: "aac", Channels: 2, Default: true}}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, target.ID: target}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, target.ID: target}})
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{"movie-1": {source, target}}}
 
@@ -4380,7 +4396,7 @@ func TestResolveV3AudioIndexRejectsNegativeIndex(t *testing.T) {
 }
 
 func TestRouteEventV3HasPerUserLimitAcrossAttemptIDs(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	for i := 0; i < 600; i++ {
 		attemptID := "attempt-" + strconv.Itoa(i/100)
 		if !handler.allowRouteEventV3(7, attemptID) {
@@ -4446,7 +4462,7 @@ func TestHandleStartPlaybackV3RefusesUnreadableFileAndFallsBackToReadableVersion
 		for _, file := range files {
 			byID[file.ID] = file
 		}
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: byID})
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: byID})
 		handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{"movie-1": files}}
 		handler.ItemAccess = allowAllPlaybackItemAccess{}
 		request := v3HandlerStartRequest()
@@ -4494,7 +4510,7 @@ func TestHandleStartPlaybackV3AlternateFallbackHonorsViewerAccess(t *testing.T) 
 		for _, file := range files {
 			byID[file.ID] = file
 		}
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: byID})
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: byID})
 		handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{"movie-1": files}}
 		handler.ItemAccess = allowAllPlaybackItemAccess{}
 		handler.ProbeEnsurer = probeEnsurer
@@ -4596,7 +4612,7 @@ func TestHandleReplanPlaybackV3PreservesOmittedSubtitleAndReportsItDroppedInFall
 	alternate.ExternalSubtitles = nil
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -4660,7 +4676,7 @@ func TestHandleReplanPlaybackV3QualityChangeKeepsSubtitleOnActiveAlternate(t *te
 	alternate.ExternalSubtitles = []models.ExternalSubtitle{{Path: writePlaybackTestMediaFile(t, "movie.eng.ass"), Language: "eng", Format: "ass"}}
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -4751,7 +4767,7 @@ func checkRequestedEditionFallbackWithoutSubtitleV3(t *testing.T, discoveryFails
 	alternate.ExternalSubtitles = []models.ExternalSubtitle{{Path: writePlaybackTestMediaFile(t, "movie.eng.ass"), Language: "eng", Format: "ass"}}
 
 	files := map[int]*models.MediaFile{requested.ID: requested, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{requested.ContentID: {requested, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -4843,7 +4859,7 @@ func TestHandleReplanPlaybackV3PrefersFallbackVersionThatKeepsSubtitle(t *testin
 	subtitled.ExternalSubtitles = source.ExternalSubtitles
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate, subtitled.ID: subtitled}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate, subtitled}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -4922,7 +4938,7 @@ func newVersionChangeFixtureV3(t *testing.T, configure ...func(*versionChangeFix
 
 	store := newPlaybackTestStore(t)
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.StoreProvider = testUserStoreProvider{store: store}
@@ -5128,7 +5144,7 @@ func TestHandleReplanPlaybackV3LowerQualityMovesToLowerVersionWithout4KTranscode
 	alternate := lowerAlternateFileV3(source)
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -5226,7 +5242,7 @@ func TestHandleStartPlaybackV3LowerVersionMenuFollowsAdoptedVersion(t *testing.T
 	playable := version(85, "720p", 1280, 720, 4_000)
 
 	files := map[int]*models.MediaFile{source.ID: source, missing.ID: missing, playable.ID: playable}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, missing, playable}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -5268,7 +5284,7 @@ func startAutoOverBandwidthV3(t *testing.T, settings map[string]string, lower fu
 		lower(alternate)
 	}
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: settings}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -5392,7 +5408,7 @@ func TestHandleReplanPlaybackV3TrackChangeStaysOnEffectiveAlternate(t *testing.T
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
@@ -5478,7 +5494,7 @@ func TestHandleReplanPlaybackV3OutputChangeRetriesActiveAlternateAfterRequestedT
 	alternate.VideoTracks[0].Level, alternate.VideoTracks[0].Bitrate = 41, 8_000
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
@@ -5544,7 +5560,7 @@ func TestHandleReplanPlaybackV3TrackChangeOperation(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2, Layout: "stereo", Language: "spa"})
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -5623,7 +5639,7 @@ func TestHandleReplanPlaybackV3SidecarChangeReusesCopyHLSTransport(t *testing.T)
 		{Path: writePlaybackTestMediaFile(t, "movie.en.srt"), Language: "en", Format: "srt"},
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -5733,11 +5749,12 @@ func TestHandleReplanPlaybackV3SidecarChangeReusesOriginalHTTPTransport(t *testi
 		{Path: writePlaybackTestMediaFile(t, "movie.en.srt"), Language: "en", Format: "srt"},
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	// A signing secret is required: without it playbackStreamURL appends no
 	// signed credential, every direct-play URL is the bare /stream/{sessionID},
 	// and the regression this test guards cannot reproduce.
 	handler.JWTSecret = "sidecar-direct-signing-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -5903,7 +5920,7 @@ func TestHandleReplanPlaybackV3SeekReanchorReusesCopyHLSTransport(t *testing.T) 
 		{Path: writePlaybackTestMediaFile(t, "movie.de.srt"), Language: "de", Format: "srt"},
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -6010,7 +6027,7 @@ func TestHandleReplanPlaybackV3SeekReanchorRebuildsBeforeTheRestartedWindow(t *t
 		{Path: writePlaybackTestMediaFile(t, "movie.de.srt"), Language: "de", Format: "srt"},
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -6097,7 +6114,7 @@ func TestHandleReplanPlaybackV3SeekReanchorRebuildsProgressiveTransport(t *testi
 	file.Container = "mkv"
 	file.FilePath = writePlaybackTestMediaFile(t, "movie.mkv")
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -6272,8 +6289,9 @@ func TestSidecarOnlyReuseReplanOriginalHTTPDelivery(t *testing.T) {
 // not restarted.
 func TestAuthorizeReusedStreamCredentialV3(t *testing.T) {
 	const secret = "reused-credential-secret"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = secret
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	session := &playback.Session{ID: "reuse-session", UserID: 7, ProfileID: "profile-1", MediaFileID: 42, PlayMethod: playback.PlayDirect}
 	session.RoutingWorkload = string(noderouting.WorkloadDirectPlay)
 	session.RoutingExecution = string(noderouting.ExecutionNone)
@@ -6361,7 +6379,7 @@ func TestAuthorizeReusedStreamCredentialV3(t *testing.T) {
 
 func TestHasActiveReusableTransportV3Progressive(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 
 	localProgressive := &playback.Session{
 		ID:               "progressive-local",
@@ -6564,7 +6582,7 @@ exec sleep 30
 		return progress.HasManifest && progress.ProducedHead >= 2
 	}, "fake transcode did not produce a manifest head")
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, transcodeSession)
 	session := &playback.Session{ID: sessionID, PlayMethod: playback.PlayTranscode}
 
@@ -6620,7 +6638,7 @@ func TestConfigureCopyVODTimelineV3(t *testing.T) {
 }
 
 func TestLazyDVRPUStrippableV3MemoizesOnFileRowIdentity(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	// A missing binary would make any real probe fail open to true; the memo
 	// hit must return the memoized verdict without ever consulting it.
 	handler.PlaybackConfig = func() config.PlaybackConfig {
@@ -6759,7 +6777,7 @@ func TestSidecarOnlyHLSReplanRejectsSourceVideoExecutionFactDrift(t *testing.T) 
 func TestHandleReplanPlaybackV3FailureRecoveryPreservesOmittedQuality(t *testing.T) {
 	file := v3HandlerFixtureFile(t)
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"transcode_enabled": "true", "allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
@@ -6838,7 +6856,7 @@ func TestDecisionResponseFromAttemptV3NormalizesRequiredArrays(t *testing.T) {
 func TestHandleStartPlaybackV3AudioOnlySource(t *testing.T) {
 	file := &models.MediaFile{ID: 42, ContentID: "book-1", BaseType: "audiobook", FilePath: writePlaybackTestMediaFile(t, "book.m4b"), Container: "mp4", CodecVideo: "mjpeg", CodecAudio: "aac", Bitrate: 128, AudioChannels: 2, Duration: 39_600, VideoTracks: []models.VideoTrack{{Codec: "mjpeg", Width: 500, Height: 500}}, AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 2, Layout: "stereo"}}}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	request := v3HandlerStartRequest()
@@ -6880,7 +6898,7 @@ func TestHandleStartPlaybackV3MultipartSuppressesProgressPersistence(t *testing.
 				PresentationPartTotal: tc.partTotal,
 			}
 			manager := playback.NewSessionManager(0, 0)
-			handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+			handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			request := v3HandlerStartRequest()
@@ -6910,7 +6928,7 @@ func TestMultipartResumeFileV3MapsAbsolutePositionToPart(t *testing.T) {
 		{ID: 10, ContentID: "book-1", PresentationPartIndex: 1, PresentationPartTotal: 3, Duration: 100},
 		{ID: 20, ContentID: "book-1", PresentationPartIndex: 2, PresentationPartTotal: 3, Duration: 120},
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: parts[0]})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: parts[0]})
 	h.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{"book-1": parts}}
 	for _, tc := range []struct {
 		absolute float64
@@ -6933,7 +6951,7 @@ func TestMultipartResumeFileV3MapsAbsolutePositionToPart(t *testing.T) {
 
 func TestMultipartResumeFileV3FallsBackWhenDurationMissing(t *testing.T) {
 	part := &models.MediaFile{ID: 1, ContentID: "book-1", PresentationPartIndex: 1, PresentationPartTotal: 2, Duration: 0}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: part})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: part})
 	h.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{"book-1": {part}}}
 	target, _, err := h.multipartResumeFileV3(context.Background(), part, 10, catalog.AccessFilter{})
 	if err == nil || target != nil {
@@ -6960,7 +6978,7 @@ func TestHandleStartPlaybackV3MultipartResumeFallsBackToStartWhenMappingUnavaila
 		PresentationPartTotal: 3,
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.StoreProvider = testUserStoreProvider{store: store}
@@ -6993,7 +7011,7 @@ func TestHandleStartPlaybackV3FixedFileDoesNotResumeIntoAnotherPart(t *testing.T
 		PresentationPartTotal: 2,
 	}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.StoreProvider = testUserStoreProvider{store: store}
@@ -7225,8 +7243,9 @@ func identityProxyPlanV3(delivery playback.DeliveryV3, transformations ...playba
 }
 
 func TestPrepareTransportV3RoutesDirectPlayThroughProxyNode(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	planner := &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: &nodepool.Node{ID: 41, URL: "http://proxy-1"}}}
 	handler.NodePlanner = planner
 
@@ -7273,8 +7292,9 @@ func TestPrepareTransportV3RoutesDirectPlayThroughProxyNode(t *testing.T) {
 }
 
 func TestPrepareTransportV3RoutesProgressiveRemuxThroughProxyNodeWithSeekAndDV(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	proxy := capableProxyStubV3(t)
 	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: &nodepool.Node{ID: 42, URL: proxy.URL + "/"}}}
@@ -7322,8 +7342,9 @@ func TestPrepareTransportV3RoutesProgressiveRemuxThroughProxyNodeWithSeekAndDV(t
 }
 
 func TestPrepareTransportV3RunsProgressiveRemuxOnTranscodeNodeThroughProxy(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	proxyServer := capableProxyStubV3(t)
 	transcodeServer := progressiveRemuxExecutionStubV3(t)
@@ -7372,8 +7393,9 @@ func TestPrepareTransportV3RunsProgressiveRemuxOnTranscodeNodeThroughProxy(t *te
 }
 
 func TestPrepareTransportV3FallsBackWhenTranscodeRemuxAuthorityWriteFails(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	proxyServer := capableProxyStubV3(t)
 	transcodeServer := progressiveRemuxExecutionStubV3(t)
@@ -7429,8 +7451,9 @@ func TestPrepareTransportV3FallsBackWhenSelectedRemuxNodeLosesCapability(t *test
 	}))
 	defer transcodeServer.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	proxyServer := capableProxyStubV3(t)
 	planner := &progressiveFallbackPlannerV3{
@@ -7475,8 +7498,9 @@ func TestPrepareTransportV3FallsBackWhenSelectedRemuxNodeLosesCapability(t *test
 }
 
 func TestPrepareTransportV3ExcludesTranscodeRemuxWithoutDurableAuthority(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	proxyServer := capableProxyStubV3(t)
 	transcodeServer := progressiveRemuxExecutionStubV3(t)
@@ -7503,8 +7527,9 @@ func TestPrepareTransportV3ExcludesTranscodeRemuxWithoutDurableAuthority(t *test
 }
 
 func TestIdentityStreamURLV3VersionsOnlyBoostedRemuxRoutes(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	file := v3HandlerFixtureFile(t)
 	proxy := &nodepool.Node{URL: "http://proxy-1/"}
 
@@ -7560,8 +7585,9 @@ func TestPrepareTransportV3NegotiatesHeaderAuthenticatedProgressiveRemuxURL(t *t
 		{name: "legacy", wantToken: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-stream-signing-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			stubCopySeekAnchorV3(handler)
 			plan := identityProxyPlanV3(playback.DeliveryRemuxProgressiveV3)
 			plan.EffectiveMediaFileID = 42
@@ -7595,8 +7621,9 @@ func TestPrepareTransportV3NegotiatesHeaderAuthenticatedProgressiveRemuxURL(t *t
 }
 
 func TestPrepareTransportV3FallsBackLocallyWithoutEligibleProxy(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{}}
 
 	transport, transportErr := handler.prepareTransportV3(
@@ -7615,8 +7642,9 @@ func TestPrepareTransportV3FallsBackLocallyWithoutEligibleProxy(t *testing.T) {
 }
 
 func TestPrepareTransportV3RefusesLocalRemuxWhenFallbackDisabled(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{}}
 	requireWorkerRoutingV3(handler)
@@ -7643,8 +7671,9 @@ func TestSessionStartErrorV3PreservesAudioTranscodingReason(t *testing.T) {
 }
 
 func TestPrepareTransportV3AllowsLocalDirectPlayWhenFallbackDisabled(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{}}
 	requireWorkerRoutingV3(handler)
 
@@ -7662,8 +7691,9 @@ func TestPrepareTransportV3AllowsLocalDirectPlayWhenFallbackDisabled(t *testing.
 }
 
 func TestPrepareTransportV3ReleasesProxyReservationOnRollback(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	planner := &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: &nodepool.Node{URL: "http://proxy-1"}}}
 	handler.NodePlanner = planner
 
@@ -7693,8 +7723,9 @@ func TestPrepareTransportV3KeepsBoostedDownmixLocalWhenProxyHasOldRecipe(t *test
 	}))
 	defer proxy.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{
 		Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true,
@@ -7732,8 +7763,9 @@ func TestPrepareTransportV3KeepsBoostedDownmixLocalWhenProxyHasOldRecipe(t *test
 
 func TestPrepareTransportV3SkipsIncapablePreferredAPIForProgressiveRemux(t *testing.T) {
 	proxy := capableProxyStubV3(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{
 		Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
@@ -7774,8 +7806,9 @@ func TestPrepareTransportV3DirectPlaySkipsProxyCapabilityProbe(t *testing.T) {
 	}))
 	defer proxy.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: &nodepool.Node{URL: proxy.URL}}}
 
 	transport, transportErr := handler.prepareTransportV3(
@@ -7815,8 +7848,9 @@ func TestIdentityStreamBitrateKbpsV3PrefersEffectiveRecipe(t *testing.T) {
 
 func TestPrepareTransportV3MarksProxySessionsAsRemotelyTransported(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: &nodepool.Node{URL: "http://proxy-1"}}}
 
 	session, err := manager.StartSession(7, "profile-1", 42, playback.PlayDirect, false)
@@ -7894,8 +7928,9 @@ func TestPrepareTransportV3PrefersACapableSiblingProxy(t *testing.T) {
 	defer stale.Close()
 	upgraded := capableProxyStubV3(t)
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	requireWorkerRoutingV3(handler)
 	handler.NodePlanner = &poolNodePlannerV3{proxies: []*nodepool.Node{
@@ -7927,8 +7962,9 @@ func TestPrepareTransportV3ClearsRemoteTransportMarkWhenServingLocally(t *testin
 	// idle grace, or its stream and transcode slots stay held for minutes after
 	// a local stream disconnects without an explicit stop.
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: &nodepool.Node{URL: "http://proxy-1"}}}
 
 	session, err := manager.StartSession(7, "profile-1", 42, playback.PlayDirect, false)
@@ -7985,7 +8021,7 @@ func TestTerminalAllowsAlternateFileV3RoutesSubtitleOnlyToInPlaceDegrade(t *test
 	}
 }
 func TestPlaybackV3ToneMapBudgetsCoverColdNodeWork(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
 	}
@@ -8079,7 +8115,7 @@ func TestLookupRemoteCapabilitiesStartsCacheTTLAfterRequestCompletes(t *testing.
 			}))
 			defer remote.Close()
 
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			startedAt := time.Now()
 			_, _ = handler.lookupRemoteCapabilitiesV3(context.Background(), remote.URL, false)
 			entry := handler.v3NodeCapabilities[remote.URL]
@@ -8130,7 +8166,7 @@ func TestRefreshNodeCapabilitiesDropsReportFetchedBeforeInvalidation(t *testing.
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.refreshRemoteCapabilitiesV3(remote.URL)
 	<-firstRequest
 
@@ -8153,7 +8189,7 @@ func TestRemoteToneMapProbeTimeoutUsesTargetNodeBudget(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{ProbeRequestTimeoutMillis: probeTimeoutMillis})
 	}))
 	defer remote.Close()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/central/device/one"}
 	}
@@ -8204,7 +8240,7 @@ func TestHandleReplanPlaybackV3RehydratesPinnedVirtualSourceBeforePlanning(t *te
 	// requested identity stays the caller's row.
 	servedCandidateID := complete.ID + 1000
 	files := map[int]*models.MediaFile{complete.ID: complete}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -8286,7 +8322,7 @@ func TestHandleReplanPlaybackV3RecoveryRemapsSameRowRotationWithoutIntentChange(
 	probedAt := time.Now().Add(-time.Hour)
 	file.ProbeUpdatedAt = &probedAt
 	files := map[int]*models.MediaFile{file.ID: file}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -8367,7 +8403,7 @@ func TestHandleReplanPlaybackV3RecoveryDropsSubtitleLostInSameRowReprobe(t *test
 		{Index: 1, Language: "en", Codec: "subrip"},
 	}
 	files := map[int]*models.MediaFile{file.ID: file}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -8437,7 +8473,7 @@ func TestHandleReplanPlaybackV3OutputChangeFallbackDropsSubtitleLostInReprobe(t 
 		{Index: 1, Language: "en", Codec: "subrip"},
 	}
 	files := map[int]*models.MediaFile{file.ID: file}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -8508,7 +8544,7 @@ func TestHandleReplanPlaybackV3SkipsRehydrationOfUnchangedVirtualCandidate(t *te
 	probedAt := time.Now().Add(-time.Hour)
 	complete.ProbeUpdatedAt = &probedAt
 	files := map[int]*models.MediaFile{complete.ID: complete}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -8586,7 +8622,7 @@ func TestHandleReplanPlaybackV3KeepsPinnedCandidateForNonIndictingFailure(t *tes
 	source.Container = "virtual"
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source},
 	}}
@@ -8658,7 +8694,7 @@ func TestHandleReplanPlaybackV3KeepsPinnedCandidateForNonIndictingFailure(t *tes
 func TestHandleReplanPlaybackV3HealsIncompleteCatalogRowBeforePlanning(t *testing.T) {
 	complete := v3HandlerFixtureFile(t)
 	files := map[int]*models.MediaFile{complete.ID: complete}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -8712,7 +8748,7 @@ func TestHandleReplanPlaybackV3HealsIncompleteCatalogRowBeforePlanning(t *testin
 func TestHandleReplanPlaybackV3NamesGapsWhenRowCannotBeHealed(t *testing.T) {
 	complete := v3HandlerFixtureFile(t)
 	files := map[int]*models.MediaFile{complete.ID: complete}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
@@ -8767,7 +8803,7 @@ func TestHandleStartPlaybackV3NonVirtualOriginalQualityDoesNotRetryAlternate(t *
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: &alternate}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	stubCopySeekAnchorV3(handler)
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: {source, &alternate}}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
@@ -8818,7 +8854,7 @@ func TestHandleStartPlaybackV3VirtualOriginalQualityRetriesAlternateOnStartupFai
 
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: &alternate}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegFailingForInputPattern(t, "source100"), t.TempDir())
 	stubCopySeekAnchorV3(handler)
 	handler.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(_ context.Context, path string, _ int, _ string, _ int) (string, error) {
@@ -8873,8 +8909,9 @@ func TestPrepareTransportV3KeepsRemuxLocalWhenProxyLacksTheRecipe(t *testing.T) 
 	}))
 	defer proxy.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stubCopySeekAnchorV3(handler)
 	// The local API shape must be eligible for the fallback to be selected.
 	// Without a stubbed registry the probe runs against the machine's real
@@ -8914,8 +8951,9 @@ func TestPrepareTransportV3KeepsRemuxLocalWhenProxyLacksTheRecipe(t *testing.T) 
 }
 
 func TestPrepareTransportV3KeepsVirtualSourceOnIntegratedTransport(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	planner := &recordingNodePlannerV3{plan: nodepool.Plan{ProxyNode: &nodepool.Node{URL: "http://proxy-virtual"}}}
 	handler.NodePlanner = planner
 
@@ -8943,8 +8981,9 @@ func TestPrepareTransportV3KeepsVirtualSourceOnIntegratedTransport(t *testing.T)
 }
 
 func TestPrepareTransportV3KeepsVirtualProgressiveRemuxOnIntegratedTransport(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.v3Registry = playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
 	})
@@ -8988,8 +9027,9 @@ func TestPrepareTransportV3KeepsVirtualProgressiveRemuxOnIntegratedTransport(t *
 }
 
 func TestPrepareTransportV3VirtualRemuxResolvesCopyAnchorThroughRelay(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	relay := remotestream.NewRelay()
 	defer func() { _ = relay.Close(context.Background()) }()
 	handler.RemoteStreamRelay = relay
@@ -9143,7 +9183,7 @@ func TestHandleStartPlaybackV3EmitsServedCandidateIDAfterEnrichment(t *testing.T
 	servedCandidateID := source.ID + 1000
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(_ context.Context, path string, _ int, _ string, _ int) (string, error) {
@@ -9231,7 +9271,7 @@ func TestHandleStartPlaybackV3SkipsUnresolvableVirtualAlternateForLaterWorkingAl
 
 	files := map[int]*models.MediaFile{source.ID: source, altBroken.ID: &altBroken, altGood.ID: &altGood}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &altBroken, &altGood},
 	}}
@@ -9339,7 +9379,7 @@ func TestHandleStartPlaybackV3TriesLaterVirtual4KAlternateAfterVirtualNon4KTermi
 
 	files := map[int]*models.MediaFile{source.ID: source, lower.ID: lower, playable.ID: playable}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, lower, playable},
 	}}
@@ -9433,7 +9473,7 @@ func TestHandleReplanPlaybackV3VirtualRehydrationAllAlternatesFailReturnsVirtual
 	source.VirtualOwnerInstallationID = 5
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source},
 	}}
@@ -9505,7 +9545,7 @@ func TestHandleReplanPlaybackV3VirtualRehydrationDeadlineExceededReturnsTimeout(
 	source.VirtualOwnerInstallationID = 5
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source},
 	}}
@@ -9583,7 +9623,7 @@ func TestHandleReplanPlaybackV3VirtualRehydrationFirstAlternateFailsPlanningSeco
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, altIncompatible.ID: &altIncompatible, altPlayable.ID: &altPlayable}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &altIncompatible, &altPlayable},
 	}}
@@ -9649,7 +9689,7 @@ func TestHandleReplanPlaybackV3VirtualRehydrationOriginalQualityAllowsAlternate(
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, alt.ID: &alt}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &alt},
 	}}
@@ -9716,7 +9756,7 @@ func TestHandleReplanPlaybackV3VirtualRehydrationSeekRecoveryPinsCurrentVersion(
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, alt.ID: &alt}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &alt},
 	}}
@@ -9802,7 +9842,7 @@ func TestHandleReplanPlaybackV3VirtualRehydrationSeekRecoveryPinsCurrentVersion(
 }
 
 func TestPrepareVirtualAlternateFileV3BindsOwnerInstallationAndResolvedURI(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	resolvedOwner := 42
 	// The persisted row that owns the resolved URI is a different catalog row
 	// from the alternate being prepared (virtualFile.ID + 1000). It is the row
@@ -9893,7 +9933,7 @@ func TestHandleStartPlaybackV3SubtitleRemapFailurePreservesOriginalSelectionForL
 
 	files := map[int]*models.MediaFile{source.ID: source, altNoSubs.ID: &altNoSubs, altWithSubs.ID: &altWithSubs}
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &altNoSubs, &altWithSubs},
 	}}
@@ -9948,7 +9988,7 @@ func TestHandleReplanPlaybackV3VirtualFirstAlternateTransportFailsSecondSucceeds
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, altTransportFails.ID: &altTransportFails, altTransportSucceeds.ID: &altTransportSucceeds}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &altTransportFails, &altTransportSucceeds},
 	}}
@@ -10034,7 +10074,7 @@ func TestHandleReplanPlaybackV3VirtualAllAlternateTransportsFail(t *testing.T) {
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, alt1.ID: &alt1, alt2.ID: &alt2}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &alt1, &alt2},
 	}}
@@ -10137,7 +10177,7 @@ func TestHandleReplanPlaybackV3TerminalAllowsAlternateFirstFailsTransportSecondS
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, alt1.ID: &alt1, alt2.ID: &alt2}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &alt1, &alt2},
 	}}
@@ -10277,7 +10317,7 @@ func TestHandleReplanPlaybackV3RollsBackAllocatedTransportOnSubtitleArtifactFail
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, alt1.ID: &alt1, alt2.ID: &alt2}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &alt1, &alt2},
 	}}
@@ -10386,7 +10426,7 @@ func (p *v3NodeLookupPlanner) TranscodeNodeByURL(nodeURL string) (*nodepool.Node
 // durable report the node last advertised is what prices it.
 func TestPlaybackV3ColdNodeProbeBudgetComesFromTheStoredReport(t *testing.T) {
 	const nodeURL = "https://gpu-1.example"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
 	}
@@ -10410,7 +10450,7 @@ func TestPlaybackV3ColdNodeProbeBudgetFollowsTheOverrideWithoutAReport(t *testin
 	const nodeURL = "https://gpu-2.example"
 	devices := "/dev/dri/renderD128,/dev/dri/renderD129,/dev/dri/renderD130"
 	backend := tonemap.BackendQSV
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
 	}
@@ -10437,7 +10477,7 @@ func TestPlaybackV3RepricesALearnedBudgetAfterTheDeviceSetGrows(t *testing.T) {
 	const nodeURL = "https://gpu-3.example"
 	devices := "/dev/dri/renderD128,/dev/dri/renderD129,/dev/dri/renderD130,/dev/dri/renderD131"
 	backend := tonemap.BackendQSV
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
 	}
@@ -10466,7 +10506,7 @@ func TestPlaybackV3RepricesALearnedBudgetAfterTheDeviceSetGrows(t *testing.T) {
 // budget survives an invalidation.
 func TestPlaybackV3KeepsALearnedBudgetLargerThanThePolicyPrice(t *testing.T) {
 	const nodeURL = "https://gpu-4.example"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
 	}
@@ -10487,7 +10527,7 @@ func TestPlaybackV3KeepsALearnedBudgetLargerThanThePolicyPrice(t *testing.T) {
 // the backend it was just moved off until the old key expires.
 func TestRefreshNodeCapabilitiesV3NormalizesTheCacheKey(t *testing.T) {
 	const nodeURL = "https://gpu-5.example"
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.v3NodeCapabilitiesMu.Lock()
 	if handler.v3NodeCapabilities == nil {
 		handler.v3NodeCapabilities = map[string]v3NodeCapabilityCache{}
@@ -10580,7 +10620,7 @@ func prepareAutoLocalTransportV3(t *testing.T, ffmpegPath, sessionID string) (*P
 // a virtual start reserves for it.
 func prepareAutoLocalTransportV3InContext(t *testing.T, ctx context.Context, ffmpegPath, sessionID string) (*PlaybackHandler, preparedTransportV3, *transportErrorV3) {
 	t.Helper()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	transcodeDir := t.TempDir()
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{FFmpegPath: ffmpegPath, TranscodeDir: transcodeDir, TranscodeEnabled: true, HWAccel: "auto"}
@@ -10699,7 +10739,7 @@ func (s failingProgressStoreV3) GetProgress(context.Context, string, string) (*u
 
 func TestResumePositionV3PropagatesProgressReadFailure(t *testing.T) {
 	wantErr := errors.New("progress store unavailable")
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.StoreProvider = testUserStoreProvider{store: failingProgressStoreV3{err: wantErr}}
 	file := &models.MediaFile{ContentID: "movie-1"}
 
@@ -10732,7 +10772,7 @@ func TestAttachSubtitleArtifactV3UsesFrozenDownloadedIdentityWithoutOrdinalLooku
 	// A second ordinal lookup would either fail or select a different row.
 	// Artifact attachment must use GetDownloadedSubtitle(71) exclusively.
 	repo.listErr = errors.New("mutable inventory must not be consulted")
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.SubtitleRepo = repo
 	selectedIndex := 0
 	plan := &playback.PlanV3{
@@ -10777,7 +10817,7 @@ func newPausedVersionSwitchFixtureV3(t *testing.T) *pausedVersionSwitchFixtureV3
 	alternate.FilePath = writePlaybackTestMediaFile(t, "movie-1080.mkv")
 	alternate.AudioTracks = source.AudioTracks
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{
 		source.ID: source, alternate.ID: alternate,
 	}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
@@ -11083,7 +11123,7 @@ func TestNonSeekReplanPositionV3KeepsTheClientPlayheadFreshV3(t *testing.T) {
 	if err := sessionMgr.UpdateProgress(session.ID, 59.56841, false); err != nil {
 		t.Fatalf("UpdateProgress: %v", err)
 	}
-	h := NewPlaybackHandler(sessionMgr)
+	h := newKeyedPlaybackHandler(sessionMgr)
 
 	cases := []struct {
 		name      string

@@ -14,6 +14,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // A capability lookup overtaken by an invalidation was handing the caller the
@@ -21,7 +23,7 @@ import (
 // a tone-map executor from it — possibly hardware the newer report says is
 // gone. It re-probes instead.
 func TestLookupRemoteCapabilitiesRefetchesWhenOvertakenMidFlight(t *testing.T) {
-	handler := NewPlaybackHandler(nil)
+	handler := newKeyedPlaybackHandler(nil)
 	var fetches atomic.Int32
 
 	// Captured after the server exists; the cache is keyed by the URL the lookup
@@ -67,7 +69,7 @@ func TestLookupRemoteCapabilitiesRefetchesWhenOvertakenMidFlight(t *testing.T) {
 // back to the 120s fallback, short of what a two-device node legitimately asks
 // for, so planning lost its inventory precisely after the invalidation.
 func TestRefreshNodeCapabilitiesKeepsTheLearnedProbeBudget(t *testing.T) {
-	handler := NewPlaybackHandler(nil)
+	handler := newKeyedPlaybackHandler(nil)
 
 	// The invalidation under test also starts a background re-probe, and a
 	// local node answers it in well under a millisecond. Left free, that probe
@@ -196,8 +198,9 @@ func TestPrepareTransportV3SkipsNodeMissingToneMapSupports(t *testing.T) {
 		{URL: swNode.URL, Enabled: true, Healthy: true},
 		{URL: hwNode.URL, Enabled: true, Healthy: true},
 	})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 	requireWorkerRoutingV3(handler)
 	file := stableToneMapTransportFileV3(t)
@@ -267,8 +270,9 @@ func TestPrepareTransportV3FallsBackToSoftwareWhenHWNodeLacksCapability(t *testi
 		{URL: hwNode.URL, Enabled: true, Healthy: true},
 		{URL: swNode.URL, Enabled: true, Healthy: true},
 	})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 	requireWorkerRoutingV3(handler)
 	file := stableToneMapTransportFileV3(t)

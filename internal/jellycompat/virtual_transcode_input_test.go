@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -274,11 +275,11 @@ func newVirtualTranscodeHandler(t *testing.T, ffmpegPath string, source Playback
 		playbackStore: store,
 		sessionMgr:    sessions,
 		fileResolver:  testCompatFileResolver{file: file},
-		tm:            playback.NewTranscodeManager(),
+		tm:            keyedTestTranscodeManager(),
 		FFmpegPath:    ffmpegPath,
 		HWAccel:       playback.HWAccelNone,
 		TranscodeDir:  t.TempDir(),
-		JWTSecret:     "test-secret",
+		JWTSecret:     "test-secret", NodeKeys: nodeauthtest.SameKey("test-secret"),
 		compatAudioRegistryProbe: func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error) {
 			return playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{
 				Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true,

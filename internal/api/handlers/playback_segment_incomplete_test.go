@@ -45,7 +45,7 @@ func TestTranscodeSegmentIncompleteAnswersRetry(t *testing.T) {
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, session)
 
 	for _, name := range []string{"init.mp4", "seg_00468.ts"} {

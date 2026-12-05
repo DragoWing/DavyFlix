@@ -24,6 +24,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 const rehomeTestTransport = "rehome-transport"
@@ -113,8 +115,9 @@ func newRehomeFixture(t *testing.T, nodes []*nodepool.Node, ffmpegPath string) *
 	planner := nodepool.NewPlanner(nodepool.NewProxyPool(), pool)
 
 	sessions := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.JWTSecret = "rehome-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = planner
 	handler.PlaybackConfig = playbackTestConfig(ffmpegPath, t.TempDir())
 
@@ -853,7 +856,7 @@ func TestRelayMoveWithoutARecordedPlanAdmitsRenditionNodes(t *testing.T) {
 	}
 	capable := node(playback.TransportFeatureHLSSubtitleRenditionV1)
 	older := node()
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = predicateEnumeratingNodePlannerV3{enumeratingNodePlannerV3{urls: []string{capable.URL, older.URL}}}
 
 	card := &playback.RecipeCard{SubtitleRendition: true, SubtitleTrackIndex: 2, SubtitleCodec: "subrip"}

@@ -91,7 +91,7 @@ func TestBindPlannedVirtualFilePinsConcreteCandidateOwner(t *testing.T) {
 // menu with the reason it is empty.
 func TestInventoryEffectiveFileLogsFailClosedPlaceholder(t *testing.T) {
 	logs := captureHandlerLogs(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	file := &models.MediaFile{ID: 900, FilePath: "virtual://movie/tt-placeholder?result=other", Container: "virtual"}
 
 	got := handler.inventoryEffectiveFile(context.Background(), file, &playback.Session{}, nil, "virtual://movie/tt-placeholder?result=bound")

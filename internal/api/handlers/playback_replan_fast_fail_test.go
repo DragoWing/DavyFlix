@@ -21,7 +21,7 @@ import (
 // cheap lookups ran after the slot, per-session mutex, and advisory lock.
 func TestHandleReplanPlaybackV3DeadSessionFailsFastWithoutReplanSlot(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
 
 	// The attempt row outlives the in-memory session (a reaped/stopped session
 	// on this replica), so the store lookup succeeds and only the live-session
@@ -100,7 +100,7 @@ func TestReplanDeadSessionIsLoggedAtInfoNotWarn(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
 
 	const sessionID = "22222222-2222-2222-2222-222222222222"
 	const attemptID = "attempt-dead-session-log-0001"
@@ -156,7 +156,7 @@ func TestReplanDeadSessionIsLoggedAtInfoNotWarn(t *testing.T) {
 func TestHandleReplanPlaybackV3EndedSessionFailsFastWithoutReplanSlot(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 
 	live, err := manager.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
 	if err != nil {
@@ -268,7 +268,7 @@ func (s *reapingAfterFirstGetAttemptPlanStoreV3) CompleteReplan(ctx context.Cont
 func TestHandleReplanPlaybackV3ReapedDuringLockWaitReturns404WithoutLease(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 
 	live, err := manager.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
 	if err != nil {
@@ -391,7 +391,7 @@ func (s *countingReplanPlanStoreV3) CompleteReplan(ctx context.Context, sessionI
 func TestHandleReplanPlaybackV3StopDuringExecutionReturns404WithoutTerminal(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
 	file := v3HandlerFixtureFile(t)
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 
 	live, err := manager.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
 	if err != nil {

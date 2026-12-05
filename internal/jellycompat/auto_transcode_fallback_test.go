@@ -77,7 +77,7 @@ func newAutoCompatLocalHandler(t *testing.T, ffmpegPath string) (*PlaybackHandle
 		TranscodeDir: t.TempDir(),
 		FFmpegPath:   ffmpegPath,
 		HWAccel:      "auto",
-		tm:           playback.NewTranscodeManager(),
+		tm:           keyedTestTranscodeManager(),
 	}
 	handler.compatAutoTranscodePipeline = func(_ context.Context, opts playback.TranscodeOpts) *playback.AutoTranscodePipeline {
 		if opts.HWAccel != "auto" {
@@ -184,14 +184,14 @@ func startCompatRemoteAutoTranscode(t *testing.T, report string, response transc
 	playbackStore := NewPlaybackSessionStore(time.Hour, nil)
 	playbackStore.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: "upstream-1"})
 	handler := &PlaybackHandler{
-		JWTSecret:     "secret",
+		JWTSecret: "secret", NodeKeys: nodeauthtest.SameKey("secret"),
 		HWAccel:       "auto",
 		NodePlanner:   &nodeLookupPlannerStub{node: pooled},
 		playbackStore: playbackStore,
 		sessionMgr: &testCompatSessionManager{sessions: map[string]*playback.Session{
 			"upstream-1": {ID: "upstream-1", UserID: 7, ProfileID: "profile-1", MediaFileID: version.FileID, PlayMethod: playback.PlayTranscode},
 		}},
-		tm: playback.NewTranscodeManager(),
+		tm: keyedTestTranscodeManager(),
 	}
 	file := &models.MediaFile{ID: version.FileID, FilePath: "/media/movie.mkv"}
 	if err := handler.startRemoteTranscode(context.Background(), "play-1", "upstream-1", source, file, 0, node.URL); err != nil {

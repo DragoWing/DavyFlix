@@ -39,7 +39,7 @@ func rotationExhaustedReplanFixture(t *testing.T, pinnedErr, alternateErr error)
 
 	manager := playback.NewSessionManager(0, 0)
 	files := map[int]*models.MediaFile{source.ID: source, alternate.ID: &alternate}
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: files})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, &alternate},
 	}}

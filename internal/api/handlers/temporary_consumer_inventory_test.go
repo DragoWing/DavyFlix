@@ -167,7 +167,7 @@ func TestConsumerStartPathStampTemporaryStatusNeverStamps(t *testing.T) {
 func TestConsumerRemuxSeekAnchorTemporaryStatusRetriesIdentically(t *testing.T) {
 	for _, tc := range consumerStatuses {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			probeCalls := 0
 			handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 				probeCalls++

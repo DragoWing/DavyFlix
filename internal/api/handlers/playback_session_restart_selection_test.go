@@ -55,7 +55,7 @@ func TestCarrySelectionsFromActiveSessionPreservesExplicitTracks(t *testing.T) {
 	previous.SubtitleTrackIndex = 0
 	previous.VirtualSubtitleTracks = []models.SubtitleTrack{{Language: "fr", Codec: "subrip"}}
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, subtitleUnavailable, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "", "")
@@ -83,7 +83,7 @@ func TestCarrySelectionsDoesNotCarryAutoAudioChoice(t *testing.T) {
 	previous.SelectionOrigin = SelectionOriginAuto
 	previous.AudioTrackIndex = 5
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, _, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "", "")
@@ -107,7 +107,7 @@ func TestCarrySelectionsSkipsAnotherClient(t *testing.T) {
 	previous.ClientIP = "client-a"
 	previous.ClientUserAgent = "agent-a"
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, subtitleUnavailable, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "client-b", "agent-b")
@@ -134,7 +134,7 @@ func TestCarrySelectionsReportsUnavailableTracks(t *testing.T) {
 	previous.SubtitleTrackIndex = 1
 	previous.VirtualSubtitleTracks = []models.SubtitleTrack{{Language: "fr", Codec: "subrip"}}
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, subtitleUnavailable, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "", "")
@@ -178,7 +178,7 @@ func TestCarrySelectionsMapsAudioByIdentityAcrossReorderedInventory(t *testing.T
 	previous.AudioTrackIndex = 1 // en/ac3/5.1 in the previous inventory
 	previous.VirtualAudioTracks = previousTracks
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, _, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "", "")
@@ -214,7 +214,7 @@ func TestCarrySelectionsSkipsAmbiguousClientSessions(t *testing.T) {
 		}
 	}
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, subtitleUnavailable, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "192.0.2.10", "same-agent")
@@ -265,7 +265,7 @@ func TestCarrySelectionsUsesExplicitPredecessorAttempt(t *testing.T) {
 	plan.SelectedTracks.Audio = &playback.TrackIdentityV3{ID: playback.TrackIDV3(priorFile.ID, "audio", audioIndex), Index: &audioIndex}
 	plan.SelectedTracks.Subtitle = &playback.TrackIdentityV3{ID: subtitleID}
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	record := playback.AttemptRecordV3{
 		PlaybackAttemptID:    "attempt-predecessor-0001",
 		SessionID:            "predecessor-session",
@@ -319,7 +319,7 @@ func TestCarrySelectionsFailsClosedOnDuplicateAudioIdentity(t *testing.T) {
 	previous.AudioTrackIndex = 0
 	previous.VirtualAudioTracks = []models.AudioTrack{{Language: "en", Codec: "aac", Layout: "stereo"}}
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, _, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "", "")
@@ -345,7 +345,7 @@ func TestCarrySelectionsFailsClosedOnDuplicateSubtitleIdentity(t *testing.T) {
 	previous.SubtitleTrackIndex = 0
 	previous.VirtualSubtitleTracks = []models.SubtitleTrack{{Language: "en", Codec: "subrip"}}
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	_, subtitleUnavailable, _ := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "", "")
@@ -461,7 +461,7 @@ func TestCarrySelectionsUsesAttemptPlanForExternalSubtitle(t *testing.T) {
 			Inventory: playback.BuildSubtitleInventoryV3(prior, nil),
 		},
 	}
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	handler.PlanStoreV3 = playback.NewMemoryPlanStoreV3()
 	if err := handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
 		PlaybackAttemptID:    "attempt-external-subtitle",
@@ -512,7 +512,7 @@ func TestCarrySelectionsIgnoresContainerIndexAcrossDifferentInventory(t *testing
 	previous.AudioTrackIndex = 1 // en/ac3/5.1 at container index 1 in the old file
 	previous.VirtualAudioTracks = previousTracks
 
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	request := playback.StartRequestV3{FileID: file.ID, ProfileID: "profile-1"}
 	audioCarried, _, audioUnavailable := handler.carrySelectionsFromActiveSessionV3(
 		context.Background(), 1, "profile-1", file, &request, "", "")

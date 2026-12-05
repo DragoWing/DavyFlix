@@ -275,7 +275,7 @@ func TestDeferredProbeOverflowProgressesDespiteRetryBackoff(t *testing.T) {
 // intent through the overflow rescan flag instead. Without this the retry insert
 // was an unbounded second writer of the map.
 func TestDeferredPublishRetryInsertHonorsPendingBound(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.deferredPublishPending = make(map[string]deferredPublishIntent, virtualDeferredPublishPendingCap)
 	for i := 0; i < virtualDeferredPublishPendingCap; i++ {
 		h.deferredPublishPending[fmt.Sprintf("filler-%d", i)] = deferredPublishIntent{fileID: i + 1, generation: 1}
@@ -307,7 +307,7 @@ func TestDeferredPublishRetryInsertHonorsPendingBound(t *testing.T) {
 // the saturated gate makes takeDeferredPublishSlot fail, and the repark must
 // retain the intent through the rescan flag instead of inserting a cap+1'th entry.
 func TestDeferredPublishFailedAcquisitionReparkHonorsPendingBound(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	const selected = "selected-session"
 	h.deferredPublishPending = map[string]deferredPublishIntent{
 		selected: {fileID: 4242, generation: 2},
@@ -359,7 +359,7 @@ func TestDeferredPublishFailedAcquisitionReparkHonorsPendingBound(t *testing.T) 
 // attempt count or set a not-before backoff (unlike the retryable-outcome repark,
 // which does both). With room in the map the selected intent is stored as-is.
 func TestDeferredPublishFailedAcquisitionReparkDoesNotCountAsRetry(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 
 	h.deferredPublishMu.Lock()
 	h.reparkDeferredPublishSelectedLocked("session-a", deferredPublishIntent{fileID: 7, generation: 3})

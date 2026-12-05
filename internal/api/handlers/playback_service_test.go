@@ -23,6 +23,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 const (
@@ -48,7 +50,7 @@ func newPlaybackServiceFixture(t *testing.T) *playbackServiceFixture {
 		t.Fatal(err)
 	}
 	probedAt := time.Now()
-	handler := NewPlaybackHandler(manager, testPlaybackFileResolver{file: &models.MediaFile{
+	handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: &models.MediaFile{
 		ID:             100,
 		ContentID:      "movie-service-fixture",
 		FilePath:       "/media/fixture.mkv",
@@ -677,7 +679,7 @@ func TestProgressSideEffectsAcrossReplicasEndAtTheRowsLatestSample(t *testing.T)
 	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
 
 	replica := func(manager *playback.SessionManager, store userstore.UserStore) *PlaybackHandler {
-		h := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+		h := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 		h.InstallationID = serviceInstallation
 		h.PlanStoreV3 = planStore
 		h.StoreProvider = testUserStoreProvider{store: store}
@@ -803,7 +805,7 @@ func TestSidecarRoutesEnforceOwningProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	stream := NewStreamHandler(manager, testPlaybackFileResolver{})
 	stream.TM = handler.TranscodeManager()
 	params := map[string]string{"session_id": session.ID, "track": "0", "name": "segment0.m4s"}
@@ -829,8 +831,9 @@ func TestSidecarRoutesEnforceOwningProfile(t *testing.T) {
 // and must rebuild the session from it instead of answering 404.
 func TestSidecarRoutesReconstructFromTheStreamReference(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	handler.JWTSecret = "sidecar-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	stream := NewStreamHandler(manager, testPlaybackFileResolver{})
 	stream.JWTSecret = handler.JWTSecret
 	stream.TM = handler.TranscodeManager()
@@ -858,8 +861,9 @@ func TestSidecarRoutesReconstructFromTheStreamReference(t *testing.T) {
 
 func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
 	manager := playback.NewSessionManager(0, 0)
-	playbackHandler := NewPlaybackHandler(manager)
+	playbackHandler := newKeyedPlaybackHandler(manager)
 	playbackHandler.JWTSecret = "font-service-secret"
+	playbackHandler.NodeKeys = nodeauthtest.SameKey(playbackHandler.JWTSecret)
 	file := &models.MediaFile{ID: 100, FilePath: writePlaybackTestMediaFile(t, "font-source.mkv"),
 		SubtitleTracks: []models.SubtitleTrack{{Index: 4, Codec: "subrip"}},
 	}

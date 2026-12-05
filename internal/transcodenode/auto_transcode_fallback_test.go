@@ -96,7 +96,7 @@ func TestHandleStartRequireReadyAutoKeepsGPUEncodeWithCPUDecode(t *testing.T) {
 	server := newTestServer(t)
 	server.tracker = nodesessions.NewTracker(nil, "http://node", "node", nodeTypeTranscode)
 	ffmpegPath, logPath := writeNodeFFmpegFailingOn(t, "-hwaccel cuda")
-	server.watcher.Config().Playback.FFmpegPath = ffmpegPath
+	watcherOf(server).Config().Playback.FFmpegPath = ffmpegPath
 	useAutoNVENCPipeline(t, server)
 
 	rr, session := startRegisteredSession(t, server, autoTranscodeStartRequest(TranscodeStartRequest{SessionID: "auto-mixed-1", RequireReady: true}))
@@ -120,7 +120,7 @@ func TestHandleStartRequireReadyAutoKeepsGPUEncodeWithCPUDecode(t *testing.T) {
 func TestHandleStartAutoReplacementFailureLeavesLiveSession(t *testing.T) {
 	server := newTestServer(t)
 	ffmpegPath, logPath := writeNodeFFmpegFailingOn(t, "-f hls")
-	server.watcher.Config().Playback.FFmpegPath = ffmpegPath
+	watcherOf(server).Config().Playback.FFmpegPath = ffmpegPath
 	useAutoNVENCPipeline(t, server)
 
 	const sessionID = "auto-swap-1"
@@ -172,7 +172,7 @@ func TestSpawnReconstructAutoKeepsGPUEncodeWithCPUDecode(t *testing.T) {
 	server := newTestServer(t)
 	server.tracker = nodesessions.NewTracker(nil, "http://node", "node", nodeTypeTranscode)
 	ffmpegPath, logPath := writeNodeFFmpegFailingOn(t, "-hwaccel cuda")
-	cfg := server.watcher.Config()
+	cfg := watcherOf(server).Config()
 	cfg.Playback.FFmpegPath = ffmpegPath
 	cfg.Playback.HWAccel = "auto"
 	useAutoNVENCPipeline(t, server)
@@ -183,7 +183,7 @@ func TestSpawnReconstructAutoKeepsGPUEncodeWithCPUDecode(t *testing.T) {
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
 		SegmentDuration: 2,
 	})
-	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card)
+	session, err := server.spawnReconstruct(httptest.NewRequest(http.MethodGet, "/", nil), sessionID, -1, card, card.InputPath)
 	if err != nil || session == nil {
 		t.Fatalf("spawnReconstruct = %v, %v; want the CPU-decode session", session, err)
 	}
@@ -233,7 +233,7 @@ func TestHandleStartAutoFallbackReadyWalksEnabledPipeline(t *testing.T) {
 	server := newTestServer(t)
 	server.tracker = nodesessions.NewTracker(nil, "http://node", "node", nodeTypeTranscode)
 	ffmpegPath, logPath := writeNodeFFmpegFailingOn(t, "-hwaccel cuda")
-	server.watcher.Config().Playback.FFmpegPath = ffmpegPath
+	watcherOf(server).Config().Playback.FFmpegPath = ffmpegPath
 	useAutoNVENCPipeline(t, server)
 
 	startRegisteredSession(t, server, autoTranscodeStartRequest(TranscodeStartRequest{SessionID: "auto-fallback-1", AutoFallbackReady: true}))

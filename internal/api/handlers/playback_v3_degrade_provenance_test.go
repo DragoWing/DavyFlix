@@ -13,7 +13,7 @@ import (
 // subtitle dropped. It is a replacement input, so it must carry the selected
 // source's inventory provenance rather than dropping it to empty.
 func TestDegradeStartSubtitleInPlaceV3KeepsInventoryProvenance(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	file := v3HandlerFixtureFile(t)
 	req := v3HandlerStartRequest()
@@ -36,7 +36,7 @@ func TestDegradeStartSubtitleInPlaceV3KeepsInventoryProvenance(t *testing.T) {
 // A failed subtitle degrade reports no plan; the provenance must not leak onto
 // the caller's original terminal result through a successful plan either.
 func TestDegradeStartSubtitleInPlaceV3FailureLeavesProvenanceToCaller(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	file := v3HandlerFixtureFile(t)
 	// A bitrate far above the client cap with transcoding disabled makes the
@@ -64,7 +64,7 @@ func TestDegradeStartSubtitleInPlaceV3FailureLeavesProvenanceToCaller(t *testing
 // audio track. It too is a replacement input and must keep the selected
 // source's provenance.
 func TestDegradeStartAudioInPlaceV3KeepsInventoryProvenance(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.PlaybackConfig = playbackTestConfig("", t.TempDir())
 	handler.ItemAccess = allowAllPlaybackItemAccess{}

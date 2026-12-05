@@ -30,7 +30,7 @@ func TestPrepareTransportTimelineSlowAnchorIndexTimeoutStartsWithoutTheAnchor(t 
 	copySeekAnchorSeekResolveTimeout = 40 * time.Millisecond
 	defer func() { copySeekAnchorSeekResolveTimeout = previous }()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var probes atomic.Int32
 	handler.copySeekAnchor = func(ctx context.Context, _ string, _ string, _ float64, _ int) (float64, int, error) {
 		probes.Add(1)
@@ -95,7 +95,7 @@ func TestPrepareTransportTimelineSlowAnchorIndexRefusesAProgressiveRemuxStart(t 
 	copySeekAnchorSeekResolveTimeout = 40 * time.Millisecond
 	defer func() { copySeekAnchorSeekResolveTimeout = previous }()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var probes atomic.Int32
 	handler.copySeekAnchor = func(ctx context.Context, _ string, _ string, _ float64, _ int) (float64, int, error) {
 		probes.Add(1)
@@ -178,7 +178,7 @@ func TestPrepareTransportTimelineProgressiveSeekAnchorFailsInsideTheWindow(t *te
 	}
 	defer func() { copySeekAnchorProbeBudgetHint = previousHint }()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var probes atomic.Int32
 	var granted time.Duration
 	handler.copySeekAnchor = func(ctx context.Context, _ string, _ string, _ float64, _ int) (float64, int, error) {
@@ -223,7 +223,7 @@ func TestPrepareTransportTimelineProgressiveSeekAnchorFailsInsideTheWindow(t *te
 // about the release, so the start path cannot rotate the version over it. The
 // existing bounded retry still runs; only the final routing changes.
 func TestPrepareTransportTimelineTransientAnchorMarksSeek(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var probes atomic.Int32
 	handler.copySeekAnchor = func(context.Context, string, string, float64, int) (float64, int, error) {
 		probes.Add(1)
@@ -280,7 +280,7 @@ func TestHandleStartPlaybackV3TransientSeekAnchorDoesNotRotate(t *testing.T) {
 	alternate.FilePath = altURI
 	alternate.ProbeUpdatedAt = &stamp
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}})
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{source.ID: source, alternate.ID: alternate}})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: {source, alternate},
 	}}
@@ -400,7 +400,7 @@ func TestHandleStartPlaybackV3ResumeReusesRetainedVirtualEvidence(t *testing.T) 
 	})
 
 	var detailedCalls, listerCalls atomic.Int32
-	handler := NewPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{requested.ID: requested, effective.ID: effective}})
+	handler := newKeyedPlaybackHandler(manager, mapPlaybackFileResolver{files: map[int]*models.MediaFile{requested.ID: requested, effective.ID: effective}})
 	handler.VirtualFileLookup = storedURLLookup(effective)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	handler.PlaybackConfig = playbackTestConfig("", "")

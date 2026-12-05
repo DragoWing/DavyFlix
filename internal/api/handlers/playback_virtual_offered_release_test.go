@@ -45,7 +45,7 @@ func TestOfferedReleaseInventoryPopulatesMenusWithoutMovingTransport(t *testing.
 		t.Fatalf("SetRealtimeConnection: %v", err)
 	}
 
-	h := NewPlaybackHandler(sessionMgr, pathLookupFileResolver{files: map[int]*models.MediaFile{rowID: pinnedRow}})
+	h := newKeyedPlaybackHandler(sessionMgr, pathLookupFileResolver{files: map[int]*models.MediaFile{rowID: pinnedRow}})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	conn := &sourceCommittedTestConn{}
 	registration := h.RealtimeHub.Register(session.ID, conn)

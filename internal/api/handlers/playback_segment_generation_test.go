@@ -40,7 +40,7 @@ func TestTranscodeSegmentStaleRetainedGenerationIsTerminal(t *testing.T) {
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 	handler.TranscodeManager().RetireTranscodeSessionPredecessor(sessionID, old, playback.RetainedGenerationRetention)
 
@@ -97,7 +97,7 @@ func TestRetainedPredecessorServesItsPublishedTokenAfterTwoRapidReplacements(t *
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 
 	// First replacement: gen1 is displaced and retained. Capture the token the
 	// client's in-flight playlist was minted with, before the retire stops it.
@@ -183,7 +183,7 @@ func TestRetainedPredecessorNeverServesAcrossSegmentsItDidNotProduce(t *testing.
 		MediaFileID: 91,
 		PlayMethod:  playback.PlayTranscode,
 	})
-	handler := NewPlaybackHandler(sessions)
+	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, live)
 	oldToken := old.GenerationToken()
 	handler.TranscodeManager().RetireTranscodeSessionPredecessor(sessionID, old, playback.RetainedGenerationRetention)

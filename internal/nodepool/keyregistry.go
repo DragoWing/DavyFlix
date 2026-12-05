@@ -275,21 +275,9 @@ func (r *KeyRegistry) lookupURL(nodeURL string) *nodeCredential {
 	return r.byURL[CanonicalNodeURL(nodeURL)]
 }
 
-// TranscodeKeyForURL returns the key of the keyed transcode node registered
-// at nodeURL as last loaded, and false otherwise. It never reloads, so it can
-// run on every call to a stream node (DavyFlix: nodeauth.SetTranscodeKeyLookup).
-func (r *KeyRegistry) TranscodeKeyForURL(nodeURL string) (string, bool) {
-	if r == nil {
-		return "", false
-	}
-	cred := r.lookupURL(nodeURL)
-	if !cred.keyed() {
-		return "", false
-	}
-	return cred.key, true
-}
-
-// TranscodeNodeForURL is TranscodeKeyForURL with the node's id.
+// TranscodeNodeForURL returns the id and key of the keyed transcode node
+// registered at nodeURL as last loaded, and false otherwise. It never reloads,
+// so it can run on every transcode dispatch (DavyFlix: GrantForNodeURL).
 func (r *KeyRegistry) TranscodeNodeForURL(nodeURL string) (id int, key string, ok bool) {
 	if r == nil {
 		return 0, "", false

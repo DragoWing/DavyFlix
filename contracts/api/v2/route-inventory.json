@@ -57,13 +57,13 @@
       "id": "transcode_node",
       "entrypoint": "internal/transcodenode.(*Server).Handler",
       "description": "Transcode node listener: transcode/remux session control, artifacts, and probes.",
-      "route_count": 24
+      "route_count": 22
     }
   ],
   "totals": {
-    "routes": 283,
+    "routes": 281,
     "conditional_routes": 3,
-    "streaming_routes": 27,
+    "streaming_routes": 25,
     "websocket_routes": 0
   },
   "middleware_chains": [
@@ -7198,60 +7198,6 @@
       "response_media_kind": "unknown",
       "delegates_to": "",
       "streams": false,
-      "upgrades_websocket": false,
-      "method_origin": "explicit",
-      "success_statuses": null,
-      "error_codes": null,
-      "source_file": "internal/transcodenode/server.go"
-    },
-    {
-      "listener": "transcode_node",
-      "namespace": "legacy_unversioned",
-      "method": "GET",
-      "path": "/remux/{session_id}",
-      "route_group": "/",
-      "handler": "(*internal/transcodenode.Server).handleRemux",
-      "handler_expr": "observeNode(s.telemetry, http.MethodGet, \"/remux/{session_id}\", s.handleRemux)",
-      "handler_kind": "method",
-      "handler_resolved": true,
-      "middleware_chain": 9,
-      "auth_class": "node_bearer",
-      "auth_traits": [
-        "node_bearer"
-      ],
-      "conditions": [],
-      "conditional": false,
-      "request_kind": "none",
-      "response_media_kind": "unknown",
-      "delegates_to": "",
-      "streams": true,
-      "upgrades_websocket": false,
-      "method_origin": "explicit",
-      "success_statuses": null,
-      "error_codes": null,
-      "source_file": "internal/transcodenode/server.go"
-    },
-    {
-      "listener": "transcode_node",
-      "namespace": "legacy_unversioned",
-      "method": "HEAD",
-      "path": "/remux/{session_id}",
-      "route_group": "/",
-      "handler": "(*internal/transcodenode.Server).handleRemux",
-      "handler_expr": "observeNode(s.telemetry, http.MethodHead, \"/remux/{session_id}\", s.handleRemux)",
-      "handler_kind": "method",
-      "handler_resolved": true,
-      "middleware_chain": 9,
-      "auth_class": "node_bearer",
-      "auth_traits": [
-        "node_bearer"
-      ],
-      "conditions": [],
-      "conditional": false,
-      "request_kind": "none",
-      "response_media_kind": "unknown",
-      "delegates_to": "",
-      "streams": true,
       "upgrades_websocket": false,
       "method_origin": "explicit",
       "success_statuses": null,

@@ -33,7 +33,7 @@ func TestUnverifiedForeignEvidenceDoesNotRotateOntoTheOwnerRow(t *testing.T) {
 		byPath: rows,
 	}
 	var writes []models.VirtualFilePersistArgs
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), catalog)
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), catalog)
 	h.VirtualFileMetadataSaver = func(_ context.Context, args models.VirtualFilePersistArgs) (VirtualFileMetadataUpdateResult, error) {
 		writes = append(writes, args)
 		return VirtualFileMetadataUpdateResult{MetadataUpdated: true, RowsAffected: 1}, nil

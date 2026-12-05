@@ -393,7 +393,7 @@ func TestStopTeardownDurableWritesSurviveSlowStartEffect(t *testing.T) {
 			t.Fatal(err)
 		}
 		adminStore := &cancelSensitiveAdminStore{}
-		h := NewPlaybackHandler(manager, testPlaybackFileResolver{file: file})
+		h := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: file})
 		h.AdminStore = adminStore
 		// A start effect that has begun but never settles until canceled: the
 		// teardown's wait blocks the full timeout before the durable writes.

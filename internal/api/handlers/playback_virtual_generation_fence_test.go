@@ -38,7 +38,7 @@ func TestVirtualBestResultCacheGenerationFence(t *testing.T) {
 // older generation, so a slow resolve cannot steer later starts onto stale
 // evidence after a newer resolve already pinned the live candidate.
 func TestVirtualStickyPinGenerationFence(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	const key = "sticky-generation-fence"
 
 	h.pinVirtualStickyAt(key, "virtual://movie/tt?result=newer", 20)
@@ -105,7 +105,7 @@ func TestVirtualBestResultCacheGenerationFenceAfterExpiry(t *testing.T) {
 // A sticky pin is dropped once its TTL lapses, and the dropped pin must not
 // keep fencing later writes. A pin generation only orders live pins.
 func TestVirtualStickyPinGenerationFenceAfterExpiry(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	const key = "sticky-expiry-fence"
 
 	h.pinVirtualStickyAt(key, "virtual://movie/tt?result=newer", 20)
@@ -135,7 +135,7 @@ func TestVirtualStickyPinGenerationFenceAfterExpiry(t *testing.T) {
 // newer candidate and neither is left steered by the older one. This is the
 // coherence contract the two fences exist to keep.
 func TestVirtualCacheAndStickyPinStayCoherentUnderGenerationFence(t *testing.T) {
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	cache := NewVirtualBestResultCache(0, 0)
 	const (
 		key      = "coherence"

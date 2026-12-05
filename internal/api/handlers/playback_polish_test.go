@@ -14,7 +14,7 @@ import (
 // DELETE), a manifest failure is expected teardown behavior — not a fault.
 func TestManifestBuildFailureIsClientStop(t *testing.T) {
 	sessionMgr := playback.NewSessionManager(0, 0)
-	h := NewPlaybackHandler(sessionMgr)
+	h := newKeyedPlaybackHandler(sessionMgr)
 
 	if !manifestBuildFailureIsClientStop(h, "missing-session") {
 		t.Fatal("session absent from manager must classify as client stop " +

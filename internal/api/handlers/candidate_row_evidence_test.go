@@ -112,7 +112,7 @@ func TestV3SessionStreamStateCapturesEvidenceRowID(t *testing.T) {
 		ProbeUpdatedAt: &probedAt,
 		SubtitleTracks: []models.SubtitleTrack{{Index: 1, Codec: "subrip", Language: "eng"}},
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	state := h.v3SessionStreamState(context.Background(), &playback.Session{ID: "sess"}, file, playback.PlannerResultV3{}, preparedTransportV3{}, mediaAuthModeV3{})
 	if state.VirtualSubtitleEvidenceFileID != file.ID {
 		t.Fatalf("evidence row id = %d, want the effective file %d", state.VirtualSubtitleEvidenceFileID, file.ID)
@@ -152,7 +152,7 @@ func TestRefusedProbeInventoryFileRequiresSameRow(t *testing.T) {
 		AudioTracks:    []models.AudioTrack{{Codec: "eac3", Channels: 6, Language: "eng"}},
 		SubtitleTracks: []models.SubtitleTrack{{Index: 1, Codec: "subrip", Language: "eng"}},
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow, 12: {ID: 12, ContentID: "movie-dup", FilePath: candidateURI}}})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow, 12: {ID: 12, ContentID: "movie-dup", FilePath: candidateURI}}})
 
 	sameRow := &playback.Session{ID: "s1", MediaFileID: 11, VirtualSourceURI: candidateURI}
 	if override := h.refusedProbeInventoryFile(context.Background(), sameRow, 11, candidateURI, probed); override == nil {
@@ -192,7 +192,7 @@ func TestRefusedProbePublishSkipsSiblingRowSharingURI(t *testing.T) {
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	h := NewPlaybackHandler(mgr, mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow, 12: siblingRow}})
+	h := newKeyedPlaybackHandler(mgr, mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow, 12: siblingRow}})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	if err := mgr.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)
@@ -225,7 +225,7 @@ func TestRefusedProbeInventoryFileRejectsUnknownBoundRow(t *testing.T) {
 		AudioTracks:    []models.AudioTrack{{Codec: "eac3", Channels: 6, Language: "eng"}},
 		SubtitleTracks: []models.SubtitleTrack{{Index: 1, Codec: "subrip", Language: "eng"}},
 	}
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow}})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow}})
 
 	unknown := &playback.Session{ID: "s-zero", MediaFileID: 0, VirtualSourceURI: candidateURI}
 	if override := h.refusedProbeInventoryFile(context.Background(), unknown, 0, candidateURI, probed); override != nil {
@@ -261,7 +261,7 @@ func TestRefusedProbePublishSkipsUnknownEffectiveRow(t *testing.T) {
 		t.Fatalf("SetVirtualSource: %v", err)
 	}
 
-	h := NewPlaybackHandler(mgr, mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow}})
+	h := newKeyedPlaybackHandler(mgr, mapPlaybackFileResolver{files: map[int]*models.MediaFile{11: requestedRow}})
 	h.RealtimeHub = playback.NewRealtimeHub()
 	if err := mgr.SetRealtimeConnection(session.ID, true); err != nil {
 		t.Fatalf("SetRealtimeConnection: %v", err)
@@ -331,7 +331,7 @@ func TestProbeRotatedVirtualCandidateRefreshesReplacement(t *testing.T) {
 
 	var resolvedPath string
 	probed := false
-	h := NewPlaybackHandler(mgr, testPlaybackFileResolver{file: file})
+	h := newKeyedPlaybackHandler(mgr, testPlaybackFileResolver{file: file})
 	h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(_ context.Context, uri string, _ int, _ int, _ string, _ bool, _ []string, _ string) (ResolvedVirtualMedia, error) {
 		resolvedPath = uri
 		return ResolvedVirtualMedia{
@@ -432,7 +432,7 @@ func TestProbeRotatedVirtualCandidateRaceDoesNotPersistStaleEvidence(t *testing.
 			var persistedPaths []string
 			var saveMu sync.Mutex
 
-			h := NewPlaybackHandler(mgr, mapPlaybackFileResolver{files: map[int]*models.MediaFile{42: fileA, 43: fileB}})
+			h := newKeyedPlaybackHandler(mgr, mapPlaybackFileResolver{files: map[int]*models.MediaFile{42: fileA, 43: fileB}})
 			h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(_ context.Context, uri string, _ int, _ int, _ string, _ bool, _ []string, _ string) (ResolvedVirtualMedia, error) {
 				if blockStage == "resolve" && uri == uriA {
 					signalEntered()

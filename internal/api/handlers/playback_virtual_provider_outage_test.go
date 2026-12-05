@@ -359,7 +359,7 @@ func (c *outageStartupCatalog) lookup(_ context.Context, path string) (*models.M
 func outageStartupHandler(t *testing.T, row *models.MediaFile, provider *outageStartupProvider) *PlaybackHandler {
 	t.Helper()
 	catalog := &outageStartupCatalog{row: row}
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.fileResolver = catalog
 	handler.VirtualFileLookup = catalog.lookup
 	handler.VirtualCandidateTrustWindow = func() time.Duration { return 720 * time.Hour }

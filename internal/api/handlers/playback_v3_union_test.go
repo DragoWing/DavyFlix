@@ -23,6 +23,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 )
 
 // enumeratingNodePlannerV3 is a SessionPlanner stub that also exposes pooled
@@ -43,7 +45,7 @@ func presetLocalRegistryV3(h *PlaybackHandler, registry *playback.Transformation
 }
 
 func TestTransformationRegistryV3RetriesIncompleteProbe(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	failed := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{Name: "partial", Available: true}})
 	succeeded := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{Name: "complete", Available: true}})
 	var calls int
@@ -133,8 +135,9 @@ func TestHLSPlanningRegistryV3UnionsPooledNodeCapabilities(t *testing.T) {
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: "video_to_h264", RecipeVersion: "2"},
 		{Name: "audio_to_aac", RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
@@ -156,7 +159,7 @@ func TestHLSPlanningRegistryV3UnionsPooledNodeCapabilities(t *testing.T) {
 
 // TestHLSPlanningRegistryV3EnablesValidatedLocalToneMapWithoutRestart verifies live policy changes affect planning.
 func TestHLSPlanningRegistryV3EnablesValidatedLocalToneMapWithoutRestart(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	local := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{
 		Name: playback.TransformationHDRToSDRToneMapV3, RecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3,
 	}})
@@ -187,7 +190,7 @@ func TestHLSPlanningRegistryV3EnablesValidatedLocalToneMapWithoutRestart(t *test
 // verifies that, with tone mapping enabled, a recipe without a tone-map step
 // neither waits on nor fails with the local tone-map probe.
 func TestValidateLocalTransportCapabilitiesV3ProbesToneMapOnlyForToneMappedRecipes(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true}
 	}
@@ -225,7 +228,7 @@ func TestValidateLocalTransportCapabilitiesV3ProbesToneMapOnlyForToneMappedRecip
 // TestLocalToneMapCapabilitiesV3DoesNotSerializeCallers verifies that a
 // canceled request is not trapped behind another request's slow probe.
 func TestLocalToneMapCapabilitiesV3DoesNotSerializeCallers(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var calls atomic.Int32
@@ -270,7 +273,7 @@ func TestLocalToneMapCapabilitiesV3DoesNotSerializeCallers(t *testing.T) {
 }
 
 func TestHLSToneMapCapabilityInventoryV3ExcludesLocalForProxyOnlyEgress(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	policy := config.DefaultPlaybackRoutingPolicy()
 	policy.VideoTranscodeEgress = config.PlaybackEgressProxyOnly
 	handler.PlaybackConfig = func() config.PlaybackConfig {
@@ -314,7 +317,7 @@ func TestHLSPlanningCapabilitiesV3ExcludeWorkersForAPIOnlyExecution(t *testing.T
 	}))
 	t.Cleanup(remote.Close)
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = enumeratingNodePlannerV3{urls: []string{remote.URL}}
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{
 		Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3,
@@ -355,7 +358,7 @@ func TestHLSPlanningCapabilitiesV3RespectWorkloadExecutionPolicy(t *testing.T) {
 	}))
 	t.Cleanup(remote.Close)
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = enumeratingNodePlannerV3{urls: []string{remote.URL}}
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
@@ -408,7 +411,7 @@ func TestHLSPlanningCapabilitiesV3HonorClientProxySupport(t *testing.T) {
 		}))
 		t.Cleanup(remote.Close)
 
-		handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+		handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 		handler.NodePlanner = enumeratingNodePlannerV3{urls: []string{remote.URL}}
 		handler.PlaybackConfig = func() config.PlaybackConfig {
 			return config.PlaybackConfig{Routing: policy}
@@ -512,7 +515,7 @@ func TestProgressivePlanningCapabilitiesV3UseOnlyEligibleProxyExecutors(t *testi
 		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
 		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
 	})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = enumeratingNodePlannerV3{proxyURLs: []string{remote.URL}}
 	policy := config.DefaultPlaybackRoutingPolicy()
 	policy.RemuxExecution = config.PlaybackExecutionWorkerOnly
@@ -556,7 +559,7 @@ func TestProgressivePlanningCapabilitiesV3RequireAddressableProxy(t *testing.T) 
 	local := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{
 		Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
 	}})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = enumeratingNodePlannerV3{proxyURLs: []string{remote.URL}}
 
 	registry := handler.progressiveRemuxPlanningRegistryWithInputsV3(t.Context(), local, false)
@@ -583,7 +586,7 @@ func TestProgressivePlanningCapabilitiesV3RequireRelayAndAuthorityForTranscodeEx
 	local := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{
 		Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
 	}})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = enumeratingNodePlannerV3{urls: []string{transcode.URL}}
 	policy := config.DefaultPlaybackRoutingPolicy()
 	policy.RemuxExecution = config.PlaybackExecutionWorkerOnly
@@ -649,7 +652,7 @@ func TestIncompletePlaybackSettingsMakePolicyTerminalsRetryable(t *testing.T) {
 }
 
 func TestUnusedToneMapPlanningSnapshotDoesNotInventCapabilityFailure(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	var probes atomic.Int32
 	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
 		probes.Add(1)
@@ -685,8 +688,9 @@ func TestHLSToneMapCapabilitiesV3HonorsSharedDeadline(t *testing.T) {
 	}))
 	defer fast.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = enumeratingNodePlannerV3{urls: []string{slow.URL, slow.URL, fast.URL}}
 	requireWorkerRoutingV3(handler)
 	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
@@ -713,8 +717,9 @@ func TestHLSToneMapCapabilityInventoryV3RedactsNodeURLSecrets(t *testing.T) {
 	nodeURL := strings.Replace(remote.URL, "http://", "http://"+username+":"+password+"@", 1) +
 		"?access_token=" + querySecret + "#" + fragmentSecret
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "jwt-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = enumeratingNodePlannerV3{urls: []string{nodeURL}}
 	requireWorkerRoutingV3(handler)
 
@@ -751,8 +756,9 @@ func TestRemoteTransformationsV3FailureCacheSplit(t *testing.T) {
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	if _, err := handler.remoteTransformationsPlanningV3(context.Background(), remote.URL); err == nil {
 		t.Fatal("fetch against a failing node must error")
 	}
@@ -797,8 +803,9 @@ func TestRemoteTransformationsPlanningV3ServesStaleSuccessWhileRefreshing(t *tes
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.v3NodeCapabilities = map[string]v3NodeCapabilityCache{
 		remote.URL: {
 			transformations: []playback.TransformationV3{{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: "1"}},
@@ -846,8 +853,9 @@ func TestLookupRemoteCapabilitiesV3PreservesConcurrentFreshSuccessOnRefetchFailu
 	}))
 	defer remote.Close()
 
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.v3NodeCapabilities = make(map[string]v3NodeCapabilityCache)
 	handler.v3NodeCapabilities[remote.URL] = v3NodeCapabilityCache{
 		expiresAt: time.Now().Add(-time.Second),
@@ -903,8 +911,9 @@ func TestPlanNodeSessionV3PrefersCapabilityMatchingNode(t *testing.T) {
 		{ID: 1, Name: "incapable", Type: nodepool.NodeTypeTranscode, URL: incapable.URL, Enabled: true, Healthy: true, ActiveJobs: 0},
 		{ID: 2, Name: "capable", Type: nodepool.NodeTypeTranscode, URL: capable.URL, Enabled: true, Healthy: true, ActiveJobs: 5},
 	})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 
 	plan := &playback.PlanV3{
@@ -928,7 +937,7 @@ func TestPlanNodeSessionV3PrefersCapabilityMatchingNode(t *testing.T) {
 }
 
 func TestPrepareTransportV3LocalFallbackRejectsUnavailableTransformations(t *testing.T) {
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: "video_to_h264", RecipeVersion: "2"},
 		{Name: "audio_to_aac", RecipeVersion: "2"},
@@ -969,7 +978,7 @@ func TestPrepareTransportV3AcceptsEveryValidatedLocalToneMapExecutor(t *testing.
 		t.Run(test.name, func(t *testing.T) {
 			file := stableToneMapTransportFileV3(t)
 			manager := playback.NewSessionManager(0, 0)
-			handler := NewPlaybackHandler(manager)
+			handler := newKeyedPlaybackHandler(manager)
 			ffmpegPath := writePlaybackTestFFmpeg(t)
 			writePlaybackToneMapFFprobe(t, ffmpegPath, file.VideoTracks[0])
 			transcodeDir := t.TempDir()
@@ -1055,7 +1064,7 @@ func TestNVENCSDRBaseInitialAndThawedRecipeUseIdenticalFFmpegArgs(t *testing.T) 
 	file.VideoTracks[0].ColorSpace = "bt709"
 
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
 		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 	}}
@@ -1145,7 +1154,7 @@ func TestPrepareTransportV3PrefersLocalHardwareBeforeSoftwareFallback(t *testing
 	file := stableToneMapTransportFileV3(t)
 	writePlaybackToneMapFFprobe(t, ffmpegPath, file.VideoTracks[0])
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	handler.NodePlanner = staticNodePlannerV3{}
 	transcodeDir := t.TempDir()
 	handler.PlaybackConfig = func() config.PlaybackConfig {
@@ -1212,7 +1221,7 @@ func TestPrepareTransportV3ReportsSoftwareToneMapFallback(t *testing.T) {
 	file := stableToneMapTransportFileV3(t)
 	writePlaybackToneMapFFprobe(t, ffmpegPath, file.VideoTracks[0])
 	manager := playback.NewSessionManager(0, 0)
-	handler := NewPlaybackHandler(manager)
+	handler := newKeyedPlaybackHandler(manager)
 	transcodeDir := t.TempDir()
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{FFmpegPath: ffmpegPath, TranscodeDir: transcodeDir, TranscodeEnabled: true, HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
@@ -1272,7 +1281,7 @@ func TestPrepareTransportV3ReportsSoftwareToneMapFallback(t *testing.T) {
 
 func TestPrepareSoftwareToneMapFallbackV3ValidatesLocalRegistry(t *testing.T) {
 	file := stableToneMapTransportFileV3(t)
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.NodePlanner = staticNodePlannerV3{}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
@@ -1359,8 +1368,9 @@ func TestPrepareTransportV3FallsBackToSoftwareCapacity(t *testing.T) {
 		{URL: hardware.URL, Enabled: true, Healthy: true, ActiveJobs: 1, MaxJobs: &limit},
 		{URL: software.URL, Enabled: true, Healthy: true},
 	})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 	requireWorkerRoutingV3(handler)
 	file := stableToneMapTransportFileV3(t)
@@ -1430,8 +1440,9 @@ func TestPrepareTransportV3TriesNextSoftwareNodeAfterStartFailure(t *testing.T) 
 		{URL: failedSoftware.URL, Enabled: true, Healthy: true},
 		{URL: healthySoftware.URL, Enabled: true, Healthy: true},
 	})
-	handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 	requireWorkerRoutingV3(handler)
 	file := stableToneMapTransportFileV3(t)
@@ -1492,8 +1503,9 @@ func TestPrepareTransportV3ClassifiesExhaustedRemoteLiveValidation(t *testing.T)
 
 			transcodes := nodepool.NewTranscodePool()
 			transcodes.SetNodes([]*nodepool.Node{{URL: node.URL, Enabled: true, Healthy: true}})
-			handler := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey(handler.JWTSecret)
 			handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
 			requireWorkerRoutingV3(handler)
 			file := stableToneMapTransportFileV3(t)

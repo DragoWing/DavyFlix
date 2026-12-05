@@ -145,7 +145,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/taskmanager/triggers"
 	"github.com/Silo-Server/silo-server/internal/tcpcongestion"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
-	"github.com/Silo-Server/silo-server/internal/themesongs"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 	"github.com/Silo-Server/silo-server/internal/tuning"
@@ -163,6 +162,9 @@ import (
 	siloweb "github.com/Silo-Server/silo-server/web"
 )
 
+// serverModeProxy is MODE for a standalone proxy.
+const serverModeProxy = "proxy"
+
 // nodeBuildOnly is what a node build answers anything but a transcode node
 // run or a "silo node" subcommand.
 const nodeBuildOnly = "this silo build runs only as a transcode node: install it with `silo node install`, or set MODE=transcode"
@@ -170,13 +172,6 @@ const nodeBuildOnly = "this silo build runs only as a transcode node: install it
 // resolveNodeIdentity returns a stable node identifier used by the
 // heartbeat writer, reconciler, and shutdown cleanup. Resolution order:
 // SILO_NODE_NAME > NODE_NAME > os.Hostname().
-
-// sharedSecretKeyring adapts Vio's shared auth secret to nodeauth.Keyring.
-type sharedSecretKeyring string
-
-func (k sharedSecretKeyring) KeyFor(nodeauth.Target, string) (string, error) {
-	return string(k), nil
-}
 
 func resolveNodeIdentity() string {
 	if v := os.Getenv("SILO_NODE_NAME"); v != "" {
@@ -214,7 +209,7 @@ func resolveNodeIdentity() string {
 // contract. budget takes the node because the device set is a per-node
 // property: an hw_device override is exactly a node that probes a different
 // matrix from the one the cluster setting describes.
-func nodeCapabilityFetcher(jwtSecret string, budget func(*nodepool.Node) time.Duration) nodepool.CapabilityFetcher {
+func nodeCapabilityFetcher(keys nodeauth.Keyring, budget func(*nodepool.Node) time.Duration) nodepool.CapabilityFetcher {
 	client := &http.Client{}
 	return func(ctx context.Context, node *nodepool.Node) ([]byte, string, error) {
 		if node == nil {
@@ -222,7 +217,7 @@ func nodeCapabilityFetcher(jwtSecret string, budget func(*nodepool.Node) time.Du
 		}
 		ctx, cancel := context.WithTimeout(ctx, budget(node))
 		defer cancel()
-		info, payload, status, err := transcodenode.FetchHWCapabilitiesPayload(ctx, client, node.URL, nodeauth.TargetProxy, sharedSecretKeyring(jwtSecret))
+		info, payload, status, err := transcodenode.FetchHWCapabilitiesPayload(ctx, client, node.URL, node.SignTarget(), keys)
 		if err != nil {
 			return nil, "", err
 		}
@@ -855,13 +850,6 @@ func main() {
 		return
 	}
 
-	// DavyFlix: MODE=transcode with SILO_NODE_KEY is a light transcode node,
-	// which reads no database, Redis or secret key (davyflix_light_node.go).
-	if lightTranscodeNodeMode(os.Args[1:]) {
-		runLightTranscodeNode()
-		return
-	}
-
 	envFile := flag.String("env", ".env", "path to .env bootstrap file")
 	migrateOnly := flag.Bool("migrate-only", false, "apply database migrations and exit")
 	migrateStatus := flag.Bool("migrate-status", false, "show database migration status and exit")
@@ -888,6 +876,16 @@ func main() {
 		"revision", contract.Revision,
 		"definitions", len(contract.Definitions),
 		"etag", contractETag)
+
+	// A transcode node branches before the bootstrap: it has no DATABASE_URL
+	// or SECRET_KEY to load and takes everything else from the core.
+	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 && transcodeNodeMode(*envFile) {
+		runTranscodeNode()
+		return
+	}
+	if nodebuild.Node {
+		log.Fatal(nodeBuildOnly)
+	}
 
 	// Step 1: Bootstrap from .env
 	bc, err := config.LoadBootstrap(*envFile)
@@ -1286,8 +1284,9 @@ func main() {
 		Limits:     limits,
 	}
 
-	// Proxy and transcode modes run with DB + Redis for hot-reload.
-	if mode == "proxy" || mode == "transcode" {
+	// Proxy mode runs with DB + Redis for hot-reload. Transcode nodes never
+	// reach here: they branch before the bootstrap (runTranscodeNode).
+	if mode == serverModeProxy { //nolint:nestif // the proxy wiring predates this branch; splitting it out is a separate change
 		// Delivery writes run in the background with a short deadline. Honor it
 		// on the sockets too, so a stalled Redis cannot retain their connections.
 		redisClient, err := cache.NewDeadlineRedisClientForRole(cfg.Redis, "worker")
@@ -1342,7 +1341,7 @@ func main() {
 		var handler http.Handler
 		var shutdownStandalone func(context.Context) error
 		var standaloneHooks standaloneServerHooks
-		if mode == "proxy" {
+		if mode == serverModeProxy {
 			srv := proxy.NewServer(watcher, tracker)
 			srv.SetDownloadBandwidth(pool, redisClient)
 			proxyIPResolver, resolverErr := clientIPResolverFromConfig(watcher.Config())
@@ -1372,6 +1371,11 @@ func main() {
 			// and admin terminate before serving media, so a revoked stream
 			// token or grant stops here instead of at its 24h TTL.
 			srv.SetStreamDeny(playback.NewStreamDeny(redisClient))
+			// Proxies relay to transcode nodes, so they keep the same
+			// credential registry the API servers do and sign each relay
+			// with the node's own key.
+			proxyNodeKeys := startProxyNodeKeyRegistry(appCtx, pool, dataCipher, eventBus)
+			srv.SetNodeKeys(proxyNodeKeys.Keyring(func() string { return watcher.Config().Auth.JWTSecret }))
 			// Follow a Jellyfin-compatible transcode that the API moved off a
 			// transcode node this proxy cannot reach: the shared recipe store
 			// names the node it runs on now, and the event bus carries the
@@ -1393,35 +1397,6 @@ func main() {
 			// report them without doing any work on the request.
 			srv.StartMetricsSampler(appCtx)
 			handler = srv.Handler()
-		} else {
-			srv := transcodenode.NewServer(watcher, tracker)
-			srv.SetInputPathAuthorizer(transcodenode.NewCatalogPathAuthorizer(scanner.NewFileRepository(pool)))
-			srv.SetThemeInputAuthorizer(transcodenode.NewThemeInputAuthorizer(themesongs.NewRepository(pool)))
-			// Consult the session-deny marker central writes on stop, expiry,
-			// and admin terminate before serving or reconstructing a session,
-			// so a revoked stream token stops here instead of at its 24h TTL.
-			srv.SetStreamDeny(playback.NewStreamDeny(redisClient))
-			srv.SetFFmpegLogSink(playback.NewSlogFFmpegLogSink(slog.Default(), nodeID))
-			// Read jellycompat reconstruction recipes central wrote at transcode
-			// start, so this node can rebuild a Jellyfin transcode after its own
-			// restart (the node hop token is recipe-less). Shares the offload Redis.
-			srv.SetRecipeStore(noderecipe.NewStore(redisClient, 0))
-			srv.SetStreamTelemetry(streamTelemetryRegistry)
-			// The first capability snapshot waits on warmup so it measures a
-			// primed encoder rather than racing it into a probe failure.
-			srv.StartCapabilitySnapshots(appCtx, srv.StartHardwareEncoderWarmup(appCtx))
-			// Sample host and GPU resources so /health, /status and /metrics can
-			// report them without doing any work on the request.
-			srv.StartMetricsSampler(appCtx)
-			// Reclaim orphaned transcode dirs at boot and hourly thereafter, bound
-			// to appCtx so it stops on shutdown.
-			srv.StartOrphanSweeper(appCtx)
-			// SIGTERM drains the node before it shuts down, and every drain
-			// change is announced so placement reacts before the next sweep.
-			srv.SetDrainAnnouncer(nodeDrainAnnouncer(appCtx, eventBus, watcher))
-			standaloneHooks.drain = newTranscodeNodeDrain(srv)
-			handler = srv.Handler()
-			shutdownStandalone = srv.Shutdown
 		}
 
 		_ = opsRepo
@@ -1737,6 +1712,29 @@ func main() {
 
 		deps.ProxyPool = proxyPool
 		deps.TranscodePool = transcodePool
+
+		// Every stream node's credential, disabled nodes included: they keep
+		// serving the streams they already have.
+		nodeKeys := nodepool.NewKeyRegistry(nodeRepo, dataCipher)
+		if err := nodeKeys.Refresh(appCtx); err != nil {
+			log.Fatalf("load stream node credentials: %v", err)
+		}
+		nodeKeys.Start(appCtx)
+		deps.NodeKeyRegistry = nodeKeys
+		// Requests to a transcode node are signed with its own key, and only
+		// proxies get the shared secret. A transcode node without a usable key
+		// stays listed and health-checked but takes no work.
+		nodeKeyring := nodeKeys.Keyring(func() string { return configWatcher.Config().Auth.JWTSecret })
+		deps.NodeKeys = nodeKeyring
+		// Every piece of transcode-node work carries a source grant, signed
+		// with a key derived from the same secret as stream tokens.
+		sourceGrants := nodesource.NewGrants(func() string { return configWatcher.Config().Auth.JWTSecret })
+		deps.SourceGrants = sourceGrants
+		// DavyFlix: playback dispatch mints the grant for the node it picks
+		// (internal/nodesource/davyflix_dispatch.go).
+		nodesource.SetDispatchAuthority(nodeKeys, sourceGrants)
+		transcodePool.SetKeyCheck(nodeKeys.HasKey)
+
 		planner := nodepool.NewPlanner(proxyPool, transcodePool)
 		deps.NodePlanner = planner
 
@@ -1754,31 +1752,11 @@ func main() {
 			}()
 		})
 		capabilityBudget := nodeCapabilityProbeBudget(configWatcher.Config)
-		healthChecker.SetCapabilityFetcher(nodeCapabilityFetcher(cfg.Auth.JWTSecret, capabilityBudget))
+		healthChecker.SetCapabilityFetcher(nodeCapabilityFetcher(nodeKeyring, capabilityBudget))
 		// The sweep's backstop is derived from the same budget, so it can never
 		// be the deadline that fires first on a node with many devices.
 		healthChecker.SetCapabilityFetchBudget(capabilityBudget)
 		deps.NodeHealthChecker = healthChecker
-		// DavyFlix light transcode nodes: every node with a key issued in
-		// Admin → Nodes is signed for with that key, takes a source grant for
-		// every local file and reads virtual streams through the relay route.
-		// Nodes without a key keep the shared secret and their own catalog
-		// check (davyflix_light_node.go, internal/nodesource/davyflix_dispatch.go).
-		nodeKeyRegistry := nodepool.NewKeyRegistry(nodeRepo, dataCipher)
-		if err := nodeKeyRegistry.Refresh(appCtx); err != nil {
-			slog.Warn("load transcode node keys; retrying in the background", "error", err)
-		}
-		nodeKeyRegistry.Start(appCtx)
-		nodeauth.SetTranscodeKeyLookup(nodeKeyRegistry.TranscodeKeyForURL)
-		sourceGrants := nodesource.NewGrants(func() string {
-			if live := configWatcher.Config(); live != nil {
-				return live.Auth.JWTSecret
-			}
-			return cfg.Auth.JWTSecret
-		})
-		nodesource.SetDispatchAuthority(nodeKeyRegistry, sourceGrants)
-		deps.NodeKeyRegistry = nodeKeyRegistry
-		deps.SourceGrants = sourceGrants
 		healthChecker.Start(appCtx)
 		subscribeNodeDrainChanges(appCtx, eventBus, healthChecker)
 		slog.Info("node pools initialized", "proxy_nodes", len(proxyNodes), "transcode_nodes", len(transcodeNodes))
@@ -1823,7 +1801,7 @@ func main() {
 				}
 				proxyPool.SetNodes(pNodes)
 				transcodePool.SetNodes(tNodes)
-				nodeKeyRegistry.ReloadSoon()
+				nodeKeys.ReloadSoon()
 				slog.Info("node pools reloaded from event", "proxy", len(pNodes), "transcode", len(tNodes))
 			}
 		})
@@ -1924,8 +1902,10 @@ func main() {
 			cfg.Playback.ChapterThumbnailWorkers,
 		)
 		if chapterThumbService != nil {
-			// DavyFlix: light transcode nodes take a source grant per frame.
-			chapterThumbService.SetSourceGrants(nodesource.ThinNodeGranter{})
+			chapterThumbService.SetNodeKeys(deps.NodeKeys)
+			if deps.SourceGrants != nil {
+				chapterThumbService.SetSourceGrants(deps.SourceGrants)
+			}
 			if queue := blobgc.NewQueue(deps.DB); queue != nil {
 				chapterThumbService.SetBlobQueue(queue)
 			}
@@ -3702,9 +3682,10 @@ func main() {
 			if sweeper := blobgc.NewSweeper(deps.DB, deps.Blobs.Assets, mediaImages...); sweeper != nil {
 				taskMgr.Register(tasks.NewSweepOrphanedMediaImagesTask(sweeper))
 			}
-			trickplayExtractor := trickplay.NewNodeExtractor(trickplay.NewLocalExtractor(settingsRepo), deps.NodePlanner, settingsRepo, nil)
-			// DavyFlix: light transcode nodes take a source grant per run.
-			trickplayExtractor.SetSourceGrants(nodesource.ThinNodeGranter{})
+			trickplayExtractor := trickplay.NewNodeExtractor(trickplay.NewLocalExtractor(settingsRepo), deps.NodePlanner, settingsRepo, deps.NodeKeys)
+			if deps.SourceGrants != nil {
+				trickplayExtractor.SetSourceGrants(deps.SourceGrants)
+			}
 			if trickplayService := trickplay.NewService(deps.DB, deps.Blobs.Assets, settingsRepo, trickplayExtractor, deps.NodeID); trickplayService != nil {
 				trickplayReader := trickplay.NewReader(deps.DB, deps.Blobs.Assets, trickplayURLResolver(&deps))
 				if checker, ok := deps.Blobs.Assets.(trickplay.DeliveryChecker); ok && deps.ArtworkDelivery.External {
@@ -3788,8 +3769,10 @@ func main() {
 				downloadWorkPlanner = deps.NodePlanner
 			}
 			preparer := downloads.NewNodeAwarePreparer(downloads.NewPlaybackPreparer(), downloadWorkPlanner, liveDownloadConfig)
-			// DavyFlix: light transcode nodes take a source grant per download.
-			preparer.SetSourceGrants(nodesource.ThinNodeGranter{})
+			preparer.SetNodeKeys(deps.NodeKeys)
+			if deps.SourceGrants != nil {
+				preparer.SetSourceGrants(deps.SourceGrants)
+			}
 			if deps.NodeRepo != nil {
 				preparer.SetOriginLookup(deps.NodeRepo)
 			}
@@ -3817,6 +3800,7 @@ func main() {
 				},
 			)
 			artifactMgr.SetSettingsReader(settingsRepo)
+			artifactMgr.SetNodeKeys(deps.NodeKeys)
 			artifactMgr.SetFFmpegLogSink(playback.NewSlogFFmpegLogSink(slog.Default(), deps.NodeID))
 			artifactMgr.SetPreparationNotifier(func(ctx context.Context, event downloads.PreparationEvent) {
 				if deps.EventsHub == nil {
@@ -4423,6 +4407,7 @@ func main() {
 			NodePlanner:          deps.NodePlanner,
 			EventBus:             eventBus,
 			JWTSecret:            cfg.Auth.JWTSecret,
+			NodeKeys:             deps.NodeKeys,
 			RecWorker:            recWorker,
 			FrontendFS:           deps.FrontendFS,
 			ArtworkStore:         deps.Blobs.Assets,
@@ -5033,7 +5018,7 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 	// that exists.
 	var listener net.Listener
 	var listenErr error
-	if mode == "proxy" {
+	if mode == serverModeProxy {
 		listener, _, listenErr = tcpcongestion.Listen(context.Background(), "tcp", addr, tcpcongestion.ListenerProxy, opts)
 	} else {
 		var config net.ListenConfig

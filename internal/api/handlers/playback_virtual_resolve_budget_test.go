@@ -30,7 +30,7 @@ func TestResolveVirtualPlaybackSourceStopsWhenTheColdBudgetIsSpent(t *testing.T)
 	}
 	resolves := 0
 	attempted := make([]string, 0, len(candidates))
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "", errors.New("simple resolver must not be used when the detailed resolver is set")
 	})

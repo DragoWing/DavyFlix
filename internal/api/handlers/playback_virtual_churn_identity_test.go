@@ -187,7 +187,7 @@ func TestRehydratedIdentityCapturedFromOwningCandidateRow(t *testing.T) {
 		t.Fatal("fixture precondition: the anchor row in hand must be identity-less")
 	}
 
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), &churnIdentityFileResolver{byPath: map[string]*models.MediaFile{pinnedURI: owner}})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), &churnIdentityFileResolver{byPath: map[string]*models.MediaFile{pinnedURI: owner}})
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -235,7 +235,7 @@ func TestRehydratedIdentityLegacyRowServesStoredURL(t *testing.T) {
 		UpdatedAt:            time.Now().Add(-time.Minute),
 	}
 	calls := 0
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
@@ -317,7 +317,7 @@ func TestRehydratedIdentityDifferentReleaseStillRefused(t *testing.T) {
 		UpdatedAt: time.Now().Add(-time.Minute),
 	}
 	sawIdentity := false
-	h := NewPlaybackHandler(playback.NewSessionManager(0, 0), &churnIdentityFileResolver{byPath: map[string]*models.MediaFile{pinnedURI: owner}})
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), &churnIdentityFileResolver{byPath: map[string]*models.MediaFile{pinnedURI: owner}})
 	h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 		return "http://127.0.0.1:9/unused", nil
 	})
