@@ -2093,7 +2093,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if isIdentityHinter && skipLocalProvider {
 			continue
 		}
-		result, err := mp.GetMetadata(ctx, MetadataRequest{
+		metadataReq := MetadataRequest{
 			ProviderIDs:               accumulatedIDs,
 			ContentType:               contentType,
 			Language:                  req.Language,
@@ -2104,7 +2104,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			PrimarySidecarSearchPaths: primarySidecarSearchPaths,
 			GroupTitle:                groupTitle,
 			GroupYear:                 groupYear,
-		})
+		}
+		result, err := mp.GetMetadata(ctx, metadataReq)
 		if keepStoredValuesOnLocalReadError(req.Mode, err) {
 			return nil, fmt.Errorf("metadata: %s: %w", p.Slug(), err)
 		}
@@ -2114,6 +2115,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if err != nil {
 			if failure := req.unansweredLookup(p, "metadata", err); failure != nil {
 				return nil, failure
+			}
+			// DavyFlix: a 404 in the library language is not proof the ID is
+			// dead; see davyflixProviderIDAnswersInOtherLanguage.
+			if isProvider404(err) && s.davyflixProviderIDAnswersInOtherLanguage(ctx, mp, metadataReq, p.Slug()) {
+				continue
 			}
 			if handleProvider404(provider404s, accumulatedIDs, p.Slug(), err,
 				"content_id", req.ContentID,
@@ -2506,6 +2512,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			for providerID := range providerIDs {
 				staleValues.add(provider, providerID)
 			}
+		}
+		if req.Mode == ModeIdentify {
+			// DavyFlix: a manual Match resolves the stale IDs it confirmed.
+			s.davyflixDropMatchResolvedStaleIDs(ctx, followUpContentID, staleValues)
 		}
 		upsertStaleProviderIDValues(ctx, s.staleIDRepo, followUpContentID, staleValues)
 	}

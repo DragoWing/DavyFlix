@@ -230,3 +230,85 @@ func TestProcess_IdentifyKeepsUserSuppliedIDEvenIfRecordedStale(t *testing.T) {
 		t.Errorf("stale rows after successful explicit retry = %#v, want none", staleRows)
 	}
 }
+
+// languageOnly404Provider answers HTTP 404 in notIn and metadata in any other
+// language, like TVDB for a series without a translation in that language.
+type languageOnly404Provider struct {
+	slug     string
+	notIn    string
+	response *MetadataResult
+}
+
+func (p *languageOnly404Provider) Slug() string       { return p.slug }
+func (p *languageOnly404Provider) Name() string       { return p.slug }
+func (p *languageOnly404Provider) ForTypes() []string { return []string{"movie", "series"} }
+func (p *languageOnly404Provider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
+	if req.Language == p.notIn {
+		return nil, errors.New(p.slug + ": HTTP 404: translation not found")
+	}
+	return p.response, nil
+}
+
+// DavyFlix: a provider 404 that only holds in the library language must not
+// record a valid ID stale (TVDB without a Dutch translation).
+func TestProcess_DavyFlixLanguageOnly404KeepsProviderID(t *testing.T) {
+	h := newTestHarness()
+	ctx := context.Background()
+	_, staleRepo := seedProviderIdentity(t, h, &models.MediaItem{
+		ContentID: "series-tvdb-97051", Type: "series", Title: "Het Huis Anubis", Year: 2006, Status: "matched", TvdbID: "97051",
+	}, []string{"tvdb", "97051"}, []string{})
+
+	tvdb := &languageOnly404Provider{slug: "tvdb", notIn: "nl", response: &MetadataResult{
+		HasMetadata: true, Title: "The House of Anubis", ProviderIDs: map[string]string{"tvdb": "97051"},
+	}}
+	if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
+		ContentID: "series-tvdb-97051", Language: "nl", Mode: ModeScheduledRefresh,
+	}, []Provider{tvdb}); err != nil {
+		t.Fatalf("ProcessWithProviders: %v", err)
+	}
+	stale, err := staleRepo.GetByContentID(ctx, "series-tvdb-97051")
+	if err != nil {
+		t.Fatalf("get stale rows: %v", err)
+	}
+	if len(stale) != 0 {
+		t.Errorf("stale rows = %#v, want none for an ID the provider answers in English", stale)
+	}
+}
+
+// DavyFlix: a manual Match on an item whose stale ID is its own provider
+// anchor takes it off the Stale External IDs list, even when that provider
+// still fails during the match.
+func TestProcess_DavyFlixIdentifyClearsAnchoredStaleID(t *testing.T) {
+	h := newTestHarness()
+	ctx := context.Background()
+	_, staleRepo := seedProviderIdentity(t, h, &models.MediaItem{
+		ContentID: "series-tvdb-464881", Type: "series", Title: "Gumball", Year: 2025, Status: "matched", TvdbID: "464881",
+	}, []string{"tvdb", "464881"}, []string{"tvdb", "464881"})
+
+	tvdb := &notFoundMetadataProvider{slug: "tvdb"}
+	tmdb := &capturingMetadataProvider{response: &MetadataResult{
+		HasMetadata: true, Title: "The Wonderfully Weird World of Gumball",
+		ProviderIDs: map[string]string{testTMDBProvider: "250597", testTVDBProvider: "464881"},
+	}}
+	if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
+		ContentID:   "series-tvdb-464881",
+		ProviderIDs: map[string]string{"tmdb": "250597", "tvdb": "464881"},
+		Language:    "en",
+		Mode:        ModeIdentify,
+	}, []Provider{tvdb, tmdb}); err != nil {
+		t.Fatalf("ProcessWithProviders: %v", err)
+	}
+	stale, err := staleRepo.GetByContentID(ctx, "series-tvdb-464881")
+	if err != nil {
+		t.Fatalf("get stale rows: %v", err)
+	}
+	item, err := h.itemRepo.GetByID(ctx, "series-tvdb-464881")
+	if err != nil {
+		t.Fatalf("load item: %v", err)
+	}
+	for _, row := range stale {
+		if IsActionableStaleProviderID(item, row) {
+			t.Errorf("stale row %#v still on the admin list after a manual Match", row)
+		}
+	}
+}
