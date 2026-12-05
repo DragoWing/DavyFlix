@@ -2217,7 +2217,8 @@ func sameParentDomain(a, b string) bool {
 
 func newRestrictedRedirectHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
-		Timeout: timeout,
+		Timeout:   timeout,
+		Transport: providerTransport, // DavyFlix: shared keep-alive pool
 		CheckRedirect: func(request *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("too many redirects")
