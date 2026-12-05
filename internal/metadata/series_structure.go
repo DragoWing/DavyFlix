@@ -82,13 +82,17 @@ func mergeSeriesStructure(providers []providerStructure, episodeChain []string, 
 		if p.local || p == structure {
 			continue
 		}
-		for j, target := range bridgeEpisodes(structureEpisodes, p.episodes) {
+		bridged := bridgeEpisodes(structureEpisodes, p.episodes)
+		for j, target := range bridged {
 			// The structure provider's numbers stand: a fill-empty merge
 			// would take season 0 (specials) for an empty field.
 			season, number, contentID := target.SeasonNumber, target.EpisodeNumber, target.ContentID
 			mergeEpisodeInto(target, p.episodes[j], language)
 			target.SeasonNumber, target.EpisodeNumber, target.ContentID = season, number, contentID
 		}
+		// DavyFlix: the structure's numbered seasons take the real names
+		// (TMDB's "Murder House") the other provider has for them.
+		fillStructureSeasonNames(seasonResults, *p, bridged)
 	}
 	return flattenSeasonResults(seasonResults), flattenEpisodeResults(episodeResults), structureSlug
 }

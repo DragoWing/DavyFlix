@@ -610,6 +610,10 @@ type SeasonResult struct {
 	// customPoster is an admin's uploaded poster for an arranged season
 	// (applyCustomLayout); it replaces the provider's poster on the row.
 	customPoster *CustomSeasonPoster
+	// DavyFlix: titleFixed marks a title a layout set on purpose (the
+	// absolute layout's "Season 1", an arranged season's), which a numbered
+	// stand-in rule never treats as missing (davyflix_season_titles.go).
+	titleFixed bool
 }
 
 // EpisodeResult carries episode data from a provider.

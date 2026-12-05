@@ -218,6 +218,18 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   opgegeven; `not_found`/`failed` met een nieuwe provider-sleutel begint opnieuw.
 - `scripts/check-fork-invariants.sh` (check 16) en `TestDavyFlixHistoryExportRetryQueueDB` bewaken dit.
 
+## Echte seizoensnamen (DavyFlix-afwijking)
+
+- Een echte seizoensnaam (American Horror Story: "Murder House", "Asylum") wint altijd van een genummerde
+  vervanger ("Season 1", "Seizoen 1"): tussen providers, tegen de opgeslagen rij en de vertaalde rijen, ook
+  bij een fill-empty refresh. Een vervanger overschrijft nooit een echte naam. Met een vaste afleveringsvolgorde
+  krijgen de seizoenen van de structuurprovider (vaak TVDB) de namen van TMDB als de afleveringen hetzelfde
+  seizoen aanwijzen. Geeft TMDB in nl-NL alleen "Seizoen 1", dan haalt de taal-fallback de Engelse naam op.
+  Een bewust gezette titel (absolute layout, gearrangeerde seizoenen) blijft staan.
+- Code: `internal/metadata/davyflix_season_titles.go` en `titleutil.IsNumberedSeasonTitle`; bedrading in
+  `MergeSeasonResult`, `mergeSeriesStructure`, `language_fallback.go`, `accumulateSeasonResults` en
+  `applySeasonLocalization`. `scripts/check-fork-invariants.sh` (check 20) bewaakt dit na een sync.
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar

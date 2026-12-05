@@ -6,6 +6,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
 
 // These match metadata.FieldName and its siblings. Catalog cannot import
@@ -91,7 +92,11 @@ func applySeasonLocalization(season *models.Season, loc *models.SeasonLocalizati
 	}
 	// The markers describe this localization only, never a previous one.
 	localized.MachineTranslatedFields = nil
-	if loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) {
+	// DavyFlix: a numbered stand-in ("Seizoen 1") never hides the season's
+	// real name ("Murder House") on the base row.
+	standInOverName := titleutil.IsNumberedSeasonTitle(loc.Title, season.SeasonNumber) &&
+		strings.TrimSpace(season.Title) != "" && !titleutil.IsNumberedSeasonTitle(season.Title, season.SeasonNumber)
+	if loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) && !standInOverName {
 		localized.Title = loc.Title
 	}
 	if loc.Overview != "" && childOverviewApplies(season.LockedFields, loc.OverviewSource) {

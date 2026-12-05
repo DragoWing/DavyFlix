@@ -56,7 +56,7 @@ func applyAbsoluteLayout(seasons []SeasonResult, episodes []EpisodeResult) ([]Se
 		}
 	}
 	if len(regular) > 0 {
-		one := SeasonResult{SeasonNumber: 1, Title: fallbackSeasonTitle(1)}
+		one := SeasonResult{SeasonNumber: 1, Title: fallbackSeasonTitle(1), titleFixed: true} // DavyFlix: titleFixed
 		if first != nil {
 			one.ContentID = first.ContentID
 			one.AirDate = first.AirDate
@@ -609,9 +609,11 @@ func applyCustomLayout(seasons []SeasonResult, episodes []EpisodeResult, structu
 		season.SeasonNumber = custom.Number
 		if custom.Title != "" {
 			season.Title = custom.Title
+			season.titleFixed = true // DavyFlix: an admin's name stands
 		}
 		if strings.TrimSpace(season.Title) == "" {
 			season.Title = fallbackSeasonTitle(custom.Number)
+			season.titleFixed = true // DavyFlix: the arrangement names it
 		}
 		if custom.Overview != "" {
 			season.Overview = custom.Overview
