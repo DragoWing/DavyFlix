@@ -13,7 +13,7 @@ import { playerV2 } from "../player-v2";
 import type { PlayerSubtitleInfo } from "../types";
 import { subtitleLanguageCode } from "../utils/davyflixPreferredSubtitle";
 
-export const AUTO_SUBTITLE_ADDED = "Ondertitel in je voorkeurstaal automatisch toegevoegd.";
+const AUTO_SUBTITLE_ADDED = "Ondertitel in je voorkeurstaal automatisch toegevoegd.";
 /** Wait for the track inventory to settle before deciding a search is needed. */
 const AUTO_SEARCH_DELAY_MS = 3000;
 

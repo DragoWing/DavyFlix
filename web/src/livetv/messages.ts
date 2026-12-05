@@ -109,7 +109,7 @@ const en = {
   "settings.updated": "Last changed {date}",
 } as const;
 
-export type LiveTvTextKey = keyof typeof en;
+type LiveTvTextKey = keyof typeof en;
 
 const nl: Record<LiveTvTextKey, string> = {
   "nav.liveTv": "Live TV",
@@ -214,7 +214,7 @@ const nl: Record<LiveTvTextKey, string> = {
   "settings.updated": "Laatst gewijzigd {date}",
 };
 
-export type LiveTvText = (key: LiveTvTextKey, values?: Record<string, string | number>) => string;
+type LiveTvText = (key: LiveTvTextKey, values?: Record<string, string | number>) => string;
 
 function format(template: string, values?: Record<string, string | number>): string {
   if (!values) return template;

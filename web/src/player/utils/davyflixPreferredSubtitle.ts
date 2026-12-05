@@ -55,7 +55,7 @@ interface ReleaseTags {
 }
 
 /** Reads source, release group and resolution from a release or file name. */
-export function releaseTags(name: string | null | undefined): ReleaseTags {
+function releaseTags(name: string | null | undefined): ReleaseTags {
   const raw = (name ?? "").trim();
   const base = raw
     .replace(/^.*[\\/]/, "")
@@ -128,7 +128,7 @@ export function refinePreferredMatch(
   return best.index;
 }
 
-export interface PreferredSubtitleUpgradeInput {
+interface PreferredSubtitleUpgradeInput {
   tracks: PlayerSubtitleInfo[];
   activeIndex: number | null;
   preferredLanguage: string | null | undefined;

@@ -8,10 +8,9 @@ import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 export type IptvSource = V2Result<"GET /api/v2/iptv/source">;
 export type IptvSourceUpdate = V2Body<"PUT /api/v2/iptv/source">;
 export type IptvTestResult = V2Result<"POST /api/v2/iptv/source/test">;
-export type IptvCategories = V2Result<"GET /api/v2/iptv/categories">;
 export type IptvChannel = V2Result<"GET /api/v2/iptv/channels">["items"][number];
 export type IptvProgramme = NonNullable<IptvChannel["now"]>;
-export type IptvGuide = V2Result<"GET /api/v2/iptv/guide">;
+type IptvGuide = V2Result<"GET /api/v2/iptv/guide">;
 export type IptvStream = V2Result<"GET /api/v2/iptv/channels/{channel_id}/stream">;
 
 /** Lineups and guides change slowly; the server caches them for an hour or more. */
@@ -25,7 +24,7 @@ function useProfileKey(): string {
   return useCurrentProfile().profile?.id ?? "";
 }
 
-export const liveTvKeys = {
+const liveTvKeys = {
   all: (profile: string) => ["livetv", profile] as const,
   source: (profile: string) => ["livetv", profile, "source"] as const,
   categories: (profile: string) => ["livetv", profile, "categories"] as const,
@@ -81,7 +80,7 @@ export function useIptvChannels(enabled: boolean) {
 /** The guide endpoint takes at most 300 channels; smaller chunks load and cache independently. */
 const GUIDE_CHUNK = 100;
 
-export interface IptvGuideRows {
+interface IptvGuideRows {
   /** Programmes per channel id, for the chunks that have loaded. */
   rows: Map<string, IptvProgramme[]>;
   /** Channel ids whose guide has loaded (possibly empty). */
