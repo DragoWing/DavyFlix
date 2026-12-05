@@ -25,7 +25,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
@@ -336,7 +336,7 @@ func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r
 	defer c.mutations.Release(1)
 	objectKey := c.prefixedKey(key)
 
-	input := &s3.PutObjectInput{
+	input := &transfermanager.UploadObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(objectKey),
 		Body:   r,
@@ -347,11 +347,16 @@ func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r
 		input.ContentType = aws.String(ct)
 	}
 
-	uploader := manager.NewUploader(c.s3Client, func(u *manager.Uploader) { //nolint:staticcheck // upstream uploader; migration to transfermanager tracked separately
-		u.PartSize = partSize
-		u.Concurrency = 1
+	// One part in memory at a time, and a body that fits in one part goes up
+	// as a single PutObject, as with the old manager.Uploader.
+	uploader := transfermanager.New(c.s3Client, func(o *transfermanager.Options) {
+		o.PartSizeBytes = partSize
+		o.MultipartUploadThreshold = partSize
+		o.MaxUploadParts = MaxUploadParts
+		o.Concurrency = 1
+		o.RequestChecksumCalculation = c.s3Client.Options().RequestChecksumCalculation
 	})
-	if _, err := uploader.Upload(ctx, input); err != nil { //nolint:staticcheck // upstream uploader; migration to transfermanager tracked separately
+	if _, err := uploader.UploadObject(ctx, input); err != nil {
 		return fmt.Errorf("s3 PutObject stream %s/%s: %w", bucket, key, err)
 	}
 
