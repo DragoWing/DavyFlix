@@ -29,7 +29,7 @@ func BenchmarkDavyFlixProviderTransport(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			var conns atomic.Int64
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(2 * time.Millisecond)
+				time.Sleep(2 * time.Millisecond) //nolint:forbidigo // simulated addon latency so the listings overlap
 				_, _ = io.WriteString(w, `{"streams":[]}`)
 			}))
 			server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
@@ -40,8 +40,8 @@ func BenchmarkDavyFlixProviderTransport(b *testing.B) {
 			server.StartTLS()
 			defer server.Close()
 			transport := tc.transport()
-			transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // test server
-			transport.ForceAttemptHTTP2 = false                               // httptest TLS server speaks HTTP/1.1 here
+			transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+			transport.ForceAttemptHTTP2 = false // httptest TLS server speaks HTTP/1.1 here
 			client := &http.Client{Transport: transport}
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {

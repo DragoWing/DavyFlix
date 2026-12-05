@@ -37,6 +37,6 @@ func newProviderTransport() *http.Transport {
 	transport.MaxIdleConnsPerHost = providerMaxIdleConnsPerHost
 	transport.IdleConnTimeout = providerIdleConnTimeout
 	transport.TLSHandshakeTimeout = 10 * time.Second
-	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12} //nolint:gosec // secure minimum; ServerName is populated by net/http.
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	return transport
 }
