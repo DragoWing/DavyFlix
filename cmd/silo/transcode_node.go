@@ -125,6 +125,18 @@ func loopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// warnTranscodeNodeEnv logs the variables a node ignores and a core URL
+// that is reached over plain HTTP.
+func warnTranscodeNodeEnv(env transcodeNodeEnv) {
+	if len(env.ignored) > 0 {
+		slog.Warn("transcode nodes ignore these variables; the main server supplies their configuration", "variables", env.ignored)
+	}
+	if env.insecureCoreURL {
+		slog.Warn("this node reaches the main server over plain HTTP: it takes its FFmpeg path, directories and input paths from the answers, "+
+			"so the network between them must be trusted, or the URL must use HTTPS", "core_url", env.coreURL)
+	}
+}
+
 // runTranscodeNode runs this process as a transcode node. It reads no
 // settings, holds no database, Redis, cipher, shared secret or event bus, and
 // takes its configuration, playback authority and sources from the core
@@ -136,13 +148,7 @@ func runTranscodeNode() {
 		slog.Error("transcode node cannot start", "error", err)
 		os.Exit(1)
 	}
-	if len(env.ignored) > 0 {
-		slog.Warn("transcode nodes ignore these variables; the main server supplies their configuration", "variables", env.ignored)
-	}
-	if env.insecureCoreURL {
-		slog.Warn("this node reaches the main server over plain HTTP: it takes its FFmpeg path, directories and input paths from the answers, "+
-			"so the network between them must be trusted, or the URL must use HTTPS", "core_url", env.coreURL)
-	}
+	warnTranscodeNodeEnv(env)
 	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
 	if err != nil {
 		slog.Error("transcode node cannot start", "error", err)
