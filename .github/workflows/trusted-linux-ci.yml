@@ -474,6 +474,11 @@ jobs:
       - name: Run Go lint
         shell: bash
         env:
+          # A full-tree run (go.mod, a workflow or a deleted Go file changed)
+          # peaked at 12 GB and the 16 GB runner killed the job. A soft memory
+          # limit with more frequent GC keeps it near 8 GB at the same speed.
+          GOGC: "50"
+          GOMEMLIMIT: 8GiB
           LINT_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || format('origin/{0}', github.event.repository.default_branch) }}
           LINT_BASE_MODE: ${{ github.event_name == 'pull_request' && 'pr-merge' || github.event_name == 'push' && 'revision' || 'merge-base' }}
           LINT_CHANGED_TARGET_REF: ${{ format('origin/{0}', github.event.repository.default_branch) }}

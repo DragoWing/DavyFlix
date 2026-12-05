@@ -25,7 +25,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodeconfig"
-	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -34,12 +33,6 @@ import (
 )
 
 const testSecret = "node-reconstruct-test-secret"
-
-type allowInputPaths struct{}
-
-func (allowInputPaths) Allowed(context.Context, string) (bool, error) {
-	return true, nil
-}
 
 type blockingSessionTracker struct {
 	trackStarted  chan struct{}
@@ -80,38 +73,6 @@ type blockingResponseWriter struct {
 	writeStarted chan struct{}
 	releaseWrite chan struct{}
 	startOnce    sync.Once
-}
-
-type abortableBlockingResponseWriter struct {
-	header          http.Header
-	writeStarted    chan struct{}
-	deadlineExpired chan struct{}
-	startOnce       sync.Once
-	expireOnce      sync.Once
-}
-
-func newAbortableBlockingResponseWriter() *abortableBlockingResponseWriter {
-	return &abortableBlockingResponseWriter{
-		header:          make(http.Header),
-		writeStarted:    make(chan struct{}),
-		deadlineExpired: make(chan struct{}),
-	}
-}
-
-func (w *abortableBlockingResponseWriter) Header() http.Header { return w.header }
-func (*abortableBlockingResponseWriter) WriteHeader(int)       {}
-
-func (w *abortableBlockingResponseWriter) Write([]byte) (int, error) {
-	w.startOnce.Do(func() { close(w.writeStarted) })
-	<-w.deadlineExpired
-	return 0, os.ErrDeadlineExceeded
-}
-
-func (w *abortableBlockingResponseWriter) SetWriteDeadline(deadline time.Time) error {
-	if !deadline.After(time.Now()) {
-		w.expireOnce.Do(func() { close(w.deadlineExpired) })
-	}
-	return nil
 }
 
 func newBlockingResponseWriter() *blockingResponseWriter {
@@ -357,31 +318,6 @@ func startRegisteredSession(t *testing.T, server *Server, request TranscodeStart
 	}
 	t.Cleanup(func() { _ = session.CloseProcess() })
 	return recorder, session
-}
-
-// progressiveRemuxClaims is a stream token for a progressive remux that node 11
-// executes.
-func progressiveRemuxClaims(sessionID, mediaPath, transportID string) streamtoken.Claims {
-	return streamtoken.Claims{
-		SessionID: sessionID, MediaPath: mediaPath, PlayMethod: string(playback.PlayRemux),
-		TranscodeNode: "http://node", TranscodeTransportID: transportID,
-		RoutingWorkload: string(noderouting.WorkloadRemux), RoutingExecution: string(noderouting.ExecutionTranscode),
-		RoutingExecutionNodeID: 11, RoutingEgress: string(noderouting.EgressProxy),
-	}
-}
-
-// remuxRequest is a progressive remux request for the claims' transport that
-// carries the signed claims as its stream token.
-func remuxRequest(t *testing.T, method string, claims streamtoken.Claims) *http.Request {
-	t.Helper()
-	token, err := streamtoken.Sign(claims, testSecret, time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	request := withNodeRouteParams(httptest.NewRequest(method, "/remux/"+claims.TranscodeTransportID, nil),
-		map[string]string{"session_id": claims.TranscodeTransportID})
-	request.Header.Set("X-Silo-Stream-Token", token)
-	return request
 }
 
 func stopRequest(id string) *http.Request {
@@ -1638,58 +1574,6 @@ func TestReconstructionEndpointsClassifyExecutorDiscoveryFailure(t *testing.T) {
 			}
 		})
 	}
-}
-
-// stubRecipeStore is a recipeStore for the jellycompat node-restart fetch path.
-type stubRecipeStore struct {
-	card            *playback.RecipeCard
-	ok              bool
-	hits            int
-	deletes         []string
-	revokedNodes    []string
-	revokedNodeIDs  []int
-	delErr          error
-	revokeErr       error
-	revokeErrs      map[string]error
-	revokeNodeIDErr error
-	getHit          chan struct{}
-}
-
-func (s *stubRecipeStore) Get(context.Context, string) (*playback.RecipeCard, bool) {
-	s.hits++
-	if s.getHit != nil {
-		select {
-		case s.getHit <- struct{}{}:
-		default:
-		}
-	}
-	return s.card, s.ok
-}
-
-func (s *stubRecipeStore) DeleteUnlessMoved(_ context.Context, sessionID string, executor playback.RecipeExecutor) (bool, error) {
-	if s.card != nil && executor.NamesAnotherNode(*s.card) {
-		return true, nil
-	}
-	s.deletes = append(s.deletes, sessionID)
-	if s.delErr != nil {
-		return false, s.delErr
-	}
-	s.card = nil
-	s.ok = false
-	return false, nil
-}
-
-func (s *stubRecipeStore) RevokeNode(_ context.Context, nodeURL string) error {
-	s.revokedNodes = append(s.revokedNodes, nodeURL)
-	if err := s.revokeErrs[nodeURL]; err != nil {
-		return err
-	}
-	return s.revokeErr
-}
-
-func (s *stubRecipeStore) RevokeNodeID(_ context.Context, nodeID int) error {
-	s.revokedNodeIDs = append(s.revokedNodeIDs, nodeID)
-	return s.revokeNodeIDErr
 }
 
 // nativeTransportCard is the shape central stores for a header-authenticated
