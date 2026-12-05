@@ -115,6 +115,11 @@ lists and default selection; a viewer's explicit selection or display-sort overr
 still wins. Local files retain their existing positions. Indexer release ranking is
 unaffected.
 
+DavyFlix: the profile's preferred audio language ranks ahead of every order
+above, provider order included: automatic selection and the default version
+put a release carrying that language first. See "Audiotaal bij
+AIOStreams-streams" in CLAUDE.md.
+
 ## Indexer-only releases
 
 A title can exist at the indexers before the streaming provider has cached it.
