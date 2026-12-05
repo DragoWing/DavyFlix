@@ -3014,6 +3014,8 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	// only. A forced relist, a pending exclusion, or a row the catalog indicted
 	// each need the provider's current answer, and a cached set could mask a
 	// vanished release or the rotation sibling those paths are looking for.
+	// DavyFlix: a neutral (automatic) start, before a cached listing marks it as named.
+	davyFlixNeutralStart := noResult
 	concreteCacheEligible := !noResult && !forceRelist && !exclusionPending && !requestedRowUnusable
 	switch {
 	case h.BestResultCache == nil:
@@ -3246,6 +3248,11 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	// only behavior, so this only ever promotes a probed sibling over a stub.
 	if (noResult || needsProbeVerification) && !options.sessionBound && !options.explicitSelection && len(candidates) > 1 {
 		candidates = h.preferProbedVirtualCandidates(stagingCtx, candidates, file, file.VirtualOwnerInstallationID)
+	}
+	// DavyFlix: an automatic start plays a stream in the profile's preferred
+	// audio language first (davyflix_virtual_audio_language.go).
+	if davyFlixNeutralStart && !options.sessionBound && !options.explicitSelection && len(candidates) > 1 {
+		candidates = h.preferVirtualAudioLanguageForStart(stagingCtx, userID, profileID, requestDeviceID(r), file, candidates)
 	}
 	if len(candidates) > maxAttempts {
 		candidates = candidates[:maxAttempts]

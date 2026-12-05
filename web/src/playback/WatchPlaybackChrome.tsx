@@ -708,6 +708,8 @@ function WatchPlaybackHostContent() {
         : SETTING_KEYS.PLAYBACK_AUTO_SKIP_INTRO,
       SETTING_KEYS.PLAYBACK_AUTO_SKIP_RECAP,
       SETTING_KEYS.PLAYBACK_AUTO_PLAY_NEXT_PREVIEW,
+      // DavyFlix: subtitles in this language when no dub plays.
+      SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
       // The resolution cap, which the quality picker writes canonically and
       // no longer mirrors into the profile column playback used to read.
       SETTING_KEYS.PLAYBACK_PREFERRED_QUALITY,
@@ -1435,6 +1437,12 @@ function WatchPlaybackHostContent() {
           autoPlayNextPreview={autoPlayNextPreview}
           canEditMarkers={canEditMarkers}
           playbackRequestKey={requestKeyValue}
+          audioLanguagePreference={
+            (effectivePlaybackSettings?.[SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE]?.value as
+              | string
+              | null
+              | undefined) ?? null
+          }
           onNavigateEpisode={handleNavigateEpisode}
           onEnded={handleEnded}
           onRequestedVersionChange={handleRequestedVersionChange}

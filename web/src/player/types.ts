@@ -488,6 +488,8 @@ export interface WatchPageProps {
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   /** The viewer's profile subtitle language, used to rank auto-selection. */
   profileLanguage?: string | null;
+  /** DavyFlix: the profile's playback.audio_language, for subtitles when no dub plays. */
+  audioLanguagePreference?: string | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
   intro: PlayerMarkerRange | null;

@@ -116,6 +116,7 @@ import {
 } from "../utils/davyflixPreferredSubtitle";
 import { AI_DUTCH_AUTO_STARTED, DUTCH, startAutoDutchAiSubtitles } from "./davyflixAiSubtitles";
 import { useAutoSubtitleFetch } from "./davyflixAutoSubtitles";
+import { audioFallbackSubtitleLanguage } from "../utils/davyflixAudioFallbackSubtitle";
 import { buildWarmTransportRouteKey } from "../utils/warmTransport";
 import {
   markerOccurrenceAtTime,
@@ -334,6 +335,8 @@ interface VideoPlayerProps {
   onRestartPlayback?: (autoplayIntent?: boolean) => void;
   onExpediteReconnect?: () => void;
   profileLanguage?: string | null;
+  /** DavyFlix: the profile's playback.audio_language, for subtitles when no dub plays. */
+  audioLanguagePreference?: string | null;
   audioInventoryProvisional?: boolean;
   subtitleInventoryProvisional?: boolean;
   inventoryPending?: boolean;
@@ -789,6 +792,7 @@ export function VideoPlayer({
   subtitleMode,
   showForcedSubtitles,
   profileLanguage,
+  audioLanguagePreference,
   intro,
   introSkipMode = "ask",
   showMarkerConfidence = false,
@@ -6460,6 +6464,17 @@ export function VideoPlayer({
     sessionId,
   ]);
 
+  // DavyFlix: no stream in the profile's audio language plays, so the
+  // automatic subtitles below use that language when the profile sets no
+  // subtitle language of its own (davyflixAudioFallbackSubtitle).
+  const davyflixSubtitleTarget = audioFallbackSubtitleLanguage({
+    subtitleLanguage: preferredSubtitleLanguage,
+    audioPreference: audioLanguagePreference,
+    playingAudioLanguage:
+      (activeAudioIndex != null ? audioTracks[activeAudioIndex]?.language?.trim() : null) ||
+      resolveVersionAudioLanguage(selectedVersion, activeAudioIndex),
+  });
+
   // DavyFlix: a subtitle in the preferred language that arrives after start
   // (external or downloaded, or a virtual stream's inventory that grows once
   // the source resolves) replaces an automatic pick in another language.
@@ -6472,7 +6487,7 @@ export function VideoPlayer({
     const upgrade = preferredSubtitleUpgrade({
       tracks: effectiveSubtitleTracks,
       activeIndex: activeSubtitleIndex,
-      preferredLanguage: preferredSubtitleLanguage,
+      preferredLanguage: davyflixSubtitleTarget,
       mode: normalizeSubtitleMode(subtitleMode),
       audioLanguage: audioLang,
       viewerChose: viewerChoseSubtitleRef.current,
@@ -6484,7 +6499,7 @@ export function VideoPlayer({
   }, [
     activeSubtitleIndex,
     effectiveSubtitleTracks,
-    preferredSubtitleLanguage,
+    davyflixSubtitleTarget,
     subtitleMode,
     audioTracks,
     activeAudioIndex,
@@ -6501,7 +6516,7 @@ export function VideoPlayer({
     tracks: effectiveSubtitleTracks,
     failedTracks: failedSubtitleIndexes,
     preferredLanguage:
-      normalizeSubtitleMode(subtitleMode) === "off" ? null : preferredSubtitleLanguage,
+      normalizeSubtitleMode(subtitleMode) === "off" ? null : davyflixSubtitleTarget,
     ready: isPlayerReady && !isDetached && !inventoryPending && !subtitleInventoryProvisional,
     onDownloaded: (subtitle) => {
       if (subtitle) subtitleSync.remember(subtitle);
@@ -6513,7 +6528,7 @@ export function VideoPlayer({
         !playerConfig ||
         !activeFileId ||
         subtitleSelectionWasManualOffRef.current ||
-        subtitleLanguageCode(preferredSubtitleLanguage) !== DUTCH
+        subtitleLanguageCode(davyflixSubtitleTarget) !== DUTCH
       ) {
         return;
       }

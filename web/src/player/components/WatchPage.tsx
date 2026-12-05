@@ -346,6 +346,7 @@ function WatchPagePlayer({
   subtitleMode,
   showForcedSubtitles,
   profileLanguage,
+  audioLanguagePreference,
   introSkipMode,
   autoSkipRecap,
   autoPlayNextPreview,
@@ -1719,6 +1720,7 @@ function WatchPagePlayer({
         subtitleMode={session.initialSubtitleError ? "off" : subtitleMode}
         showForcedSubtitles={session.initialSubtitleError ? false : showForcedSubtitles}
         profileLanguage={profileLanguage}
+        audioLanguagePreference={audioLanguagePreference}
         intro={activeMarkers.intro}
         introSkipMode={introSkipMode}
         credits={activeMarkers.credits}

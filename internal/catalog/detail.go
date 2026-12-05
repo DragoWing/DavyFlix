@@ -597,7 +597,9 @@ type PersonCredit struct {
 
 // FileVersion represents a single file version available for playback.
 type FileVersion struct {
-	providerOrder            *int
+	providerOrder *int
+	// DavyFlix: rank for the preferred audio language (davyflix_audio_language_versions.go).
+	audioLanguageRank        *int
 	FileID                   int       `json:"file_id"`
 	FileName                 string    `json:"file_name,omitempty"`
 	FilePath                 string    `json:"file_path,omitempty"`
@@ -5444,6 +5446,9 @@ func (s *DetailService) buildPlaybackInfoWith(
 		applyVirtualCandidateScores(versions, candidateScores[0])
 		preserveProviderVersionOrder(versions)
 	}
+	// DavyFlix: default to a version in the profile's preferred audio language.
+	s.attachAudioLanguageRanks(ctx, versions, files, audioResolver)
+	preferAudioLanguageVersionOrder(versions)
 
 	s.markTrickplay(ctx, versions, availability)
 	variants := buildPlaybackVariants(versions, filter.SelectedFileID)
@@ -5631,6 +5636,8 @@ func sortFileVersions(versions []FileVersion) {
 		return a.FileSize > b.FileSize
 	})
 	preserveProviderVersionOrder(versions)
+	// DavyFlix: the preferred audio language comes first among virtual versions.
+	preferAudioLanguageVersionOrder(versions)
 }
 
 // preserveProviderVersionOrder reorders only provider rows, leaving local and

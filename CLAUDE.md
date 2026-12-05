@@ -100,6 +100,29 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   track, ook als er al een NL-download is. API: `translate` met `source_index` -1 laat de server de
   bron kiezen (embedded eerst), bedoeld voor de Android-apps.
 
+## Audiotaal bij AIOStreams-streams (DavyFlix-afwijking)
+
+- Automatische keuze volgt `playback.audio_language` van het profiel (serie-, bibliotheek-, apparaat- en
+  profielniveau; "origineel" wordt de originele taal van de titel). Een stream met die taal gaat voor, dan
+  MULTI/dual-audio zonder talenlijst, dan streams zonder taalinfo, dan streams in alleen andere talen; binnen
+  dezelfde rang blijft de bestaande volgorde (kwaliteit, apparaat, probe, geaccepteerd vóór afgewezen). Dit gaat
+  ook vóór `server-order` en custom-format-rejects.
+- Herkenning: `internal/virtuallibrary/stream/davyflix_audio_language.go` (`PreferredAudioLanguageRank`) leest de
+  gestructureerde talen (AIOStreams `streamData.parsedFile.languages` bij `PROVIDE_STREAM_DATA=true`, de
+  geparste `AudioLanguages`, gedeclareerde of geprobede audiosporen) en de streamtekst: namen (German/Deutsch),
+  codes (GER/DEU, hoofdletter-DE), vlaggen en "DL" (Duits). Een taal naast een ondertitelwoord ("NL subs",
+  "💬 Dutch") telt niet als audio; WEB-DL is geen taal.
+- Plekken: de standaardversie op de detailpagina (`internal/catalog/davyflix_audio_language_versions.go`, haak in
+  `buildPlaybackInfoWith` en `sortFileVersions`; clients spelen die versie als de kijker niets kiest) en een
+  neutrale start (`internal/api/handlers/davyflix_virtual_audio_language.go`, haak in
+  `resolveVirtualPlaybackSource`). Een keuze van de kijker en een sessiebinding blijven staan.
+- Het audiospoor zelf kiest de bestaande `SelectAudioTrack` bij de start.
+- Geen stream in die taal: de volgorde blijft zoals hij was (beste originele release) en de webspeler zoekt
+  ondertitels in de audiotaal als het profiel zelf geen ondertiteltaal heeft
+  (`web/src/player/utils/davyflixAudioFallbackSubtitle.ts`, via `audioLanguagePreference` van
+  `WatchPlaybackChrome` naar `VideoPlayer`); voor Nederlands volgt daarna het AI-vangnet. De Android-apps doen
+  hetzelfde.
+
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
 - Roots `virtual://movies` en `virtual://series` (ook `virtual:/…` na `filepath.Clean`) zijn geen

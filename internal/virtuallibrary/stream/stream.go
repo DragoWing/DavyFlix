@@ -135,6 +135,9 @@ type StreamCandidate struct {
 	// recomputed on every resolve/list and carried through device ranking so a
 	// rejected candidate can never be promoted to the front by device fit.
 	CustomFormatRejected bool `json:"-"`
+	// DavyFlix: AIOStreams' own parsed release data, when the instance sends
+	// it (PROVIDE_STREAM_DATA=true). See davyflix_audio_language.go.
+	StreamData *DavyFlixStreamData `json:"streamData,omitempty"`
 }
 
 // ParseStreamDetails fills Resolution, CodecVideo, CodecAudio, HasAtmos, HDR,
@@ -609,6 +612,8 @@ func ParseStreamMetadata(s *StreamCandidate) {
 		s.IsDualAudio = true
 		s.IsMultiAudio = true
 	}
+	// DavyFlix: languages AIOStreams parsed itself (streamData.parsedFile).
+	mergeStreamDataLanguages(s)
 
 	// Subtitle languages: only parse when the release text actually carries a
 	// subtitle marker (an extension, the "subtitles" word, or a forced/HI
