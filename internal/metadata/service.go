@@ -5432,7 +5432,11 @@ func accumulateSeasonResults(accumulator map[int]*SeasonResult, seasons []Season
 			continue
 		}
 
-		preferRequestedLanguageText(&existing.Title, &existing.TitleLanguage, season.Title, season.TitleLanguage, language)
+		// DavyFlix: a numbered stand-in in the requested language does not
+		// replace a real season name in another language.
+		if !isSeasonTitleStandIn(season.Title, season.SeasonNumber) || isSeasonTitleStandIn(existing.Title, existing.SeasonNumber) {
+			preferRequestedLanguageText(&existing.Title, &existing.TitleLanguage, season.Title, season.TitleLanguage, language)
+		}
 		preferRequestedLanguageText(&existing.Overview, &existing.OverviewLanguage, season.Overview, season.OverviewLanguage, language)
 		preferLocalSeasonPoster(existing, &season)
 		MergeSeasonResult(&season, existing, MergeFillEmpty)
@@ -5666,7 +5670,8 @@ func buildSeasonLocalizationRecord(
 		season.PosterPath, season.PosterThumbhash = season.remotePosterPath, season.remotePosterThumbhash
 	}
 
-	mergeScalar(&loc.Title, season.Title, mergeMode)
+	// DavyFlix: a real season name beats a numbered stand-in either way.
+	mergeSeasonTitleText(&loc.Title, season.Title, season.titleFixed, season.SeasonNumber, mergeMode)
 	mergeScalar(&loc.Overview, season.Overview, mergeMode)
 	mergeScalar(&loc.PosterPath, season.PosterPath, mergeMode)
 	if isCachedImagePath(loc.PosterPath) && loc.PosterPath == previousPosterPath {

@@ -231,7 +231,8 @@ func canonicalMetadataLanguage(req ProcessRequest, existing *models.MediaItem, l
 // requested.
 func childGaps(seasons []SeasonResult, episodes []EpisodeResult, requested string) (seasonGaps []SeasonResult, episodeGaps []EpisodeResult) {
 	for _, season := range seasons {
-		if textMissing(season.Title, season.TitleLanguage, requested) || textMissing(season.Overview, season.OverviewLanguage, requested) {
+		// DavyFlix: a numbered season stand-in is a gap (seasonTitleMissing).
+		if seasonTitleMissing(season, requested) || textMissing(season.Overview, season.OverviewLanguage, requested) {
 			seasonGaps = append(seasonGaps, season)
 		}
 	}
@@ -258,8 +259,10 @@ func (f *fallbackText) blockingStoredText(text string, number int) string {
 func (f *fallbackText) fetchedChildGaps(seasonGaps []SeasonResult, episodeGaps []EpisodeResult, requested string) (seasonGap bool, episodeSeasons []int) {
 	for _, season := range seasonGaps {
 		stored, storedRow := f.storedSeasons[season.SeasonNumber]
-		if f.policy.fetches(textMissing(season.Title, season.TitleLanguage, requested), season.Title,
-			f.blockingStoredText(stored.Title, season.SeasonNumber), storedRow) ||
+		// DavyFlix: a stored stand-in never blocks the fetch; the merge
+		// replaces it with a real name even when it fills only empty fields.
+		if f.policy.fetches(seasonTitleMissing(season, requested), season.Title,
+			realStoredSeasonTitle(stored.Title, season.SeasonNumber), storedRow) ||
 			f.policy.fetches(textMissing(season.Overview, season.OverviewLanguage, requested), season.Overview,
 				strings.TrimSpace(stored.Overview), storedRow) {
 			seasonGap = true
@@ -510,7 +513,8 @@ func fetchFallbackSeasons(ctx context.Context, chain []Provider, providerIDs map
 func collectFallbackSeasons(out map[int]SeasonResult, seasons []SeasonResult, language string) {
 	for _, season := range seasons {
 		found := out[season.SeasonNumber]
-		if found.Title == "" && !textMissing(season.Title, season.TitleLanguage, language) {
+		// DavyFlix: a numbered stand-in is no fallback name.
+		if found.Title == "" && !seasonTitleMissing(season, language) {
 			found.Title = season.Title
 		}
 		if found.Overview == "" && !isForeignText(season.Overview, season.OverviewLanguage, language) {
@@ -688,8 +692,9 @@ func (f *fallbackText) applyToChildren(seasons []SeasonResult, episodes []Episod
 		if keep {
 			stored = f.storedSeasons[season.SeasonNumber]
 		}
-		fillChildText(&season.Title, &season.TitleLanguage, textMissing(season.Title, season.TitleLanguage, requested),
-			found.Title, realStoredText(stored.Title, season.SeasonNumber), f.language)
+		// DavyFlix: numbered season stand-ins count as missing.
+		fillChildText(&season.Title, &season.TitleLanguage, seasonTitleMissing(*season, requested),
+			found.Title, realStoredSeasonTitle(stored.Title, season.SeasonNumber), f.language)
 		fillChildText(&season.Overview, &season.OverviewLanguage, textMissing(season.Overview, season.OverviewLanguage, requested),
 			found.Overview, stored.Overview, f.language)
 	}

@@ -308,6 +308,20 @@ else
   reject "light transcode node wiring missing (cmd/silo/transcode_node.go, internal/api/davyflix_node_routes.go)"
 fi
 
+# 20. Real season names (American Horror Story's "Murder House") win over
+# numbered stand-ins ("Season 1", "Seizoen 1") in every season merge, the
+# structure provider's seasons take another provider's names, and a stand-in
+# localization never hides a real base-row name.
+if grep -q 'mergeSeasonTitle(source, target, mode)' internal/metadata/merge.go \
+  && grep -q 'fillStructureSeasonNames(' internal/metadata/series_structure.go \
+  && grep -q 'seasonTitleMissing(' internal/metadata/language_fallback.go \
+  && grep -q 'mergeSeasonTitleText(&loc.Title' internal/metadata/service.go \
+  && grep -q 'titleutil.IsNumberedSeasonTitle(loc.Title' internal/catalog/localize.go; then
+  pass "real season names beat numbered stand-ins"
+else
+  reject "season name wiring missing (internal/metadata/davyflix_season_titles.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

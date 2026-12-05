@@ -198,7 +198,8 @@ func MergeSeasonResult(source, target *SeasonResult, mode MergeMode) {
 
 	mergeScalar(&target.ContentID, source.ContentID, mode)
 	mergeInt(&target.SeasonNumber, source.SeasonNumber, mode)
-	mergeScalar(&target.Title, source.Title, mode)
+	// DavyFlix: a real season name beats a numbered stand-in either way.
+	mergeSeasonTitle(source, target, mode)
 	mergeScalar(&target.Overview, source.Overview, mode)
 	mergeScalar(&target.AirDate, source.AirDate, mode)
 	mergeScalar(&target.PosterPath, source.PosterPath, mode)
