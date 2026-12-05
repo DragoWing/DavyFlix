@@ -94,9 +94,9 @@ func applySeasonLocalization(season *models.Season, loc *models.SeasonLocalizati
 	localized.MachineTranslatedFields = nil
 	// DavyFlix: a numbered stand-in ("Seizoen 1") never hides the season's
 	// real name ("Murder House") on the base row.
-	if loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) &&
-		!(titleutil.IsNumberedSeasonTitle(loc.Title, season.SeasonNumber) &&
-			strings.TrimSpace(season.Title) != "" && !titleutil.IsNumberedSeasonTitle(season.Title, season.SeasonNumber)) {
+	standInOverName := titleutil.IsNumberedSeasonTitle(loc.Title, season.SeasonNumber) &&
+		strings.TrimSpace(season.Title) != "" && !titleutil.IsNumberedSeasonTitle(season.Title, season.SeasonNumber)
+	if loc.Title != "" && !slices.Contains(season.LockedFields, fieldNameLocked) && !standInOverName {
 		localized.Title = loc.Title
 	}
 	if loc.Overview != "" && childOverviewApplies(season.LockedFields, loc.OverviewSource) {
