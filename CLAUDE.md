@@ -229,6 +229,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Code: `internal/metadata/davyflix_season_titles.go` en `titleutil.IsNumberedSeasonTitle`; bedrading in
   `MergeSeasonResult`, `mergeSeriesStructure`, `language_fallback.go`, `accumulateSeasonResults` en
   `applySeasonLocalization`. `scripts/check-fork-invariants.sh` (check 20) bewaakt dit na een sync.
+- De eenmalige verversing van seizoensnamen staat in de standaardband (prioriteit 100), zodat nieuwe titels
+  (poster, samenvatting, ratings; band 150) er niet achter wachten.
 
 ## Upstream bijhouden
 
