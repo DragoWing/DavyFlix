@@ -401,3 +401,11 @@ behaviour:
 - `FileVersion` keeps the fork's `audioLanguageRank` next to upstream's new
   `DisplayName`.
 - Dependencies: the fork's newer AWS SDK (`feature/s3/transfermanager`) stays.
+- `scripts/ci/db-pins.txt`: vio's sync added pins for Silo's
+  `TestCatalogFiltersUsesCustomPlansPostgres` and
+  `TestRecentTVListNewestReadsRecentArrivalsOnly` without the tests or the
+  catalog changes they cover (#5944, #5845), so the pins are left out until
+  those changes are adopted.
+- The backup classification for vio's `ai_usage_daily` and issue tracker relay
+  migrations (tables, switches, the per-user share counter) is taken from
+  Silo-Server/silo-server, which vio's sync did not bring.
