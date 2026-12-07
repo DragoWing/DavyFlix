@@ -88,7 +88,7 @@ type TranscodeOpts struct {
 	SourceVideoCodec     string
 	SourceVideoProfile   string
 	SourceVideoBitDepth  int
-	VideoBitstreamFilter string // validated copy-mode BSF: DV7ToHDR10BitstreamFilter
+	VideoBitstreamFilter string // validated copy-mode BSF or DV81 rewrite marker; see validVideoBitstreamFilter
 	VideoSampleEntry     string // allowlisted copy-HLS sample entry: dvh1 or hvc1
 	// VideoRange is the HLS VIDEO-RANGE a copy remux's subtitle rendition
 	// variant names (CopyHLSVideoRange): "", PQ, or HLG.
@@ -817,6 +817,22 @@ func NewReadyTranscodeSessionForTesting(outputDir string, opts TranscodeOpts) (*
 	}, nil
 }
 
+// validVideoBitstreamFilter reports whether a copy-mode video plan carries a
+// filter this executor implements. DV7ToHDR10 is passed to FFmpeg as a BSF;
+// DV7ToDV81 is an in-place segment rewrite marker consumed by OpenSegment, so
+// it never reaches the FFmpeg argument list. Both require video copy: a filter
+// against a re-encoded stream would either be silently dropped or rewrite bytes
+// that are not Dolby Vision.
+func validVideoBitstreamFilter(filter, targetCodec string) bool {
+	if filter == "" {
+		return true
+	}
+	if !strings.EqualFold(targetCodec, "copy") {
+		return false
+	}
+	return filter == DV7ToHDR10BitstreamFilter || filter == DV7ToDV81BitstreamFilter
+}
+
 // StartTranscode launches an ffmpeg process that produces HLS segments.
 func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
 	if !validVideoSampleEntry(opts.VideoSampleEntry) ||
@@ -830,8 +846,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	if opts.CopyVideoMPEGTS && !strings.EqualFold(opts.TargetCodecVideo, "copy") {
 		return nil, fmt.Errorf("copy-video MPEG-TS requires video copy")
 	}
-	if opts.VideoBitstreamFilter != "" &&
-		(opts.VideoBitstreamFilter != DV7ToHDR10BitstreamFilter || !strings.EqualFold(opts.TargetCodecVideo, "copy")) {
+	if !validVideoBitstreamFilter(opts.VideoBitstreamFilter, opts.TargetCodecVideo) {
 		return nil, fmt.Errorf("unsupported video bitstream filter recipe")
 	}
 	if opts.SegmentDuration <= 0 {
@@ -4751,6 +4766,22 @@ func (s *TranscodeSession) IsRunning() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.running
+}
+
+// processCanceledBySession reports whether the last process exit came from this
+// session stopping its own ffmpeg — a decode-verdict reap, a restart, or a
+// close — rather than from a crash. The exit monitor must not answer such an
+// exit as worker loss: confirming a decoder rejection reaps the generation as
+// the first step of the software-decode recovery, and tearing the playback
+// session down in the window before the replacement installs would deny the
+// recovery it just started.
+func (s *TranscodeSession) processCanceledBySession() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.processCanceled
 }
 
 // WaitError returns the error from the last ffmpeg process exit, or nil if

@@ -620,6 +620,32 @@ type PlaybackHandler struct {
 	// preferred (and retained) inside the window; zero disables the window and
 	// keeps the pre-window behavior. Wired lazily from the settings store.
 	VirtualCandidateTrustWindow func() time.Duration
+	// VirtualReleaseFailed reports whether the provider source of truth
+	// (AltMount) records a release as failed. A stored URL for that release
+	// must not be served: the provider's verdict outranks a signed URL that
+	// still opens. Nil leaves the stored URL eligible.
+	VirtualReleaseFailed func(releaseName string) (failed bool, known bool)
+	// VirtualReleaseDownloading reports whether the provider is still fetching
+	// a release. A stored URL is not served while the release is pending; the
+	// resolver waits or rotates instead. Nil leaves the stored URL eligible.
+	VirtualReleaseDownloading func(releaseName string) (downloading bool, known bool)
+	// VirtualNativeStatusRefresh forces a native-only AltMount queue/health
+	// refresh (no SABnzbd history) before the stored-URL gate, so the gate's
+	// failed/downloading reads see current verdicts even when the shared
+	// stale-gated refresh skipped the provider. Nil leaves the gate's verdicts
+	// as they are.
+	VirtualNativeStatusRefresh func(context.Context) error
+	// virtualNativeRefreshMu/virtualNativeRefreshAt rate-limit that refresh to
+	// one call per virtualNativeStatusRefreshTTL across concurrent starts.
+	virtualNativeRefreshMu    sync.Mutex
+	virtualNativeRefreshAt    time.Time
+	virtualNativeRefreshFresh bool
+	// virtualRelayPins remembers the live relay registration each session's
+	// transport resolved. A seek replan prepares a new transport with no pin of
+	// its own; recalling the still-live registration avoids a provider resolve
+	// on the first seek of a session.
+	virtualRelayPinsMu sync.Mutex
+	virtualRelayPins   map[string]virtualRelayPinV3
 	// VirtualCandidateRecoveredMarker clears a virtual candidate's known-bad
 	// stamp after an HLS/transcode delivery actually served a full segment to
 	// the client. It mirrors StreamHandler.VirtualCandidateRecoveredMarker:

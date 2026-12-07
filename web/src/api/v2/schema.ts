@@ -28222,7 +28222,9 @@ export interface components {
         | "replica_lease_held"
         | "udp_port_invalid"
         | "udp_port_bind_failed"
-        | "engine_start_failed";
+        | "engine_start_failed"
+        | "state_store_unavailable"
+        | "no_outside_peer";
       requested?: string;
       /** @enum {string} */
       state: "on" | "off" | "capped" | "fallback" | "degraded" | "unknown";
@@ -29514,6 +29516,8 @@ export interface components {
       /** @example mkv */
       container: string;
       credits?: components["schemas"]["Marker"];
+      /** @description Server-built human-readable label for this version: release or provider label, with the quality facets it does not already carry. Display-only; never use it as identity */
+      display_name?: string;
       /**
        * Format: int64
        * @description Seconds
@@ -29558,6 +29562,10 @@ export interface components {
        */
       probed_at?: string;
       recap?: components["schemas"]["Marker"];
+      /** @description Release group parsed from the file name, when known */
+      release_group?: string;
+      /** @description Release name the scanner parsed from the file, or the provider's release identity for a virtual row. Display it as the version title; file_id remains the identity */
+      release_name?: string;
       /** @example 2160p */
       resolution: string;
       source_mismatch?: components["schemas"]["VersionSourceMismatch"];
@@ -33535,6 +33543,10 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description checkCatalogVersions answers version liveness and, with a client capability block, client playability */
+      version_checks?: boolean;
+      /** @description checkCatalogVersions accepts preprobe with exactly one file_id and returns that version's enumerated video, audio and subtitle tracks under a short bound */
+      version_preprobe?: boolean;
     };
     PlaybackConnection: {
       /** Format: int64 */

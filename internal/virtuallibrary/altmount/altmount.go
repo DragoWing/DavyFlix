@@ -135,6 +135,10 @@ type altmountStateClient struct {
 	apiKey    string
 	interval  time.Duration
 	client    *http.Client
+	// native holds the queue/health verdicts the SABnzbd-compatible surface
+	// does not expose (waiting_repair, fallback, corrupted, repair_triggered,
+	// degraded). It is refreshed alongside the SABnzbd snapshot.
+	native    *nativeStatusClient
 	lastFetch time.Time
 	lastErr   error
 	state     altmountStateSnapshot
@@ -191,11 +195,16 @@ type candidateClassifier interface {
 
 var _ candidateClassifier = (*Client)(nil)
 
+// ErrNativeStatusUnavailable reports that AltMount's native queue/health
+// verdicts could not be read, so a release verdict is unknowable. A caller
+// that must not serve a release on an unknown verdict fails closed on it.
+var ErrNativeStatusUnavailable = errors.New("altmount native status unavailable")
+
 func newAltmountStateClient(client *http.Client) *altmountStateClient {
 	if client == nil {
 		client = altmountHTTPClient
 	}
-	return &altmountStateClient{client: client}
+	return &altmountStateClient{client: client, native: &nativeStatusClient{client: client}}
 }
 
 // New creates an AltMount state client with the given HTTP client (nil selects
@@ -316,8 +325,16 @@ func (c *altmountStateClient) ReleaseFailed(releaseKey string) (failed bool, kno
 	if key == "" {
 		return false, false
 	}
-	_, ok := c.state.Failed[key]
-	return ok, true
+	if _, ok := c.state.Failed[key]; ok {
+		return true, true
+	}
+	// The native queue/health surface carries the statuses the SABnzbd
+	// history cannot: waiting_repair, fallback, corrupted, repair_triggered and
+	// degraded all brand a release unstreamable.
+	if state, known := c.native.verdict(key); known && state == NativeUnstreamable {
+		return true, true
+	}
+	return false, true
 }
 
 // ReleaseDownloading reports whether AltMount's authoritative snapshot
@@ -351,13 +368,13 @@ func (c *altmountStateClient) ReleaseDownloading(releaseKey string) (downloading
 		return false, false
 	}
 	record, ok := c.state.Downloading[key]
-	if !ok {
-		return false, true
+	if ok && !altmountDownloadingExpired(record, time.Now()) {
+		return true, true
 	}
-	if altmountDownloadingExpired(record, time.Now()) {
-		return false, true
+	if state, known := c.native.verdict(key); known && state == NativeNotReady {
+		return true, true
 	}
-	return true, true
+	return false, true
 }
 
 // altmountDownloadingExpired reports whether an in-flight record has outlived
@@ -406,7 +423,13 @@ func (r altmountReleaseRecord) LastSeen() int64 {
 func (c *altmountStateClient) Stale() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.url == "" || c.lastFetch.IsZero() || time.Since(c.lastFetch) >= c.interval
+	if c.url == "" || c.lastFetch.IsZero() || time.Since(c.lastFetch) >= c.interval {
+		return true
+	}
+	// The native queue/health verdicts are not persisted with the SABnzbd
+	// snapshot, so a restart leaves them empty even when the persisted snapshot
+	// is fresh. Treat that as stale so the first classification refreshes them.
+	return c.native.stale(c.interval)
 }
 
 func (c *altmountStateClient) refreshIfStale(ctx context.Context) error {
@@ -610,7 +633,53 @@ func (c *altmountStateClient) Refresh(ctx context.Context) error {
 func (c *altmountStateClient) refresh(ctx context.Context) error {
 	c.refreshMu.Lock()
 	defer c.refreshMu.Unlock()
+	c.refreshNative(ctx)
 	return c.refreshHistory(ctx)
+}
+
+// RefreshNativeStatus refreshes only the native queue/health verdicts that the
+// SABnzbd-compatible history does not carry, bounded by nativeStatusBudget.
+// Unlike Refresh it never fetches SABnzbd history or writes the persisted
+// snapshot, so the playback start path can force a cheap, current verdict
+// before its stored-URL gate without paying for the full refresh cycle.
+func (c *altmountStateClient) RefreshNativeStatus(ctx context.Context) error {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	base, key := c.url, c.apiKey
+	c.mu.Unlock()
+	if strings.TrimSpace(base) == "" {
+		return ErrNativeStatusUnavailable
+	}
+	nativeCtx, cancel := context.WithTimeout(ctx, nativeStatusBudget)
+	defer cancel()
+	if err := c.native.refresh(nativeCtx, base, key); err != nil {
+		return fmt.Errorf("%w: %w", ErrNativeStatusUnavailable, err)
+	}
+	return nil
+}
+
+// refreshNative updates the native queue/health verdicts that the SABnzbd
+// history/queue do not carry (waiting_repair, fallback, corrupted,
+// repair_triggered, degraded). It is best-effort: a native outage keeps the
+// previous verdicts and never fails the SABnzbd refresh.
+func (c *altmountStateClient) refreshNative(ctx context.Context) {
+	if c == nil || c.native == nil {
+		return
+	}
+	c.mu.Lock()
+	base, key := c.url, c.apiKey
+	c.mu.Unlock()
+	if strings.TrimSpace(base) == "" {
+		return
+	}
+	nativeCtx, cancel := context.WithTimeout(ctx, nativeStatusBudget)
+	defer cancel()
+	if err := c.native.refresh(nativeCtx, base, key); err != nil {
+		slog.WarnContext(ctx, "AltMount native status request failed; keeping the SABnzbd verdicts",
+			"component", "altmount", "error", err)
+	}
 }
 
 // refreshHistory runs one refresh cycle with the serialization lock already
@@ -904,12 +973,15 @@ func parseAltmountHistory(r io.Reader, now time.Time) (altmountStateSnapshot, er
 }
 
 // parseAltmountQueue decodes SABnzbd-compatible queue slots into the
-// Downloading map. Only active-progress statuses are kept (Downloading,
-// Fetching, Propagating, Queued); Paused slots are operator-held, not
-// progressing, and are left out. All progress fields are optional: a slot
-// with a usable name but no sizes still marks the release pending. Keys reuse
-// altmountSlotKeys on the slot filename so queue entries match the history
-// entries derived from the same NZB name.
+// Downloading, Completed and Failed maps. Active-progress statuses
+// (Downloading, Fetching, Propagating, Queued) are pending; terminal Completed
+// and Failed slots become the same verdicts the history carries, so a fast-fail
+// release that is still queue-resident is not invisible until the history
+// sweep. Paused slots are operator-held, not progressing, and are left out.
+// All progress fields are optional: a slot with a usable name but no sizes
+// still marks the release pending. Keys reuse altmountSlotKeys on the slot
+// filename so queue entries match the history entries derived from the same NZB
+// name.
 func parseAltmountQueue(r io.Reader, now time.Time) (altmountStateSnapshot, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxAltmountBodyBytes+1))
 	if err != nil {
@@ -935,17 +1007,17 @@ func parseAltmountQueue(r io.Reader, now time.Time) (altmountStateSnapshot, erro
 		return altmountStateSnapshot{}, fmt.Errorf("decode AltMount queue: %w", err)
 	}
 	snapshot := altmountStateSnapshot{
+		Completed:   map[string]altmountReleaseRecord{},
+		Failed:      map[string]altmountReleaseRecord{},
 		Downloading: map[string]altmountReleaseRecord{},
 	}
 	if len(payload.Queue.Slots) > maxAltmountHistorySlots {
 		return altmountStateSnapshot{}, fmt.Errorf("AltMount queue exceeds %d slots", maxAltmountHistorySlots)
 	}
 	for _, slot := range payload.Queue.Slots {
-		switch {
-		case strings.EqualFold(slot.Status, "Downloading"),
-			strings.EqualFold(slot.Status, "Fetching"),
-			strings.EqualFold(slot.Status, "Propagating"),
-			strings.EqualFold(slot.Status, "Queued"):
+		status := strings.ToLower(strings.TrimSpace(slot.Status))
+		switch status {
+		case "downloading", "fetching", "propagating", "queued", altmountStatusCompleted, altmountStatusFailed:
 		default:
 			continue
 		}
@@ -956,11 +1028,23 @@ func parseAltmountQueue(r io.Reader, now time.Time) (altmountStateSnapshot, erro
 		record := altmountReleaseRecord{
 			CompletedAt: now.Unix(),
 			Identity:    altmountReleaseIdentity(slot.Filename, slot.NzoID),
-			SizeLeft:    parseAltmountMB(slot.MBLeft),
-			ETASeconds:  parseAltmountDuration(slot.Timeleft),
 		}
-		for _, key := range keys {
-			snapshot.Downloading[key] = record
+		switch status {
+		case altmountStatusCompleted:
+			record.Size = parseAltmountMB(slot.MB)
+			for _, key := range keys {
+				snapshot.Completed[key] = record
+			}
+		case altmountStatusFailed:
+			for _, key := range keys {
+				snapshot.Failed[key] = record
+			}
+		default:
+			record.SizeLeft = parseAltmountMB(slot.MBLeft)
+			record.ETASeconds = parseAltmountDuration(slot.Timeleft)
+			for _, key := range keys {
+				snapshot.Downloading[key] = record
+			}
 		}
 	}
 	return snapshot, nil
@@ -1234,7 +1318,7 @@ func (c *altmountStateClient) ClassifyCandidates(candidates []stream.StreamCandi
 			}
 		}
 	}
-	if len(completed) == 0 && len(failed) == 0 && len(downloading) == 0 {
+	if len(completed) == 0 && len(failed) == 0 && len(downloading) == 0 && !c.native.hasVerdicts() {
 		c.notifyConfirmed(confirmedKeys...)
 		return
 	}
@@ -1242,6 +1326,19 @@ func (c *altmountStateClient) ClassifyCandidates(candidates []stream.StreamCandi
 		key := candidateReleaseName(candidates[i])
 		if key == "" {
 			continue
+		}
+		// The native verdict outranks the SABnzbd one: a release SABnzbd calls
+		// completed can still be corrupted or waiting_repair in AltMount's own
+		// health/queue view.
+		if nativeState, nativeKnown := c.native.verdict(key); nativeKnown {
+			switch nativeState {
+			case NativeUnstreamable:
+				candidates[i].SourceFailed = true
+				continue
+			case NativeNotReady:
+				candidates[i].SourcePending = true
+				continue
+			}
 		}
 		if record, ok := completed[key]; ok && releaseSizesMatch(record.Size, candidates[i].FileSize) {
 			candidates[i].SourceConfirmed = true

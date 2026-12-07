@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/s3client"
@@ -25,12 +26,23 @@ func subtitleManagerStore(s3Public *s3client.Client, assets blobstore.Store) blo
 	return assets
 }
 
-// registerSubtitleProviders loads the provider configs from the database and
-// registers each enabled, fully configured provider with the manager.
-func registerSubtitleProviders(ctx context.Context, repo *subtitles.PgRepository, manager *subtitles.Manager) {
-	// Load provider configs from DB and register enabled providers.
-	providerConfigs, _ := repo.ListProviderConfigs(ctx)
-	for _, cfg := range providerConfigs {
+type subtitleProviderConfigLister interface {
+	ListProviderConfigs(context.Context) ([]subtitles.ProviderConfig, error)
+}
+
+// registerSubtitleProviders registers every enabled provider with usable
+// credentials. A configuration read failure is logged rather than silently
+// leaving subtitle search disabled.
+func registerSubtitleProviders(ctx context.Context, lister subtitleProviderConfigLister, manager *subtitles.Manager) {
+	if lister == nil || manager == nil {
+		return
+	}
+	configs, err := lister.ListProviderConfigs(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "subtitle provider configs unavailable", "component", "subtitles", "error", err)
+		return
+	}
+	for _, cfg := range configs {
 		if !cfg.Enabled {
 			continue
 		}
@@ -54,5 +66,8 @@ func registerSubtitleProviders(ctx context.Context, repo *subtitles.PgRepository
 			}
 			manager.RegisterProvider(subsource.New(subsource.Config{APIKey: cfg.APIKey}))
 		}
+	}
+	if names := manager.ProviderNames(); len(names) > 0 {
+		slog.InfoContext(ctx, "subtitle providers registered", "component", "subtitles", "providers", names)
 	}
 }
