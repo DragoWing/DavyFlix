@@ -32,7 +32,7 @@ func davyflixPinnedSelection(options virtualResolveOptionsV3, explicitSelection 
 func davyflixVirtualStartFailureCause(err error) string {
 	switch {
 	case err == nil:
-		return "none"
+		return probeFingerprintUnset // "none"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "provider_timeout"
 	case errors.Is(err, resolver.ErrProviderUnavailable):
@@ -58,10 +58,10 @@ func davyflixVirtualStartFailureCause(err error) string {
 // virtual start answered a terminal instead of a stream.
 func logDavyflixVirtualStartUnresolved(ctx context.Context, file *models.MediaFile, req playback.StartRequestV3, terminal playback.DecisionResponseV3, resolveErr error) {
 	attrs := []any{
-		"component", "api", "signal", "davyflix_virtual_start_unresolved",
+		virtualEvidenceLogKeyComponent, virtualEvidenceLogValueAPI, "signal", "davyflix_virtual_start_unresolved",
 		"cause", davyflixVirtualStartFailureCause(resolveErr),
 		"file_selection", string(req.FileSelection),
-		"error", logredact.SanitizeURLError(resolveErr),
+		virtualEvidenceLogKeyError, logredact.SanitizeURLError(resolveErr),
 	}
 	if file != nil {
 		attrs = append(attrs,
