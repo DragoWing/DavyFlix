@@ -409,3 +409,7 @@ behaviour:
 - The backup classification for vio's `ai_usage_daily` and issue tracker relay
   migrations (tables, switches, the per-user share counter) is taken from
   Silo-Server/silo-server, which vio's sync did not bring.
+- `internal/chapterthumbs/testdata/extract_argv_golden.json` is regenerated
+  from the fork's extractor: vio's sync took Silo's golden (with
+  `-filter_threads` and the #5949 tonemapx chain) but kept the code that
+  produces the arguments without them.
