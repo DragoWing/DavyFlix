@@ -193,7 +193,7 @@ func TestPrepareTransportTimelineSeekAnchorRetryPlays(t *testing.T) {
 	}
 }
 
-func TestPrepareTransportTimelineSeekAnchorRetryFailureIsExplicit(t *testing.T) {
+func TestPrepareTransportTimelineSeekAnchorRetryFailureAnswersRetryableSeekTerminal(t *testing.T) {
 	const target = 918.161
 	firstWindow, reserve, retryWindow := 240*time.Millisecond, 40*time.Millisecond, 500*time.Millisecond
 	shortenSeekAnchorRetryWindows(t, firstWindow, reserve, retryWindow)
@@ -218,17 +218,11 @@ func TestPrepareTransportTimelineSeekAnchorRetryFailureIsExplicit(t *testing.T) 
 		Timeline: playback.TimelineV3{SourceStartSeconds: target, PlayerStartSeconds: target},
 	}
 	_, retryErr := handler.prepareTransportTimelineV3(retryCtx, session, file, playback.PlannerResultV3{Plan: retryPlan, PlayMethod: playback.PlayRemux})
-	if retryErr == nil {
-		t.Fatal("retry = nil error, want an explicit unavailable terminal")
+	if retryErr == nil || retryErr.reason != transcodeStartFailedReasonV3 || !retryErr.retryable || !retryErr.seekFailure {
+		t.Fatalf("retry = %#v, want the retryable seek terminal", retryErr)
 	}
-	if retryErr.reason != seekAnchorUnavailableReasonV3 {
-		t.Fatalf("retry reason = %q, want %q", retryErr.reason, seekAnchorUnavailableReasonV3)
-	}
-	if retryErr.retryable {
-		t.Fatal("the escalated retry answered a retryable verdict; it must terminate")
-	}
-	if !retryErr.seekFailure || retryErr.message != seekAnchorUnavailableMessageV3 {
-		t.Fatalf("retry error = %#v, want the explicit unavailable seek verdict", retryErr)
+	if retryPlan.Timeline.SourceStartSeconds != target || retryPlan.Timeline.PlayerStartSeconds != target {
+		t.Fatalf("retry plan timeline = %#v, want the requested position kept", retryPlan.Timeline)
 	}
 	if calls.Load() != 2 {
 		t.Fatalf("anchor probes = %d, want the first attempt plus one escalated retry", calls.Load())
@@ -478,10 +472,11 @@ func TestPrepareTransportTimelineSeekAnchorRetryWindowIgnoresCallerRetryMargin(t
 	}
 }
 
-// TestPrepareTransportTimelineSeekAnchorRetryTransientFailureIsExplicit pins
-// that the granted retry terminates rather than handing back the same retry
-// card when the anchor fails for a reason other than its own window expiring.
-func TestPrepareTransportTimelineSeekAnchorRetryTransientFailureIsExplicit(t *testing.T) {
+// TestPrepareTransportTimelineSeekAnchorRetryTransientFailureAnswersRetryableSeekTerminal
+// pins that a granted retry whose anchor fails for a transient reason answers
+// the retryable seek card and keeps the requested position. Resetting the
+// session to the beginning is a playback restart, not a seek failure.
+func TestPrepareTransportTimelineSeekAnchorRetryTransientFailureAnswersRetryableSeekTerminal(t *testing.T) {
 	const target = 918.161
 	shortenSeekAnchorRetryWindows(t, 200*time.Millisecond, 50*time.Millisecond, 500*time.Millisecond)
 	handler, session, file, _ := seekAnchorRetryFixture(t, "retry-transient", target)
@@ -503,7 +498,10 @@ func TestPrepareTransportTimelineSeekAnchorRetryTransientFailureIsExplicit(t *te
 		Timeline: playback.TimelineV3{SourceStartSeconds: target, PlayerStartSeconds: target},
 	}
 	_, retryErr := handler.prepareTransportTimelineV3(retryCtx, session, file, playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayRemux})
-	if retryErr == nil || retryErr.reason != seekAnchorUnavailableReasonV3 || retryErr.retryable {
-		t.Fatalf("retry error = %#v, want the non-retryable %q terminal", retryErr, seekAnchorUnavailableReasonV3)
+	if retryErr == nil || retryErr.reason != transcodeStartFailedReasonV3 || !retryErr.retryable || !retryErr.seekFailure {
+		t.Fatalf("retry error = %#v, want the retryable seek terminal", retryErr)
+	}
+	if plan.Timeline.SourceStartSeconds != target || plan.Timeline.PlayerStartSeconds != target {
+		t.Fatalf("retry plan timeline = %#v, want the requested position kept", plan.Timeline)
 	}
 }

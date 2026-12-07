@@ -108,7 +108,14 @@ const baseCandidateWhere = `
 	  AND COALESCE(mf.duration, 0) >= 300
 	  AND COALESCE(mf.multi_episode_start, 0) = 0
 	  AND COALESCE(mf.multi_episode_end, 0) = 0
-	  AND COALESCE(mf.presentation_part_total, 1) <= 1`
+	  AND COALESCE(mf.presentation_part_total, 1) <= 1` + localMarkerFileWhere
+
+// localMarkerFileWhere excludes provider-backed rows from local marker
+// analysis. Their file_path is a virtual:// handle and their bytes live with
+// the provider, so the local analyzer can never read them.
+const localMarkerFileWhere = `
+	  AND mf.file_path NOT LIKE 'virtual://%'
+	  AND COALESCE(mf.container, '') <> 'virtual'`
 
 // CountEligibleCandidates counts the episode files the library-wide run
 // checks.
@@ -368,7 +375,7 @@ func (r *Repository) MarkerItemEligibility(ctx context.Context, itemID string) (
 			       COUNT(*) FILTER (
 			           WHERE folders.enabled = true
 			             AND folders.intro_detection_enabled = true
-			             AND folders.type IN ('series', 'mixed')
+			             AND folders.type IN ('series', 'mixed')`+localMarkerFileWhere+`
 			       )
 			FROM media_files mf
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
@@ -387,7 +394,7 @@ func (r *Repository) MarkerItemEligibility(ctx context.Context, itemID string) (
 		       COUNT(*) FILTER (
 		           WHERE folders.enabled = true
 		             AND folders.intro_detection_enabled = true
-		             AND folders.type IN ('movies', 'mixed')
+		             AND folders.type IN ('movies', 'mixed')`+localMarkerFileWhere+`
 		       )
 		FROM media_files mf
 		JOIN media_folders folders ON folders.id = mf.media_folder_id
@@ -797,6 +804,29 @@ func (r *Repository) UpsertSeasonState(ctx context.Context, state SeasonState, a
 	)
 	if err != nil {
 		return fmt.Errorf("upserting intro season state: %w", err)
+	}
+	return nil
+}
+
+// UnsettleSeasonState drops a season group's stored analysis under
+// analysisHash (see LoadSeasonState), so the next run analyzes the group again
+// whatever its input signature.
+func (r *Repository) UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error {
+	_, err := r.pool.Exec(ctx, `
+		DELETE FROM intro_season_analysis_state
+		WHERE season_id = $1
+		  AND media_folder_id = $2
+		  AND analysis_group_key = $3
+		  AND algorithm_version = $4
+		  AND config_hash = $5`,
+		state.SeasonID,
+		state.MediaFolderID,
+		state.AnalysisGroupKey,
+		AlgorithmVersion,
+		analysisHash,
+	)
+	if err != nil {
+		return fmt.Errorf("unsettling intro season state: %w", err)
 	}
 	return nil
 }

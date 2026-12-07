@@ -1541,15 +1541,27 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 
 	// Create subtitleRepo early — only needs DB, shared with playback handler and subtitle search handler.
+	// Downloads use the same local-or-S3 assets store as the rest of the library.
+	// Requiring S3Public here used to disable subtitle search entirely on a
+	// local-storage deployment even when providers were configured.
 	var subtitleRepo *subtitles.PgRepository
 	var subtitleManager *subtitles.Manager
-	if subtitleManagerBlobs := subtitleManagerStore(deps.S3Public, deps.Blobs.Assets); deps.DB != nil && subtitleManagerBlobs != nil {
+	// DavyFlix: the manager writes to the public S3 bucket when there is one,
+	// otherwise to the local assets store (subtitleManagerStore); serving reads
+	// the assets store, as upstream does.
+	var subtitleBlobs *blobstore.ByteStore
+	if deps.DB != nil {
 		subtitleRepo = subtitles.NewPgRepository(deps.DB, deps.SecretCipher)
-		subtitleManager = subtitles.NewManager(subtitleRepo, blobstore.NewByteStore(subtitleManagerBlobs))
-
-		registerSubtitleProviders(deps.AppContext, subtitleRepo, subtitleManager)
-	} else if deps.DB != nil {
-		subtitleRepo = subtitles.NewPgRepository(deps.DB, deps.SecretCipher)
+		subtitleBlobs = blobstore.NewByteStore(deps.Blobs.Assets)
+		if subtitleBlobs == nil && deps.S3Public != nil {
+			subtitleBlobs = blobstore.NewByteStore(blobstore.NewS3(deps.S3Public))
+		}
+		if subtitleManagerBlobs := subtitleManagerStore(deps.S3Public, deps.Blobs.Assets); subtitleManagerBlobs != nil {
+			subtitleManager = subtitles.NewManager(subtitleRepo, blobstore.NewByteStore(subtitleManagerBlobs))
+			registerSubtitleProviders(deps.AppContext, subtitleRepo, subtitleManager)
+		} else {
+			slog.WarnContext(deps.AppContext, "subtitle search disabled: no asset blob store", "component", "subtitles")
+		}
 	}
 
 	// Notifier that pushes "subtitle ready" events to active sessions when an AI
@@ -1685,6 +1697,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 					virtualCandidatesRefresh.SeedListing = playbackHandler.SeedVirtualListing
 					// The indexer-release read/request surface and the async
 					// refresh executor share the store the service owns.
+					// A provider-failed or still-fetching release is never
+					// served from its persisted URL: the provider's verdict
+					// outranks a signed URL that still opens.
+					playbackHandler.VirtualReleaseFailed = deps.VirtualLibraryService.ReleaseFailed
+					playbackHandler.VirtualReleaseDownloading = deps.VirtualLibraryService.ReleaseDownloading
+					playbackHandler.VirtualNativeStatusRefresh = deps.VirtualLibraryService.RefreshNativeStatus
 					if store := deps.VirtualLibraryService.IndexerReleases(); store != nil {
 						virtualIndexerReleases = &handlers.VirtualIndexerReleaseService{
 							Store: store,
@@ -1696,12 +1714,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 							EpisodeFiles: deps.FileRepo.GetByEpisodeID,
 						}
 						virtualRefreshExecutor = &handlers.VirtualCandidatesRefreshExecutor{
-							Refresh:            virtualCandidatesRefresh,
-							ProviderRefresher:  deps.VirtualLibraryService,
-							ReleaseDownloading: deps.VirtualLibraryService.ReleaseDownloading,
-							ReleaseFailed:      deps.VirtualLibraryService.ReleaseFailed,
-							MarkFailed:         deps.FileRepo.MarkVirtualCandidateFailed,
-							MarkFailedDetailed: deps.FileRepo.MarkVirtualCandidateFailedDetailed,
+							Refresh:                    virtualCandidatesRefresh,
+							ProviderRefresher:          deps.VirtualLibraryService,
+							ReleaseDownloading:         deps.VirtualLibraryService.ReleaseDownloading,
+							ReleaseFailed:              deps.VirtualLibraryService.ReleaseFailed,
+							MarkFailed:                 deps.FileRepo.MarkVirtualCandidateFailed,
+							MarkFailedDetailed:         deps.FileRepo.MarkVirtualCandidateFailedDetailed,
+							MarkProviderFailedDetailed: deps.FileRepo.MarkVirtualCandidateProviderFailedDetailed,
 							Pruner: &handlers.CandidateDeadPruner{
 								ContentFiles:   deps.FileRepo.GetByContentID,
 								EpisodeFiles:   deps.FileRepo.GetByEpisodeID,
@@ -1904,6 +1923,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			streamHandler.AllowInsecureVirtual = playbackHandler.AllowInsecureVirtual
 			streamHandler.AllowPrivateStreams = playbackHandler.AllowPrivateStreams
 			streamHandler.VirtualCandidateTrustWindow = playbackHandler.VirtualCandidateTrustWindow
+			streamHandler.VirtualReleaseFailed = playbackHandler.VirtualReleaseFailed
+			streamHandler.VirtualReleaseDownloading = playbackHandler.VirtualReleaseDownloading
 		}
 		if deps.DB != nil {
 			// Transport no-bytes failure path. The marker goes through the
@@ -2624,7 +2645,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	// Wire the subtitle repo and blob store onto streamHandler so downloaded
 	// subtitles serve from whichever backend stores them.
-	subtitleBlobs := blobstore.NewByteStore(deps.Blobs.Assets)
 	if streamHandler != nil && subtitleRepo != nil && subtitleBlobs != nil {
 		streamHandler.SubtitleRepo = subtitleRepo
 		streamHandler.SubtitleBlobs = subtitleBlobs
@@ -4945,11 +4965,13 @@ func newDiscordNotificationsHandler(deps Dependencies) *handlers.DiscordNotifica
 	return h
 }
 
+// subtitleProviderConfigLister is the part of the subtitle repository the
+// provider registration needs.
 // newAdminSubtitleHandler builds the stored-subtitle admin handler. Reading the
 // stored subtitle rows needs only the database, so the pool is wired whenever
 // one exists. The manager stays optional: only byte and metadata changes need
-// subtitle storage, so a deployment without S3 still lists and counts the rows
-// the database holds.
+// subtitle storage, so a deployment without an asset store still lists and
+// counts the rows the database holds.
 func newAdminSubtitleHandler(deps Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager) *handlers.AdminSubtitleHandler {
 	if repo == nil {
 		return nil

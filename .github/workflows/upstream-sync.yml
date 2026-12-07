@@ -2,7 +2,11 @@ name: Upstream synchronization
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    # A commit that changes this cron expression is the documented way to
+    # (re)register a scheduled workflow. Re-enabling the workflow or editing
+    # other keys does not restore the schedule, and the actor on the last cron
+    # change must still have repository access.
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -24,6 +28,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
           ref: main
+          # GITHUB_TOKEN may not create or update files under
+          # .github/workflows/, and an upstream merge almost always contains
+          # one; that rejection stopped every sync run in November. This PAT
+          # carries the `workflow` scope, and the GITHUB_TOKEN fallback keeps
+          # the workflow runnable where the secret is absent.
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
 
       - name: Configure Git
         run: |
@@ -70,10 +80,19 @@ jobs:
         run: |
           if git show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
             git checkout -B "$BRANCH" "origin/$BRANCH"
-            git merge --no-ff --no-edit origin/main || {
-              echo "Merge from origin/main failed"
-              exit 1
-            }
+            # A previous run commits its unresolved merge as a WIP tip. That
+            # tree fails the invariant checks and would hide new upstream
+            # commits, so restart the disposable branch from main.
+            if git log -1 --format=%s | grep -q '^chore(merge): WIP sync upstream main with conflicts'; then
+              git checkout -B "$BRANCH" origin/main
+            elif ! git merge --no-ff --no-edit origin/main; then
+              # The automation branch is disposable. Reusing a stale merge
+              # conflicted with the fork's player work and stalled every run
+              # before it ever reached upstream, so restart it from current
+              # main instead of failing the job.
+              git merge --abort || true
+              git checkout -B "$BRANCH" origin/main
+            fi
           else
             git checkout -B "$BRANCH" origin/main
           fi
@@ -99,14 +118,21 @@ jobs:
           CONFLICT: ${{ steps.prepare-merge.outputs.conflict }}
         run: |
           if [ "$CONFLICT" = "true" ]; then
-            git commit -am "chore(merge): WIP sync upstream main with conflicts" || true
+            # `git commit -a` refuses to commit while a modify/delete conflict
+            # is unmerged, which left the WIP commit unmade and the push with
+            # nothing to send. Stage the resolved tree, deletions included.
+            git add -A
+            git commit -m "chore(merge): WIP sync upstream main with conflicts" || true
           fi
           git push --force-with-lease origin HEAD:"$BRANCH"
 
       - name: Create or update synchronization pull request
         if: steps.upstream.outputs.needed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          # GITHUB_TOKEN cannot create pull requests unless the repository
+          # allows it, and this fork does not. The sync PAT can, and also
+          # covers the push credential.
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ steps.sync-branch.outputs.branch }}
           CONFLICT: ${{ steps.prepare-merge.outputs.conflict }}

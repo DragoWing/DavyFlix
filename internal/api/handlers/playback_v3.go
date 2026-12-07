@@ -3645,6 +3645,23 @@ func (h *PlaybackHandler) resolveVirtualStartWithVersionFallbackExcluding( //nol
 			deferProbePastCommit: h.deferTrackInventoryNegotiatedV3(r, req),
 		},
 	)
+	// A start that names one virtual row must serve that row's release. The
+	// provider can renumber a candidate binding so the row's own result id
+	// resolves to a different release, and a fast-path return inside the
+	// resolve can skip the per-candidate identity checks. Validate the resolved
+	// source once here, on every path, before the plan is built.
+	if resolveErr == nil && (req.FileSelection == playback.FileSelectionExplicitV3 || offeredCandidateID != "") &&
+		virtualStartSelectionMovedV3(file, resolved) {
+		slog.WarnContext(r.Context(), "virtual start refused a resolved source that is not the selected row",
+			"component", "api", "signal", "selected_release_not_served",
+			"requested_file_id", file.ID,
+			"requested_release", file.ProviderReleaseName,
+			"effective_release", resolved.ProviderReleaseName,
+			"requested_resolution", file.Resolution,
+			"effective_resolution", resolved.File.Resolution,
+			"candidate_uri", resolved.URI)
+		return resolved, fmt.Errorf("%w: resolved source does not match the selected row %q", errVirtualCandidateVerdictUnknown, file.FilePath)
+	}
 	if offeredCandidateID != "" {
 		// An offered-track pick names one concrete candidate. Falling back to
 		// another candidate would apply the offered track ordinals to different
@@ -5351,7 +5368,9 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 			// virtual file that is the provider-neutral URI, identical across
 			// concurrent starts even though each start pins its own relay URL.
 			// Cache and singleflight key on it so identical probes coalesce
-			// and survive across requests.
+			// and survive across requests. The container-index cache below
+			// normalizes it by the concrete result id, so the catalog row and
+			// the plan's session URI share one warmed index.
 			sourceIdentity := file.FilePath
 			ffmpegPath := h.playbackConfig().FFmpegPath
 			// A prior probe may already have proven this position's keyframe.
@@ -5501,6 +5520,21 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 			probeAnchor := func(probeCtx context.Context) (float64, int, error) {
 				if h.copySeekAnchor != nil {
 					return h.copySeekAnchor(probeCtx, ffmpegPath, anchorInput, requested, playback.DefaultSegmentDuration)
+				}
+				// A Matroska Cues index names the keyframe the demuxer would
+				// land on, so a seek it can answer needs no ffmpeg probe. The
+				// helper refuses an exact keyframe hit (the probe must observe
+				// the pre-roll packet) and every read or parse failure, so the
+				// proven probe path below is unchanged for those cases.
+				if origin, segment, ok := playback.CopySeekAnchorFromKeyframeIndex(probeCtx, anchorInput, virtualKeyframeIndexIdentity(file.ID, sourceIdentity), requested, playback.DefaultSegmentDuration); ok {
+					slog.InfoContext(ctx, "copy seek anchor served from the container keyframe index without a probe",
+						logComponentKey, playbackLogValueV3,
+						"playback_session_id", session.ID,
+						"requested_seek_seconds", requested,
+						"anchor_seconds", origin,
+						"start_segment_number", segment,
+					)
+					return origin, segment, nil
 				}
 				return playback.ResolveCopySeekAnchorForSource(probeCtx, ffmpegPath, sourceIdentity, anchorInput, requested, playback.DefaultSegmentDuration)
 			}
@@ -5824,10 +5858,38 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 					// The viewer already answered one refusal with Try again.
 					// Whether this attempt spent its extended window or failed
 					// for another anchor reason, answering the same retryable
-					// card again would repeat a known failure. Make the terminal
-					// explicitly unavailable and non-retryable; the once-only
-					// grant cannot be spent again.
-					slog.WarnContext(ctx, "copy-video seek anchor unavailable after the viewer's retry; answering an explicit unavailable terminal",
+					// card again would repeat a known failure. A progressive
+					// remux has no segment layer to wait for, so the requested
+					// position cannot produce bytes; start from the beginning
+					// with a visible warning instead of leaving the viewer on a
+					// dead-end card. The release and session are kept, only the
+					// resume position is dropped. A zero target has nowhere
+					// further to fall back to, so it keeps the explicit
+					// terminal.
+					if requested > 0 {
+						// The viewer already answered one refusal with Try again.
+						// A progressive remux has no segment layer to wait for, so
+						// the requested position cannot produce bytes. Do not reset
+						// the session to the beginning: that throws away the
+						// viewer's place in the file and looks like a playback
+						// restart. Answer the retryable seek terminal and keep the
+						// playhead where it is.
+						slog.WarnContext(ctx, "copy-video seek anchor unavailable after the viewer's retry; answering the retryable seek terminal",
+							"component", "api",
+							"playback_session_id", session.ID,
+							"requested_seek_seconds", requested,
+							"retry_probe_window", seekAnchorRetryProbeWindowV3,
+							"error", err,
+						)
+						return preparedTimelineV3{}, &transportErrorV3{
+							reason:      transcodeStartFailedReasonV3,
+							message:     remuxSeekPositionFailureMessageV3,
+							retryable:   true,
+							cause:       err,
+							seekFailure: true,
+						}
+					}
+					slog.WarnContext(ctx, "copy-video seek anchor unavailable after the viewer's retry at the start of the file; answering an explicit unavailable terminal",
 						"component", "api",
 						"playback_session_id", session.ID,
 						"requested_seek_seconds", requested,
@@ -7520,6 +7582,7 @@ func (h *PlaybackHandler) resumePositionV3(ctx context.Context, userID int, prof
 // replan such as an audio switch shows on a rebuilt progressive transport. Do
 // not clamp the origin to the requested position to hide it. See
 // docs/architecture/playback-protocol-v3.md#copy-video-seek-anchor.
+
 func configureCopyRemuxTimelineV3(plan *playback.PlanV3, origin float64) {
 	if plan == nil {
 		return
@@ -7873,6 +7936,21 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	unlock := h.tm.LockSessionLifecycle(session.ID)
 	opts := playback.TranscodeOpts{InputPath: file.FilePath, MediaFileID: file.ID, OutputDir: outputDir, OutputSubdir: outputSubdir, SessionID: session.ID, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: cfg.KeyframePlaylist && videoCodec == "copy", SegmentRetentionSeconds: cfg.SegmentRetentionSeconds, FFmpegPath: cfg.FFmpegPath, HWAccel: cfg.HWAccel, HWDevice: cfg.HWDevice, AudioTrackIndex: plannedAudioStreamOrdinalV3(file, result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, FastStart: true, NodeType: playbackNodeIntegratedV3, ExecutionMode: playbackNodeIntegratedV3, FFmpegLogSink: h.FFmpegLogSink}
 	opts.CopyVideoMPEGTS = playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan)
+	// Carry the durable virtual identity into the transport. The restart paths
+	// already do this; the normal start did not, so a copy-video start could not
+	// name the source it was reading and could not warm its keyframe index for
+	// the first seek. The plan's bound candidate URI is always present, even
+	// when the effective file row is already a resolved relay input.
+	canonicalInput := strings.TrimSpace(result.Plan.EffectiveVirtualURI)
+	if canonicalInput == "" {
+		canonicalInput = strings.TrimSpace(session.VirtualSourceURI)
+	}
+	if canonicalInput == "" && isVirtualPlaybackFile(file) {
+		canonicalInput = strings.TrimSpace(file.FilePath)
+	}
+	if canonicalInput != "" {
+		opts.CanonicalInputPath = canonicalInput
+	}
 	if opts.ToneMapMode != "" {
 		opts.ToneMapDVConfigPresent = sourceMetadata.ToneMapDVConfigPresent
 		opts.ToneMapDVBLCompatIDPresent = sourceMetadata.ToneMapDVBLCompatIDPresent
@@ -17087,4 +17165,23 @@ func (h *PlaybackHandler) revokeStaleProxyGrantOnCommitV3(ctx context.Context, s
 		return
 	}
 	h.deleteProxyGrantV3(ctx, sessionID)
+}
+
+// virtualStartSelectionMovedV3 reports whether a resolved virtual source is not
+// the row the viewer selected: a different provider release, or declared video
+// metadata (resolution / dynamic range) that cannot belong to the row. Empty
+// fields on either side are ignored; incomplete metadata alone is not a move.
+func virtualStartSelectionMovedV3(requested *models.MediaFile, resolved resolvedVirtualPlaybackSource) bool {
+	if requested == nil || resolved.File == nil {
+		return false
+	}
+	if strings.TrimSpace(requested.ProviderReleaseName) != "" && strings.TrimSpace(resolved.ProviderReleaseName) != "" &&
+		virtualProviderReleaseKey(requested.ProviderReleaseName) != virtualProviderReleaseKey(resolved.ProviderReleaseName) {
+		return true
+	}
+	if strings.TrimSpace(requested.Resolution) != "" && strings.TrimSpace(resolved.File.Resolution) != "" &&
+		!strings.EqualFold(strings.TrimSpace(requested.Resolution), strings.TrimSpace(resolved.File.Resolution)) {
+		return true
+	}
+	return !requested.HDR && resolved.File.HDR
 }

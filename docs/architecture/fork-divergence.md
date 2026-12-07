@@ -13,6 +13,7 @@ that before it ships.
 | Client identity | Web client identifies as `Vio Web` (dual `X-Vio-*` / `X-Silo-*` headers); telemetry labels `vio *` alongside `silo *` | `web/src/api/v2/request.ts`, `web/src/api/client.ts`, `web/src/lib/plexAuth.ts`, `internal/apiv2/observe.go` | `request.test.ts`, `observe_test.go`, invariant script |
 | Plugin identity headers | The host emits every injected identity/display/theme header to plugin routes under BOTH spellings: the fork's `X-Vio-*` and the documented `X-Silo-*` (`User-Id`, `User-Role`, `User-Name`, `Profile-Name`, `Profile-Primary`, `Theme`; `X-Silo-Profile-Id` was never renamed). Third-party `http_routes.v1` plugins read the documented names by exact key. A future upstream merge must not drop the `X-Silo-*` emission; values come only from the verified session, and the request-header allowlist still strips client-supplied copies | `internal/plugins/http_proxy.go`, `internal/httpheader/httpheader.go` | `internal/plugins/http_proxy_profile_test.go` (`TestHTTPProxyEmitsDocumentedAndForkPluginHeaders`, `TestHTTPProxyStripsClientSuppliedPluginIdentityHeaders`) |
 | Virtual routing | All virtual-library traffic resolves through core (`internal/virtuallibrary`); no virtual→plugin dispatch anywhere | `internal/api/router.go`, `cmd/silo/main.go`, `internal/catalog/item_repo.go`, `internal/catalog/library_collection_repo.go` | catalog integration tests, `router_virtual_library_core_test.go`, invariant script |
+| Admin job runner | The runner claims and executes the fork's virtual job types (`virtual_candidates_refresh`, `virtual_identity_backfill`) in `runNext`: each type must stay in the claim list, the dispatch switch, and the per-claim struct copy. Dropping any of the three leaves Refresh List jobs queued forever. | `internal/adminjob/runner.go` | `TestVirtualRefreshRunnerFailureAndSuccess`, `TestVirtualRefreshRunnerWithoutExecutorFails`, `TestVirtualRefreshCancellationQueuedReleasesLock`, `scripts/ci/db-contracts.txt` |
 | Virtual network permissions | `virtual_library.allow_insecure_http` covers HTTP manifests on private/local hosts only; `virtual_library.allow_private_streams` separately gates private stream destinations (SSRF bypass on resolved URLs, relay transport, redirects, probes). Both default false; enabling the former does not imply the latter | `internal/virtuallibrary/service.go`, `internal/virtuallibrary/resolve.go`, `internal/api/router.go`, `internal/plugins/virtual_provenance.go`, `cmd/silo/main.go`, `web/src/pages/admin-settings/StreamingSettings.tsx` | `resolve_test.go` boundary cases, `split_allow_private_streams_migration_test.go` |
 | Request integrations | `installation_id` 0 (core virtual router) validates; virtual-dormant saves answer 422, not 500 | `internal/apiv2/admin_requests.go`, `internal/requests/service.go` | `service_test.go` |
 | Request season source | The request dialog lets the viewer pick TVDB or TMDB season numbering. The server accepts `season_source` on `POST /api/v2/requests`, takes it as a query parameter on the detail read, persists it on `media_requests.season_source`, and prefers TVDB only when a TVDB id resolves and the provider answers. The dialog must fetch the detail with the chosen source, default to TVDB unless the detail reports `tmdb`, and send the selection. The label uses the fork-only `web.requests.seasons.seasonSource` message id, currently added only to the English catalog; a translations sync must carry it or the typecheck fails in the dialog. | `web/src/components/RequestSeasonsDialog.tsx`, `web/src/lib/mediaRequests.ts`, `internal/apiv2/requests.go`, `internal/requests/seasons.go`, `web/src/locales/keys.ts`, `web/src/locales/en.json` | `RequestSeasonsDialog.test.tsx`, requests suites |
@@ -303,3 +304,112 @@ schema the fork already carries, so the upstream reads run unchanged:
 A later adoption of the Playback History rework should bring upstream's
 `admin_playback_history.go` and drop the duplicated helpers from
 `davyflix_insights_support.go`.
+
+## 2026-12-03 sync: adopted and kept
+
+The 2026-12-03 sync merges upstream `66459f94` (48 commits) and keeps the same
+deferred surfaces. It is the first sync after the fork's subtitle and session
+fixes (#504, #507), so the audit below was done per file rather than by
+directory.
+
+Adopted from upstream:
+
+- Direct connections: `internal/directconn`, with the additive `netaccess`
+  path fields and `auditmutation` constants it needs.
+- The tone-map CUDA helper (`CUDAInitDeviceArgs`) and the new media-sample
+  image fixtures, without upstream's Dolby Vision chain (below).
+- The metadata artwork slot-lock refactor (it keeps the fork's local-art rule).
+- The sanitized section-config decode error, ported into the fork's sections
+  package because the fork catalog has no `ConfigDecodeError`.
+- Dependency bumps: `coder/websocket`, `tailscale.com` (now a direct
+  dependency), `shunpike` 0.1.3, `aws/smithy-go` 1.28.5.
+
+Kept on the fork side where upstream would have dropped fork behaviour:
+
+- `internal/tonemap`: the fork's Dolby Vision option (`apply_dovi` only for
+  `SourceDolbyVision`), not upstream's `gpuDolbyVisionOption`/
+  `softwareDolbyVisionOption`. Upstream's fixtures were aligned to this chain.
+- `internal/watchtogether`: the fork's fallback-reason literals; upstream's
+  typed `playback.Terminal*V3` constants do not exist in the fork's playback.
+- `internal/downloadprepare`, `internal/downloads`: the fork shape, because
+  upstream's progressive-video flag needs
+  `playback.TranscodeOpts.SourceVideoProgressive`, absent here.
+- `internal/config/admin_settings_test.go`: upstream's paused-session-timeout
+  cases dropped with the deferred session rework.
+- `internal/api/router_v2_household_test.go`: the fork's seven-argument
+  `v2Dependencies`.
+
+One upstream line taken over the fork's, deliberately: `AllSourceKinds` includes
+`SourcePQFullRange` again. The fork's omission contradicted its own `probe.go`,
+which appends `pq_full_range` whenever `FilterConvertsFullRange`, and the
+playback protocol doc's statement that the software executor's inventory
+includes it. That omission came from `4add6c32`, a rollback whose other removals
+the fork later restored.
+
+Support code ported so adopted packages build against the fork's catalog:
+`catalog.ReconcileEpisodeMembershipsInTx`, additively, for `catalogseed` import
+reconciliation.
+
+## 2026-12-03 sync: 36 upstream commits
+
+Merges upstream `83a3738e` (36 commits) into `main`. The conflict count is much
+smaller than the previous sync (83 files), and almost every conflict is in a
+surface the fork owns.
+
+Taken whole from the fork side, not file by file: `web/`, `contracts/`,
+`internal/apiv2/`, `internal/api/`, `internal/catalog/`,
+`internal/jellycompat/`, `internal/playback/`, `internal/transcodenode/`,
+`internal/proxy/`, `internal/noderecipe/`, `internal/audiobooks/`,
+`internal/scanner/`, `internal/downloadprepare/`, `internal/downloads/`,
+`internal/sections/`, `internal/themesongs/`, `cmd/silo/`, the playback
+protocol doc and v3 fixtures, `.golangci.yml`, and `scripts/ci/db-contracts.txt`.
+
+Whole trees, not just conflicting files, matter here: taking only the
+conflicting files left upstream's new files inside those trees referencing
+fields the fork does not have (`RecipeCard.AudiobookFiles`,
+`DeliveryCapabilityV3.DV8BaseLayerCompatibilityIDs`,
+`TranscodeOpts.SourceVideo*`, `videoFilterOption`,
+`TranscodeSession.requestFrontier`), and the Go build failed. The beta
+Audiobookshelf 2.38 rework (#5802), the scanner probe and subtitle-disposition
+changes, the downloads progressive fields, and the playback keyframe-group
+refactor (#5759) and parallel-prefetch fix (#5763) are therefore not adopted in
+this sync.
+
+Adopted from upstream: the 92 files outside those trees, including the
+direct-connection test change (`e3047ba4`), new migrations, the mediasample,
+backup, nodecontrol, nodesource and auth changes, and the ABS compatibility
+spec scripts.
+
+## 2026-12-07 sync with kipsilabs/vio (273 commits)
+
+Merges kipsilabs/vio `a2506f81`. Upstream now does several things the fork
+already did; the fork keeps its own wiring where upstream's would drop
+behaviour:
+
+- Mount check and scanner: upstream skips `virtual://` roots
+  (`rootcheck.IsVirtualRoot`, `filesystemRoots`, `skipVirtualOnlyFolder`).
+  `IsVirtualRoot` delegates to `IsVirtualRootPath`, so `virtual:/movies` after
+  `filepath.Clean` counts too. The mount check still probes every root and runs
+  `applyVirtualCatalogCheck`, and `skipVirtualOnlyFolder` calls
+  `checkVirtualOnlyFolder`, so a catalog addon that is off or silent still
+  raises a warning instead of reporting a virtual-only library healthy.
+- Subtitles: upstream now builds the subtitle manager without S3. The manager
+  keeps writing through `subtitleManagerStore` (S3 when configured, else the
+  local assets store); serving and the search handler use upstream's
+  `subtitleBlobs`. Upstream's `registerSubtitleProviders` (it logs a config read
+  failure) replaces the fork's copy and lives in `subtitle_manager_store.go`.
+- `FileVersion` keeps the fork's `audioLanguageRank` next to upstream's new
+  `DisplayName`.
+- Dependencies: the fork's newer AWS SDK (`feature/s3/transfermanager`) stays.
+- `scripts/ci/db-pins.txt`: vio's sync added pins for Silo's
+  `TestCatalogFiltersUsesCustomPlansPostgres` and
+  `TestRecentTVListNewestReadsRecentArrivalsOnly` without the tests or the
+  catalog changes they cover (#5944, #5845), so the pins are left out until
+  those changes are adopted.
+- The backup classification for vio's `ai_usage_daily` and issue tracker relay
+  migrations (tables, switches, the per-user share counter) is taken from
+  Silo-Server/silo-server, which vio's sync did not bring.
+- `internal/chapterthumbs/testdata/extract_argv_golden.json` is regenerated
+  from the fork's extractor: vio's sync took Silo's golden (with
+  `-filter_threads` and the #5949 tonemapx chain) but kept the code that
+  produces the arguments without them.

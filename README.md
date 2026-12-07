@@ -30,7 +30,6 @@
 
 > [!NOTE]
 > **DavyFlix**
-> - Server: <https://davyflix.dragowing.eu>
 > - Docker image: `ghcr.io/dragowing/davyflix:latest` (linux/amd64 and linux/arm64)
 >
 > DavyFlix is a fork of [kipsilabs/vio](https://github.com/kipsilabs/vio), which is itself

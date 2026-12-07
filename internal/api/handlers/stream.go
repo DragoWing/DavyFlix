@@ -183,6 +183,15 @@ type StreamHandler struct {
 	// preferred (and retained) inside the window; zero disables the window and
 	// keeps the pre-window behavior. Wired lazily from the settings store.
 	VirtualCandidateTrustWindow func() time.Duration
+	// VirtualReleaseFailed reports whether the provider source of truth
+	// (AltMount) records a release as failed. A stored URL for that release
+	// must not be served: the provider's verdict outranks a signed URL that
+	// still opens. Nil leaves the stored URL eligible.
+	VirtualReleaseFailed func(releaseName string) (failed bool, known bool)
+	// VirtualReleaseDownloading reports whether the provider is still fetching
+	// a release. A stored URL is not served while the release is pending; the
+	// resolver waits or rotates instead. Nil leaves the stored URL eligible.
+	VirtualReleaseDownloading func(releaseName string) (downloading bool, known bool)
 	// VirtualCandidateFailMarker stamps a virtual candidate row as known-bad
 	// after a transport produced no bytes, so the auto-pick skips it on the
 	// next play while the dropdown still shows it for a manual retry. It is
@@ -2171,6 +2180,20 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		// source buffer whose advertised type its probe rejected — so the
 		// response has to keep the same promise the plan made.
 		stoppedServerSide := remuxStoppedServerSide(r.Context(), remuxAbort)
+		// A virtual progressive remux can be handed a provider that opens the
+		// connection and then trickles. Require a playable prefix before the
+		// response commits so the handler can still rotate to a sibling instead
+		// of feeding the client a stall for a minute.
+		firstOutputMinBytes := 0
+		if isVirtualPlaybackFile(file) && !file.IsAudioOnly() {
+			// Warm the container keyframe index off the response path. The
+			// first seek reanchors this same live transport, and without the
+			// warm it reads Cues through the provider one small range request
+			// at a time (~1.5 s) before it can answer. Repeats are cheap: the
+			// index cache and its singleflight coalesce them.
+			playback.PrewarmCopyKeyframeIndex(inputPath, virtualKeyframeIndexIdentity(file.ID, file.FilePath))
+			firstOutputMinBytes = playback.RemuxFirstMediaPrefixBytes
+		}
 		serveRemux := func() error {
 			// The remux writes through the raw writer; wrap it to observe how
 			// many bytes actually reached the client. nil return is NOT
@@ -2196,8 +2219,9 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 				// For a copied track the planned codec is the source's, but the
 				// ADTS filter applies only when the container frames that track as
 				// ADTS (see playback.CopiedAudioADTSCodec).
-				CopyAudioCodec: playback.CopiedAudioADTSCodec(session.TargetAudioCodec, fileContainerV3(file)),
-				Abort:          remuxAbort,
+				CopyAudioCodec:      playback.CopiedAudioADTSCodec(session.TargetAudioCodec, fileContainerV3(file)),
+				FirstOutputMinBytes: firstOutputMinBytes,
+				Abort:               remuxAbort,
 				// A pre-body start failure must leave the response
 				// uncommitted so the handler can fail over to a sibling
 				// candidate; the v2 writer locks the first >=400 status and
@@ -4315,10 +4339,27 @@ func (h *StreamHandler) streamEmbeddedSubtitle(w http.ResponseWriter, r *http.Re
 		// Post-spawn safety net: the plan ordinal named a subtitle stream the
 		// live input does not have, meaning the pinned release rotated between
 		// the last probe and this spawn (or no pre-spawn probe ran because the
-		// row still matched the plan evidence). Re-probe the already-registered
-		// relay URL once — no second resolve — and re-map; a source that still
-		// cannot satisfy the requested representation gets a clean retryable 4xx
-		// instead of a 500.
+		// row still matched the plan evidence). Re-resolve the pinned candidate
+		// with a fresh relay registration before re-probing: the stale
+		// registration keeps serving the rotated layout, so probing it again
+		// would repeat the same map error forever. Then re-probe and re-map; a
+		// source that still cannot satisfy the requested representation gets a
+		// clean retryable 4xx instead of a 500.
+		if virtualResolved {
+			if resolved, cleanup, resolveErr := h.resolveVirtualInputURI(
+				withVirtualRelayFreshRegistration(r.Context()), file, session.UserID, session.ProfileID, true); resolveErr == nil {
+				releaseInput()
+				opts.InputPath = resolved.URL
+				releaseInput = cleanup
+			} else {
+				slog.WarnContext(r.Context(), "virtual subtitle rotation: fresh source resolve failed; probing the registered input",
+					"component", "api",
+					"file_id", file.ID,
+					"track", embeddedIndex,
+					"error", resolveErr,
+				)
+			}
+		}
 		proceed, probeErr := h.verifyVirtualSubtitleLayout(r.Context(), file, track, file.SubtitleTracks, &opts)
 		if !proceed {
 			writeSubtitleSourceChanged(w)

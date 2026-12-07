@@ -1045,6 +1045,16 @@ func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.M
 		return resp
 	}
 
+	// Virtual roots are catalog-backed, not mounts. Probing virtual:// as a
+	// local path reports a false outage; DavyFlix reports them through the
+	// catalog addon check (applyVirtualCatalogCheck) instead, so an addon that
+	// is off or not answering still shows up here.
+	fsPaths := make([]string, 0, len(folder.Paths))
+	for _, path := range folder.Paths {
+		if !rootcheck.IsVirtualRoot(path) {
+			fsPaths = append(fsPaths, path)
+		}
+	}
 	unreachable := 0
 	emptyPaths := make([]string, 0, len(folder.Paths))
 	probes := rootcheck.ProbeManyWithTimeout(ctx, folder.Paths, rootcheck.DefaultProbeTimeout)
@@ -1093,7 +1103,11 @@ func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.M
 
 	switch {
 	case unreachable == 0 && suspect == 0:
-		resp.Summary = "All configured roots are reachable"
+		if len(fsPaths) < len(folder.Paths) {
+			resp.Summary = "All filesystem roots are reachable; virtual roots are served by the virtual catalog"
+		} else {
+			resp.Summary = "All configured roots are reachable"
+		}
 	case unreachable == 0:
 		resp.Summary = fmt.Sprintf("%d of %d roots reachable but empty while the library still has cataloged files (lost mount?)", suspect, len(folder.Paths))
 	case suspect > 0:
