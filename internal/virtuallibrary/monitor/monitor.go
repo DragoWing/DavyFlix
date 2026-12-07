@@ -410,7 +410,15 @@ func (s *Monitor) RefreshNativeStatus(ctx context.Context) error {
 		return nil
 	}
 	client := s.monitor.configuredAltmount()
-	if client == nil || client.URL() == "" {
+	if client == nil {
+		// DavyFlix: no AltMount configured (an AIOStreams/debrid-only
+		// server). There is no native verdict to wait for, so this is the
+		// no-op the doc comment promises. Upstream failed it closed, which
+		// refused every unprobed AIOStreams version with "The virtual source
+		// could not be resolved for playback." (davyflix_native_status.go).
+		return nil
+	}
+	if client.URL() == "" {
 		return altmount.ErrNativeStatusUnavailable
 	}
 	return client.RefreshNativeStatus(ctx)

@@ -210,11 +210,9 @@ func TestResolveVirtualAnchorURIRealResolverAbsentPinStillRefuses(t *testing.T) 
 	}
 }
 
-// TestResolveVirtualAnchorRealResolverDoesNotRecoverWithMockAssumptions guards
-// the seam the two recovery tests rely on: the outage-relist marker actually
-// changes the real resolver's behavior. A forced resolve WITHOUT the marker
-// replays the negative-cached empty answer, so the retry would be pointless —
-// which is exactly the bug the marker fixes.
+// TestResolveVirtualAnchorURIRealResolverMarkerBypassesCachedEmpty: DavyFlix
+// never caches an empty provider answer, so after the provider answered empty
+// once, the next forced relist reaches the pin without the outage marker.
 func TestResolveVirtualAnchorURIRealResolverMarkerBypassesCachedEmpty(t *testing.T) {
 	const neutralURI = "virtual://movie/tt-real-anchor-marker"
 	id := anchorRealResolverCandidateID(t, neutralURI)
@@ -229,22 +227,13 @@ func TestResolveVirtualAnchorURIRealResolverMarkerBypassesCachedEmpty(t *testing
 	}
 	pinnedURI := neutralURI + "?result=" + id
 
-	// First: a plain forced relist (no marker) is served the cached empty answer.
-	// The provider's first stream request was the empty answer; without the
-	// marker the floor replays it, so the resolve fails and the pin is never
-	// reached.
-	if _, err := svc.ResolveDetailed(context.Background(), pinnedURI, true, nil, "", true, false); err == nil {
-		t.Fatal("forced relist without the outage marker unexpectedly recovered; the cache-bypass seam is not exercised")
-	}
-	if _, err := svc.ResolveDetailed(context.Background(), pinnedURI, true, nil, "", true, false); err == nil {
-		t.Fatal("forced relist without the outage marker recovered the pin from a cached empty answer")
-	}
-	// With the marker the resolver bypasses the floor and reaches the pin.
-	res, err := svc.ResolveDetailed(virtuallibrary.WithProviderOutageRelist(context.Background()), pinnedURI, true, nil, "", true, false)
+	// The provider's first answer is empty. It is not cached, so a plain
+	// forced relist (no outage marker) asks again and reaches the pin.
+	res, err := svc.ResolveDetailed(context.Background(), pinnedURI, true, nil, "", true, false)
 	if err != nil {
-		t.Fatalf("outage relist: %v", err)
+		t.Fatalf("relist after an empty answer: %v", err)
 	}
 	if res.CandidateID != id {
-		t.Fatalf("outage relist candidate = %q, want %q", res.CandidateID, id)
+		t.Fatalf("relist candidate = %q, want %q", res.CandidateID, id)
 	}
 }

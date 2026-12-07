@@ -112,15 +112,45 @@ func preferVirtualStreamsByAudioLanguage(streams []VirtualPlaybackStream, pref v
 
 // preferVirtualAudioLanguageForStart applies the preference to a fresh
 // automatic start's candidate list.
-func (h *PlaybackHandler) preferVirtualAudioLanguageForStart(ctx context.Context, userID int, profileID string, deviceID string, file *models.MediaFile, candidates []VirtualPlaybackStream) []VirtualPlaybackStream {
+//
+// The start only tries the first maxAttempts candidates. When the preferred
+// language fills that window, the best original candidate is kept as the last
+// attempt, so a dead dub never leaves the start without a working stream.
+func (h *PlaybackHandler) preferVirtualAudioLanguageForStart(ctx context.Context, userID int, profileID string, deviceID string, file *models.MediaFile, candidates []VirtualPlaybackStream, maxAttempts int) []VirtualPlaybackStream {
 	if len(candidates) < 2 {
 		return candidates
 	}
 	pref := h.virtualAudioLanguagePreferenceFor(ctx, userID, profileID, deviceID, file)
-	ordered := preferVirtualStreamsByAudioLanguage(candidates, pref)
+	ordered := keepOriginalVirtualCandidateWithinAttempts(preferVirtualStreamsByAudioLanguage(candidates, pref), candidates[0], maxAttempts)
 	if pref.active() && len(ordered) > 0 && ordered[0].URI != candidates[0].URI {
 		slog.InfoContext(ctx, "davyflix: virtual start prefers the profile's audio language",
 			"component", "api", "file_id", file.ID, "audio_language", pref.preferred)
 	}
 	return ordered
+}
+
+// keepOriginalVirtualCandidateWithinAttempts makes sure original (the
+// candidate that led before the language preference) is among the first
+// maxAttempts entries of ordered. If it fell outside that window, it takes the
+// last slot of the window and the rest keeps its order.
+func keepOriginalVirtualCandidateWithinAttempts(ordered []VirtualPlaybackStream, original VirtualPlaybackStream, maxAttempts int) []VirtualPlaybackStream {
+	if maxAttempts < 2 || len(ordered) <= maxAttempts {
+		return ordered
+	}
+	at := -1
+	for i := range ordered {
+		if ordered[i].URI == original.URI {
+			at = i
+			break
+		}
+	}
+	if at < maxAttempts {
+		return ordered
+	}
+	out := make([]VirtualPlaybackStream, 0, len(ordered))
+	out = append(out, ordered[:maxAttempts-1]...)
+	out = append(out, ordered[at])
+	out = append(out, ordered[maxAttempts-1:at]...)
+	out = append(out, ordered[at+1:]...)
+	return out
 }

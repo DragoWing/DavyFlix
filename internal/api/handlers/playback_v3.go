@@ -2867,6 +2867,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			}
 			req.FileID = termFileID
 			terminal := virtualStartUnresolvedTerminalV3(resolveErr)
+			logDavyflixVirtualStartUnresolved(r.Context(), requestedFile, req, terminal, resolveErr) // DavyFlix: exact cause in the server log
 			response, persistErr := h.persistTerminalStartDecisionV3(persistCtx, userID, profileID, req, requestDigests, termFileID, termFileID, terminal)
 			if persistErr != nil {
 				return playback.DecisionResponseV3{}, startTerminalPersistOperationErrorV3(persistCtx, persistErr, terminalStartFailureV3(terminal))
