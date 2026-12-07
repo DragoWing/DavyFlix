@@ -123,6 +123,20 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `WatchPlaybackChrome` naar `VideoPlayer`); voor Nederlands volgt daarna het AI-vangnet. De Android-apps doen
   hetzelfde.
 
+## AIOStreams-streams starten (DavyFlix-afwijking)
+
+- Zonder AltMount is de native-statuscontrole vóór een start een no-op (`Monitor.RefreshNativeStatus`).
+  Vio liet die fout teruggeven, waardoor elke nog niet geprobede AIOStreams-versie met een releasenaam
+  eindigde in "The virtual source could not be resolved for playback." Zet dit na een sync terug.
+- Een automatische start probeert na een onbruikbare kandidaat (`ErrPinnedCandidateUnavailable`) de
+  volgende; alleen een sessiebinding of expliciete keuze stopt (`davyflixPinnedSelection` in
+  `internal/api/handlers/davyflix_virtual_start_fallback.go`).
+- Lege provider-antwoorden worden nooit gecached (resolver `storeCandidateCache` en de handler), en een
+  start negeert de failure-backoff van andere listings (`davyflix_listing_failures.go`).
+- De audiotaalvoorkeur houdt de beste originele stream binnen het aantal startpogingen.
+- Mislukt een virtuele start toch, dan logt de server `davyflix: virtual playback start found no playable
+  stream` met `cause`, `error` en de release.
+
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
 - Roots `virtual://movies` en `virtual://series` (ook `virtual:/…` na `filepath.Clean`) zijn geen

@@ -1332,7 +1332,9 @@ func (r *Resolver) getCandidatesRaw(ctx context.Context, virtualPath string, for
 	// error, so a provider flap keeps playback alive. A declared outage
 	// re-list (bypassFloor) skips this: recovery must not be blocked by the
 	// backoff the outage itself recorded.
-	if !bypassFloor && r.providerFailureActive(cacheKey) {
+	// DavyFlix: a playback start never inherits another listing's failure;
+	// it always asks the provider itself (davyflix_listing_failures.go).
+	if !bypassFloor && !davyflixStartPathSkipsFailureBackoff(ctx) && r.providerFailureActive(cacheKey) {
 		if cached, ok := r.servePositiveCachedCandidates(cacheKey, generation); ok {
 			r.debugLog("recent provider failure; serving cached positive", cacheKey, len(cached))
 			return cached, mediaType, mediaID, nil
@@ -1875,6 +1877,14 @@ func candidateCacheSize(candidates []StreamCandidate) int64 {
 
 func (r *Resolver) storeCandidateCache(key string, candidates []StreamCandidate, expiresAt, now time.Time, generation uint64) {
 	size := int64(0)
+	if len(candidates) == 0 {
+		// DavyFlix: an empty provider answer is never cached. AIOStreams
+		// answers empty (or only error/stub entries) while its scrapers or the
+		// debrid service time out, and caching that made a playable title fail
+		// with "could not be resolved" until the entry expired. A still-valid
+		// positive entry is left in place; the next resolve asks again.
+		return
+	}
 	if len(candidates) == 0 {
 		// Negative caching: a genuinely EMPTY provider answer is stored
 		// briefly so repeated resolves of an unavailable title fail in

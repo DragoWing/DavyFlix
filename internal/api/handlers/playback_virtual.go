@@ -3221,13 +3221,21 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 		listDiscovery -= fetchBeforeDur
 		listCalls -= fetchBeforeCalls
 		listAnswered := err == nil && len(streams) > 0
+		// DavyFlix: an empty answer no longer suppresses the next start's
+		// listing (upstream recorded it for virtualEmptyListWindow): AIOStreams
+		// answers empty while its scrapers time out, and the next press of
+		// Play must ask again. See davyflix_virtual_start_fallback.go.
 		if listAnswered {
 			virtualEmptyListClear(emptyListKey)
 		} else if err == nil {
-			// An answered empty list suppresses a hot re-list. A listing
-			// error — especially a client cancellation — is not provider
-			// evidence and must not suppress the next viewer's start.
-			virtualEmptyListRecord(emptyListKey, time.Now())
+			slog.WarnContext(r.Context(), "davyflix: virtual provider listed no streams; not cached",
+				"component", "api", "signal", "davyflix_virtual_empty_listing",
+				"file_id", file.ID, "content_id", file.ContentID)
+		} else {
+			slog.WarnContext(r.Context(), "davyflix: virtual provider listing failed",
+				"component", "api", "signal", "davyflix_virtual_listing_failed",
+				"file_id", file.ID, "content_id", file.ContentID,
+				"cause", davyflixVirtualStartFailureCause(err), "error", logredact.SanitizeURLError(err))
 		}
 		if err == nil && len(streams) > 0 {
 			if len(streams) > maxVirtualPlaybackStreams {
@@ -3335,7 +3343,7 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	// DavyFlix: an automatic start plays a stream in the profile's preferred
 	// audio language first (davyflix_virtual_audio_language.go).
 	if davyFlixNeutralStart && !options.sessionBound && !options.explicitSelection && len(candidates) > 1 {
-		candidates = h.preferVirtualAudioLanguageForStart(stagingCtx, userID, profileID, requestDeviceID(r), file, candidates)
+		candidates = h.preferVirtualAudioLanguageForStart(stagingCtx, userID, profileID, requestDeviceID(r), file, candidates, maxAttempts)
 	}
 	if len(candidates) > maxAttempts {
 		candidates = candidates[:maxAttempts]
@@ -4424,7 +4432,11 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 				// still the viewer's selection. Stop instead of substituting a
 				// sibling the loop would otherwise try next.
 				return resolvedVirtualPlaybackSource{}, err
-			} else if err != nil && errors.Is(err, virtuallibrary.ErrPinnedCandidateUnavailable) {
+			} else if err != nil && errors.Is(err, virtuallibrary.ErrPinnedCandidateUnavailable) && davyflixPinnedSelection(options, explicitSelection) {
+				// DavyFlix: only a session binding or an explicit pick stops
+				// here; an automatic start rotates to the next candidate
+				// (davyflix_virtual_start_fallback.go).
+				//
 				// The resolver refused to rotate a pinned selection because
 				// rotation was not requested. The loop's next candidate is a
 				// sibling, so continuing would resolve a different release
