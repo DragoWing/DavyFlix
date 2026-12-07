@@ -150,54 +150,7 @@ func TestReachabilityRow(t *testing.T) {
 			wantCandidates(t, "no current engine", f, nil)
 		})
 	})
-	t.Run("sample, boundary and restart", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			f := reachabilityFixture(t, "enabled")
-			defer f.cleanup()
-			f.apply()
-			f.initial()
-			eng := f.engines[0]
-			eng.setObserved(stun, nil)
-			synctest.Wait()
-			wantRow(t, "no outside sample", reachabilityRow(t, f, false), "unknown", "not_measured", stunDetail, time.Time{})
-			wantCandidates(t, "before the engine's first list", f, nil)
-			eng.setEndpoints([]engine.Endpoint{
-				{Addr: netip.MustParseAddrPort("198.51.100.7:51820"), Source: engine.SourceAdvertised},
-				{Addr: netip.MustParseAddrPort("203.0.113.5:41641"), Source: engine.SourceSTUN},
-				{Addr: netip.MustParseAddrPort("[2001:db8::9]:41641"), Source: engine.EndpointSource(99)},
-			})
-			synctest.Wait()
-			wantCandidates(t, "after the engine's list", f, []EndpointCandidate{
-				{Endpoint: "198.51.100.7:51820", Source: "announced"},
-				{Endpoint: "203.0.113.5:41641", Source: "stun"},
-				{Endpoint: "[2001:db8::9]:41641", Source: "unknown"},
-			})
-			at := time.Now()
-			eng.setObserved(stun, []engine.LiveConfirmation{liveAt("192.0.2.200:5000", at)})
-			synctest.Wait()
-			wantRow(t, "outside sample", reachabilityRow(t, f, false), "on", "", stunDetail, at)
-			// The device goes quiet; the estimate keeps its last sample.
-			eng.setObserved(stun, nil)
-			synctest.Wait()
-			time.Sleep(7 * 24 * time.Hour) //nolint:forbidigo // Fake clock inside the synctest bubble: no wall time passes.
-			synctest.Wait()
-			wantRow(t, "exactly 7 days", reachabilityRow(t, f, false), "on", "", stunDetail, at)
-			time.Sleep(time.Millisecond) //nolint:forbidigo // Fake clock inside the synctest bubble: no wall time passes.
-			synctest.Wait()
-			wantRow(t, "7 days and 1 ms", reachabilityRow(t, f, false), "unknown", "no_outside_peer", stunDetail, at)
-			// A settings restart starts a new engine and a new record.
-			f.store.set("direct_connections.stun_servers", "198.51.100.1:3478")
-			f.apply()
-			if len(f.engines) != 2 {
-				t.Fatalf("engines = %d, want a restart", len(f.engines))
-			}
-			wantRow(t, "after a restart", reachabilityRow(t, f, false), "unknown", "not_measured", "", time.Time{})
-			wantCandidates(t, "after a restart", f, nil)
-			f.engines[1].setEndpoints([]engine.Endpoint{{Addr: netip.MustParseAddrPort("192.0.2.44:41641"), Source: engine.SourceLocal}})
-			synctest.Wait()
-			wantCandidates(t, "the new engine's list", f, []EndpointCandidate{{Endpoint: "192.0.2.44:41641", Source: "local"}})
-		})
-	})
+	t.Run("sample, boundary and restart", func(t *testing.T) { reachabilitySampleBoundaryRestart(t, stun, stunDetail) })
 	t.Run("a closed grant fence", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			f := reachabilityFixture(t, "lease loss")
@@ -250,5 +203,56 @@ func TestReachabilityRow(t *testing.T) {
 				t.Fatalf("the replica logged reachability %q, want on", got)
 			}
 		})
+	})
+}
+
+// reachabilitySampleBoundaryRestart is TestReachabilityRow's longest case,
+// split out to keep the test under the funlen limit.
+func reachabilitySampleBoundaryRestart(t *testing.T, stun []netip.AddrPort, stunDetail string) {
+	synctest.Test(t, func(t *testing.T) {
+		f := reachabilityFixture(t, "enabled")
+		defer f.cleanup()
+		f.apply()
+		f.initial()
+		eng := f.engines[0]
+		eng.setObserved(stun, nil)
+		synctest.Wait()
+		wantRow(t, "no outside sample", reachabilityRow(t, f, false), "unknown", "not_measured", stunDetail, time.Time{})
+		wantCandidates(t, "before the engine's first list", f, nil)
+		eng.setEndpoints([]engine.Endpoint{
+			{Addr: netip.MustParseAddrPort("198.51.100.7:51820"), Source: engine.SourceAdvertised},
+			{Addr: netip.MustParseAddrPort("203.0.113.5:41641"), Source: engine.SourceSTUN},
+			{Addr: netip.MustParseAddrPort("[2001:db8::9]:41641"), Source: engine.EndpointSource(99)},
+		})
+		synctest.Wait()
+		wantCandidates(t, "after the engine's list", f, []EndpointCandidate{
+			{Endpoint: "198.51.100.7:51820", Source: "announced"},
+			{Endpoint: "203.0.113.5:41641", Source: "stun"},
+			{Endpoint: "[2001:db8::9]:41641", Source: "unknown"},
+		})
+		at := time.Now()
+		eng.setObserved(stun, []engine.LiveConfirmation{liveAt("192.0.2.200:5000", at)})
+		synctest.Wait()
+		wantRow(t, "outside sample", reachabilityRow(t, f, false), "on", "", stunDetail, at)
+		// The device goes quiet; the estimate keeps its last sample.
+		eng.setObserved(stun, nil)
+		synctest.Wait()
+		time.Sleep(7 * 24 * time.Hour) //nolint:forbidigo // Fake clock inside the synctest bubble: no wall time passes.
+		synctest.Wait()
+		wantRow(t, "exactly 7 days", reachabilityRow(t, f, false), "on", "", stunDetail, at)
+		time.Sleep(time.Millisecond) //nolint:forbidigo // Fake clock inside the synctest bubble: no wall time passes.
+		synctest.Wait()
+		wantRow(t, "7 days and 1 ms", reachabilityRow(t, f, false), "unknown", "no_outside_peer", stunDetail, at)
+		// A settings restart starts a new engine and a new record.
+		f.store.set("direct_connections.stun_servers", "198.51.100.1:3478")
+		f.apply()
+		if len(f.engines) != 2 {
+			t.Fatalf("engines = %d, want a restart", len(f.engines))
+		}
+		wantRow(t, "after a restart", reachabilityRow(t, f, false), "unknown", "not_measured", "", time.Time{})
+		wantCandidates(t, "after a restart", f, nil)
+		f.engines[1].setEndpoints([]engine.Endpoint{{Addr: netip.MustParseAddrPort("192.0.2.44:41641"), Source: engine.SourceLocal}})
+		synctest.Wait()
+		wantCandidates(t, "the new engine's list", f, []EndpointCandidate{{Endpoint: "192.0.2.44:41641", Source: "local"}})
 	})
 }
