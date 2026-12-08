@@ -203,7 +203,7 @@ func (s *Service) Request(ctx context.Context, subtitleID int, trigger string, r
 		return nil, ErrUnsupportedFormat
 	}
 	if trigger == TriggerAuto {
-		if !s.AutoSyncEnabled(ctx) {
+		if !s.AutoSyncEnabled(ctx) || isAIGeneratedSubtitle(sub.Provider) {
 			return nil, nil
 		}
 		if !sub.Timing.IsIdentity() {
