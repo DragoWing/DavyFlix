@@ -84,9 +84,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   kijkpositie (15 minuten) en vertaalt die regels meteen in batches (`embedded_preview.go`); ze komen uit het bestand
   zelf en lopen dus synchroon. Als het hele spoor geladen is, worden de al vertaalde regels hergebruikt. Geen externe
   .srt als bron: die kan van een andere release zijn en verkeerde tijden hebben.
-- Automatische synchronisatie (`subtitles.auto_sync`) werkt ook voor AIOStreams-rijen: `subsync` leest
+- Synchronisatie (`subsync`) van AIOStreams-rijen kan alleen met de hand (rij Timing in de speler): `subsync` leest
   `virtual://` via de stream-relay (`Deps.VirtualInput`, bedraad in `internal/api/router.go`), altijd op de
-  hoofdserver. Zo lopen OpenSubtitles-downloads voor zulke streams synchroon met het geluid.
+  hoofdserver. Automatisch (`subtitles.auto_sync`) slaat de server virtuele rijen en AI-ondertitels over
+  (`davyflix_ai_skip.go`): een automatische sync tijdens het starten zette de ondertitel in de TV-app uit, en
+  AI-ondertitels lopen al synchroon.
 - Live regels voor de apps: een live job bewaart zijn regels in het geheugen van de node (`live_cues.go`);
   `GET /api/v2/subtitles/ai/jobs/{id}?cues_since=N` geeft ze terug (`live_cues`, `live_cue_next`), ook zonder
   realtime-kanaal. De Android-apps tonen ze tot het complete spoor klaar is. Het complete spoor wordt opgeslagen

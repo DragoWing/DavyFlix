@@ -214,7 +214,7 @@ func (s *Service) Request(ctx context.Context, subtitleID int, trigger string, r
 			if err != nil {
 				return nil, err
 			}
-			if isVirtualMediaFile(file) && s.virtual == nil {
+			if isVirtualMediaFile(file) { // DavyFlix: never automatically, see davyflix_ai_skip.go
 				slog.InfoContext(ctx, "subtitle auto-sync skipped for a virtual source", "component", "subsync",
 					"subtitle_id", sub.ID, "media_file_id", sub.MediaFileID)
 				return nil, nil
@@ -257,7 +257,7 @@ func (s *Service) RequestExternal(ctx context.Context, mediaFileID int, sidecar 
 		if err != nil {
 			return nil, err
 		}
-		if isVirtualMediaFile(file) && s.virtual == nil {
+		if isVirtualMediaFile(file) { // DavyFlix: never automatically, see davyflix_ai_skip.go
 			slog.InfoContext(ctx, "subtitle auto-sync skipped for a virtual source", "component", "subsync",
 				"media_file_id", mediaFileID)
 			return nil, nil
