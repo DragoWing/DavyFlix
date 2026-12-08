@@ -60,9 +60,7 @@ func aiSourceCandidates(resp *subtitles.SearchResponse, language string) []subti
 		if got, _ := subtitles.NormalizeLanguageCode(r.Language); want != "" && got != want {
 			continue
 		}
-		switch strings.ToLower(string(r.Format)) {
-		case "", "srt", "subrip", "vtt", "webvtt":
-		default:
+		if !aiSourceTextFormat(r.Format) {
 			continue
 		}
 		out = append(out, r)
@@ -78,4 +76,13 @@ func aiSourceCandidates(resp *subtitles.SearchResponse, language string) []subti
 		return a.Downloads > b.Downloads
 	})
 	return out
+}
+
+func aiSourceTextFormat(format subtitles.SubtitleFormat) bool {
+	switch strings.ToLower(string(format)) {
+	case "", string(subtitles.FormatSRT), "subrip", subtitleFormatVTTV3, "webvtt":
+		return true
+	default:
+		return false
+	}
 }

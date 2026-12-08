@@ -2,7 +2,7 @@ package ai
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -88,32 +88,41 @@ func (s *Service) extractWithFallback(
 func (s *Service) fallbackSource(ctx context.Context, mediaFileID int, language string) ([]byte, error) {
 	want := normalizeOptionalLanguageCode(language)
 	if want == "" {
-		return nil, fmt.Errorf("source language unknown")
+		return nil, errors.New("source language unknown")
 	}
-	if s.lister != nil {
-		list, err := s.lister.ListDownloadedSubtitles(ctx, mediaFileID)
-		if err == nil {
-			for _, dl := range list {
-				if dl.Provider == providerTranslated || dl.Provider == providerTranscribed {
-					continue
-				}
-				if normalizeOptionalLanguageCode(dl.Language) != want || !isParsableTextFormat(string(dl.Format)) {
-					continue
-				}
-				if data, err := s.storedSubtitleBytes(ctx, dl.ID); err == nil {
-					return data, nil
-				}
-			}
-		}
+	if data, ok := s.storedSource(ctx, mediaFileID, want); ok {
+		return data, nil
 	}
 	if s.sourceFallback == nil {
-		return nil, fmt.Errorf("no subtitle providers")
+		return nil, errors.New("no subtitle providers")
 	}
 	id, err := s.sourceFallback(ctx, mediaFileID, want)
 	if err != nil {
 		return nil, err
 	}
 	return s.storedSubtitleBytes(ctx, id)
+}
+
+// storedSource returns the first stored text subtitle in language that is not
+// AI output.
+func (s *Service) storedSource(ctx context.Context, mediaFileID int, language string) ([]byte, bool) {
+	if s.lister == nil {
+		return nil, false
+	}
+	list, err := s.lister.ListDownloadedSubtitles(ctx, mediaFileID)
+	if err != nil {
+		return nil, false
+	}
+	for _, dl := range list {
+		if dl.Provider == providerTranslated || dl.Provider == providerTranscribed ||
+			normalizeOptionalLanguageCode(dl.Language) != language || !isParsableTextFormat(string(dl.Format)) {
+			continue
+		}
+		if data, err := s.storedSubtitleBytes(ctx, dl.ID); err == nil {
+			return data, true
+		}
+	}
+	return nil, false
 }
 
 func (s *Service) storedSubtitleBytes(ctx context.Context, id int) ([]byte, error) {

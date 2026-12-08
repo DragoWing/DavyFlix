@@ -58,7 +58,8 @@ func TestTranslateStopsOnCancelledContext(t *testing.T) {
 
 // echoChat answers every batch by prefixing each value with "T:".
 func echoChat(user string) (string, error) {
-	payload := user[strings.Index(user, "{"):]
+	_, payload, _ := strings.Cut(user, "{")
+	payload = "{" + payload
 	var in map[string]string
 	if err := json.Unmarshal([]byte(payload), &in); err != nil {
 		return "", err
@@ -75,6 +76,7 @@ func TestTranslateConcurrentSendsFirstBatchAloneThenOverlaps(t *testing.T) {
 	var mu sync.Mutex
 	inFlight, maxInFlight, calls := 0, 0, 0
 	release := make(chan struct{})
+	var releaseOnce sync.Once
 	chat := func(_ context.Context, _, user string) (string, error) {
 		mu.Lock()
 		calls++
@@ -82,7 +84,7 @@ func TestTranslateConcurrentSendsFirstBatchAloneThenOverlaps(t *testing.T) {
 		inFlight++
 		maxInFlight = max(maxInFlight, inFlight)
 		if inFlight == 3 {
-			close(release)
+			releaseOnce.Do(func() { close(release) })
 		}
 		mu.Unlock()
 		if !first {
