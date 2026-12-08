@@ -45,7 +45,7 @@ func ExtractAudioChunks(ctx context.Context, filePath string, audioTrackIndex in
 
 	listPath := filepath.Join(dir, "segments.csv")
 	args := audioChunkExtractionArgs(filePath, audioTrackIndex, listPath,
-		filepath.Join(dir, "chunk%05d.wav"), 0, chunkSeconds)
+		filepath.Join(dir, "chunk%05d.wav"), 0, chunkSeconds, 0)
 
 	cmd := fspath.CommandContext(ctx, audioExtractionFFmpegBinary(ffmpegPath), args...)
 	var stderr bytes.Buffer
@@ -97,6 +97,7 @@ func ExtractAudioChunksFrom(
 	dir, ffmpegPath string,
 	startSec float64,
 	chunkSeconds int,
+	firstChunkSeconds int,
 	onSegment func(AudioChunk) error,
 ) error {
 	if chunkSeconds <= 0 {
@@ -111,7 +112,7 @@ func ExtractAudioChunksFrom(
 
 	listPath := filepath.Join(dir, "segments.csv")
 	args := audioChunkExtractionArgs(filePath, audioTrackIndex, listPath,
-		filepath.Join(dir, "chunk%05d.wav"), startSec, chunkSeconds)
+		filepath.Join(dir, "chunk%05d.wav"), startSec, chunkSeconds, firstChunkSeconds)
 
 	cmdCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -177,6 +178,7 @@ func audioChunkExtractionArgs(
 	outPattern string,
 	startSec float64,
 	chunkSeconds int,
+	firstChunkSeconds int,
 ) []string {
 	args := []string{}
 	if startSec > 0 {
@@ -191,12 +193,37 @@ func audioChunkExtractionArgs(
 		"-ar", "16000",
 		"-c:a", "pcm_s16le",
 		"-f", "segment",
-		"-segment_time", strconv.Itoa(chunkSeconds),
+	)
+	if firstChunkSeconds > 0 && firstChunkSeconds < chunkSeconds {
+		// DavyFlix: a short first segment reaches the speech provider
+		// sooner; the rest keep the normal length.
+		args = append(args, "-segment_times", segmentTimes(firstChunkSeconds, chunkSeconds))
+	} else {
+		args = append(args, "-segment_time", strconv.Itoa(chunkSeconds))
+	}
+	args = append(args,
 		"-segment_list", listPath,
 		"-segment_list_type", "csv",
 		"-y", outPattern,
 	)
 	return args
+}
+
+// maxSegmentTimesSeconds bounds the explicit segment split list; ffmpeg keeps
+// the rest of a longer input in the last segment.
+const maxSegmentTimesSeconds = 8 * 3600
+
+// segmentTimes lists the split points for a first segment of first seconds
+// followed by segments of rest seconds.
+func segmentTimes(first, rest int) string {
+	var b strings.Builder
+	for t := first; t < maxSegmentTimesSeconds; t += rest {
+		if b.Len() > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.Itoa(t))
+	}
+	return b.String()
 }
 
 // httpInputArgs makes ffmpeg reconnect when an HTTP(S) input drops mid-read.

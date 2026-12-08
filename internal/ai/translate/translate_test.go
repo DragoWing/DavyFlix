@@ -2,9 +2,11 @@ package aitranslate
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -51,5 +53,69 @@ func TestTranslateStopsOnCancelledContext(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Errorf("calls = %d, want 1", calls)
+	}
+}
+
+// echoChat answers every batch by prefixing each value with "T:".
+func echoChat(user string) (string, error) {
+	payload := user[strings.Index(user, "{"):]
+	var in map[string]string
+	if err := json.Unmarshal([]byte(payload), &in); err != nil {
+		return "", err
+	}
+	out := map[string]string{}
+	for k, v := range in {
+		out[k] = "T:" + v
+	}
+	b, err := json.Marshal(out)
+	return string(b), err
+}
+
+func TestTranslateConcurrentSendsFirstBatchAloneThenOverlaps(t *testing.T) {
+	var mu sync.Mutex
+	inFlight, maxInFlight, calls := 0, 0, 0
+	release := make(chan struct{})
+	chat := func(_ context.Context, _, user string) (string, error) {
+		mu.Lock()
+		calls++
+		first := calls == 1
+		inFlight++
+		maxInFlight = max(maxInFlight, inFlight)
+		if inFlight == 3 {
+			close(release)
+		}
+		mu.Unlock()
+		if !first {
+			<-release // later batches only return once three overlap
+		}
+		mu.Lock()
+		inFlight--
+		mu.Unlock()
+		return echoChat(user)
+	}
+	var order []string
+	out, err := Translate(context.Background(), chat, Request{
+		Segments:    segments(10),
+		BatchSize:   2,
+		Concurrency: 3,
+	}, func(batch []Segment, done, total int) {
+		order = append(order, batch[0].ID)
+		if total != 10 {
+			t.Errorf("total = %d", total)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order[0] != "1" || len(order) != 5 {
+		t.Fatalf("batch order = %v, want first batch first and 5 batches", order)
+	}
+	if maxInFlight != 3 {
+		t.Fatalf("max in flight = %d, want 3", maxInFlight)
+	}
+	for i, seg := range out {
+		if seg.Text != fmt.Sprintf("T:line %d", i+1) || seg.ID != strconv.Itoa(i+1) {
+			t.Fatalf("segment %d = %+v", i, seg)
+		}
 	}
 }

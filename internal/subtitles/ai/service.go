@@ -92,6 +92,11 @@ type Service struct {
 	// virtualInput resolves virtual (streamed) files to a readable relay URL
 	// (DavyFlix: AI subtitles for AIOStreams/Real-Debrid releases). Optional.
 	virtualInput VirtualInputResolver
+	// live keeps the cues of live jobs for clients that poll (DavyFlix).
+	live *liveCueBuffer
+	// sourceFallback finds a text subtitle when an embedded source is slow to
+	// extract (DavyFlix). Optional.
+	sourceFallback SourceFallback
 }
 
 // SetExternalTimings makes a sidecar source carry its timing correction, as
@@ -151,6 +156,7 @@ func NewService(
 		ffmpegPath:  ffmpegPath,
 		logger:      logger,
 		runner:      jobrunner.New(appCtx, sem, repo, "subtitle ai", logger),
+		live:        newLiveCueBuffer(),
 	}
 	s.UpdateConfig(cfg)
 	return s
@@ -181,11 +187,12 @@ func (s *Service) TranscribeEnabled() bool {
 	return s.config().TranscribeReady() && s.transcriber != nil
 }
 
-// backgroundParallel is how many ASR chunks a job sends at once: live jobs
-// stay sequential so cues arrive in playback order.
-func backgroundParallel(streaming bool) int {
-	if streaming {
-		return 1
+// backgroundParallel is how many ASR chunks a job sends at once. DavyFlix:
+// live jobs keep two in flight, so the next chunk transcribes while the last
+// one translates; cues carry absolute times, so arrival order does not matter.
+func backgroundParallel(live bool) int {
+	if live {
+		return liveASRParallel
 	}
 	return backgroundASRParallel
 }
@@ -349,6 +356,7 @@ func (s *Service) dispatch(job Job, textConfig *llm.Config) {
 			ctx = llm.WithTextConfig(ctx, *textConfig)
 		}
 		s.run(ctx, &job)
+		s.live.finish(job.ID)
 	}, func(ctx context.Context) {
 		_ = s.repo.FailJob(ctx, job.ID, JobStatusCancelled, storedCancelledBeforeStart)
 	})
@@ -387,9 +395,9 @@ func (s *Service) run(ctx context.Context, job *Job) {
 	}
 
 	releaseName := translatedReleaseName(job.SourceLanguage, job.TargetLanguage)
-	streaming := job.SessionID != "" && s.notifierFor(job) != nil
+	streaming := s.liveJob(job)
 	trackKey := liveTrackKey(job.ID)
-	if streaming {
+	if s.notifies(job) {
 		s.notifierFor(job).TranslationStarted(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
 			job.TargetLanguage, releaseName, len(cues))
 	}
@@ -407,8 +415,7 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		// Map cue progress into the 5%..95% band; push the batch live.
 		_ = s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, progressInBand(0.05, 0.9, done, total), "Translating")
 		if streaming {
-			s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
-				toStreamCues(batch), done, total)
+			s.emitLiveCues(ctx, job, trackKey, batch, done, total)
 		}
 	})
 	if err != nil {
@@ -478,9 +485,9 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		hint = normalizeOptionalLanguageCode(job.TargetLanguage)
 	}
 
-	streaming := job.SessionID != "" && s.notifierFor(job) != nil
+	streaming := s.liveJob(job)
 	trackKey := liveTrackKey(job.ID)
-	if streaming {
+	if s.notifies(job) {
 		liveLang, liveLabel := job.TargetLanguage, transcribedReleaseName(hint)
 		if job.Kind == JobKindTranscribeTranslate {
 			liveLabel = translatedReleaseName(hint, job.TargetLanguage)
@@ -498,9 +505,12 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 	// same callback, while background chained jobs keep the whole-file path.
 	streamTranscript := streaming && job.Kind == JobKindTranscribe
 	streamTranslated := streaming && job.Kind == JobKindTranscribeTranslate
-	liveChunkSeconds := 0
+	liveChunkSeconds, firstChunkSeconds := 0, 0
 	if streaming {
-		liveChunkSeconds = cfg.LiveASRChunkSeconds
+		// DavyFlix: a short first chunk for the first cues, then longer
+		// ones so the rest needs fewer requests.
+		firstChunkSeconds = cfg.LiveASRChunkSeconds
+		liveChunkSeconds = max(firstChunkSeconds, liveASRFollowChunkSeconds)
 	}
 	liveTranslate := liveTranslateState{sourceLanguage: hint}
 	inputPath, releaseInput, err := s.mediaInput(ctx, file)
@@ -509,12 +519,13 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		return
 	}
 	cues, detected, err := s.transcriber.Transcribe(ctx, TranscribeJobRequest{
-		FilePath:        inputPath,
-		AudioTrackIndex: audioIdx,
-		LanguageHint:    hint,
-		StartPosition:   job.StartPosition,
-		DurationSeconds: float64(file.Duration),
-		ChunkSeconds:    liveChunkSeconds,
+		FilePath:          inputPath,
+		AudioTrackIndex:   audioIdx,
+		LanguageHint:      hint,
+		StartPosition:     job.StartPosition,
+		DurationSeconds:   float64(file.Duration),
+		ChunkSeconds:      liveChunkSeconds,
+		FirstChunkSeconds: firstChunkSeconds,
 		// DavyFlix: background jobs also stream chunks to the speech provider
 		// while ffmpeg reads the source, several at a time, instead of
 		// extracting the whole file before the first request.
@@ -532,8 +543,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		// Transcription occupies the 5%..70% progress band (chunk granularity).
 		_ = s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, progressInBand(0.05, 0.65, done, total), "Transcribing")
 		if streamTranscript {
-			s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
-				toStreamCues(chunk), done, total)
+			s.emitLiveCues(ctx, job, trackKey, chunk, done, total)
 		}
 	})
 	releaseInput()
@@ -576,7 +586,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 	}
 
 	if job.Kind == JobKindTranscribe {
-		if streaming {
+		if s.notifies(job) {
 			s.notifierFor(job).TranslationCompleted(storeCtx, job.SessionID, job.MediaFileID, job.ID, trackKey,
 				transcript.ID, language, transcriptLabel)
 		}
@@ -604,8 +614,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		// Translation occupies the 70%..95% band.
 		_ = s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, progressInBand(0.7, 0.25, done, total), "Translating")
 		if streaming {
-			s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
-				toStreamCues(batch), done, total)
+			s.emitLiveCues(ctx, job, trackKey, batch, done, total)
 		}
 	})
 	if err != nil {
@@ -643,12 +652,11 @@ func (s *Service) translateLiveChunk(
 		SourceLanguage: state.sourceLanguage,
 		TargetLanguage: job.TargetLanguage,
 	}, func(batch []SubtitleCue, _, _ int) {
-		s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
-			toStreamCues(batch), done, total)
+		s.emitLiveCues(ctx, job, trackKey, batch, done, total)
 	})
 	if err != nil {
 		state.err = err
-		if !state.failedNotified {
+		if !state.failedNotified && s.notifies(job) {
 			_, msg := failureOutcome(ctx, job.Kind, err)
 			s.notifierFor(job).TranslationFailed(ctx, job.SessionID, job.MediaFileID, job.ID,
 				trackKey, PublicFailureMessage(msg))
@@ -685,7 +693,7 @@ func (s *Service) finishTranslatedTrack(
 	}
 
 	if s.notifierFor(job) != nil {
-		if streaming {
+		if streaming && s.notifies(job) {
 			s.notifierFor(job).TranslationCompleted(storeCtx, job.SessionID, job.MediaFileID, job.ID, trackKey,
 				sub.ID, job.TargetLanguage, releaseName)
 		}
@@ -791,25 +799,34 @@ func (s *Service) loadSource(ctx context.Context, job *Job) ([]SubtitleCue, stri
 			data, _, err := playback.ExtractSubtitle(ctx, inputPath, embeddedIndex, s.ffmpegPath)
 			return data, err
 		}
+		load := func(ctx context.Context) ([]byte, error) {
+			// A kept copy of the track, or one read through the file's index,
+			// saves demuxing the whole source.
+			data, sourced, err := s.subtitleCache.ExtractSourcedText(ctx, file.FilePath,
+				playback.EmbeddedSubtitleRefFor(file, embeddedIndex), embeddedIndex, "srt", s.ffmpegPath)
+			switch {
+			case data != nil || sourced || err != nil:
+				return data, err
+			case s.subtitleCache != nil:
+				// ExtractSubtitle writes SRT for ffmpeg's 0:s:N, the cache's key.
+				return s.subtitleCache.ExtractText(ctx, file.FilePath, embeddedIndex, "srt", extract)
+			default:
+				return extract(ctx)
+			}
+		}
 		var data []byte
-		var sourced bool
 		if cached, ok := s.subtitleCache.LookupWebVTT(file.FilePath, embeddedIndex); ok {
 			// Native playback already demuxed this track as WebVTT; ParseCues
 			// reads it, so the source is not demuxed again.
 			data = cached
 		} else {
-			// A kept copy of the track, or one read through the file's index,
-			// saves demuxing the whole source.
-			data, sourced, err = s.subtitleCache.ExtractSourcedText(ctx, file.FilePath,
-				playback.EmbeddedSubtitleRefFor(file, embeddedIndex), embeddedIndex, "srt", s.ffmpegPath)
-		}
-		switch {
-		case data != nil || sourced || err != nil:
-		case s.subtitleCache != nil:
-			// ExtractSubtitle writes SRT for ffmpeg's 0:s:N, the cache's key.
-			data, err = s.subtitleCache.ExtractText(ctx, file.FilePath, embeddedIndex, "srt", extract)
-		default:
-			data, err = extract(ctx)
+			// DavyFlix: a slow demux gives way to a text subtitle in the
+			// same language (source_fallback.go).
+			language := track.Language
+			if normalizeOptionalLanguageCode(language) == "" {
+				language = job.SourceLanguage
+			}
+			data, err = s.extractWithFallback(ctx, file.ID, language, load)
 		}
 		if err != nil {
 			return nil, "", fmt.Errorf("extract embedded subtitle: %w", err)
@@ -938,4 +955,26 @@ func (s *Service) notifierFor(job *Job) Notifier {
 		return job.LiveNotifier
 	}
 	return s.notifier
+}
+
+// liveJob reports a job started from a playing session (DavyFlix: with or
+// without a realtime channel to it). Live jobs translate playhead-first in
+// small steps and keep their cues for polling clients.
+func (s *Service) liveJob(job *Job) bool {
+	return job.SessionID != ""
+}
+
+// notifies reports a live job whose session has a realtime channel.
+func (s *Service) notifies(job *Job) bool {
+	return s.liveJob(job) && s.notifierFor(job) != nil
+}
+
+// emitLiveCues keeps cues for polling clients and streams them over the
+// realtime channel when there is one.
+func (s *Service) emitLiveCues(ctx context.Context, job *Job, trackKey string, cues []SubtitleCue, done, total int) {
+	s.live.add(job.ID, cues)
+	if s.notifies(job) {
+		s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
+			toStreamCues(cues), done, total)
+	}
 }

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Segment is one unit of translatable text. ID is the caller's identifier and
@@ -42,6 +43,11 @@ type Request struct {
 	// ContextNeighbors is how many preceding source segments are included,
 	// untranslated, for continuity across batch boundaries.
 	ContextNeighbors int
+	// Concurrency, when above 1, translates the first batch on its own and
+	// then up to this many batches at once. onBatch then fires in completion
+	// order, never concurrently; done counts every finished segment. 0 or 1
+	// keeps the sequential order.
+	Concurrency int
 }
 
 // ErrInvalidModelResponse reports a batch the model kept answering with
@@ -77,6 +83,10 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 	out := make([]Segment, total)
 	copy(out, req.Segments)
 
+	if req.Concurrency > 1 {
+		return translateConcurrent(ctx, chat, req, noun, out, onBatch)
+	}
+
 	for start := 0; start < total; start += req.BatchSize {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -96,6 +106,80 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 		}
 	}
 
+	return out, nil
+}
+
+// translateConcurrent translates the first batch alone, so a viewer gets the
+// first lines after one round trip, and then the remaining batches with up to
+// req.Concurrency chat requests in flight. Context neighbors are source text,
+// so batches do not depend on each other's output.
+func translateConcurrent(ctx context.Context, chat ChatFn, req Request, noun string, out []Segment,
+	onBatch func(batch []Segment, done, total int)) ([]Segment, error) {
+	total := len(req.Segments)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		mu       sync.Mutex
+		done     int
+		firstErr error
+	)
+	runBatch := func(start int) {
+		end := min(start+req.BatchSize, total)
+		contextStart := max(0, start-req.ContextNeighbors)
+		translated, err := translateBatch(ctx, chat, req, noun, req.Segments[contextStart:start], req.Segments[start:end])
+		mu.Lock()
+		defer mu.Unlock()
+		if firstErr != nil {
+			return
+		}
+		if err != nil {
+			firstErr = fmt.Errorf("translate %s %d-%d: %w", noun, start+1, end, err)
+			cancel()
+			return
+		}
+		for i, text := range translated {
+			out[start+i].Text = text
+		}
+		done += end - start
+		if onBatch != nil {
+			onBatch(out[start:end], done, total)
+		}
+	}
+
+	runBatch(0)
+	if firstErr == nil && req.BatchSize < total {
+		slots := make(chan struct{}, req.Concurrency)
+		var wg sync.WaitGroup
+		for start := req.BatchSize; start < total; start += req.BatchSize {
+			if ctx.Err() != nil {
+				break
+			}
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+			}
+			if ctx.Err() != nil {
+				break
+			}
+			wg.Add(1)
+			go func(start int) {
+				defer wg.Done()
+				defer func() { <-slots }()
+				runBatch(start)
+			}(start)
+		}
+		wg.Wait()
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if done < total {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return nil, context.Canceled
+	}
 	return out, nil
 }
 

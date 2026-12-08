@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -15,6 +16,19 @@ type SubtitleAIReadService interface {
 	ListSubtitleAIJobs(context.Context, catalogpkg.AccessFilter, int) ([]ai.Job, error)
 	GetSubtitleAIJob(context.Context, catalogpkg.AccessFilter, int64) (*ai.Job, error)
 	SubtitleAIQuota(context.Context, int, string, bool) (ai.QuotaStatus, error)
+}
+
+// SubtitleAILiveCueReader is implemented by the read service when it keeps the
+// cues of running live jobs (DavyFlix).
+type SubtitleAILiveCueReader interface {
+	SubtitleAILiveCues(jobID int64, since int) ([]ai.SubtitleCue, int)
+}
+
+// SubtitleAILiveCue is one cue a live job has produced so far.
+type SubtitleAILiveCue struct {
+	StartMs int64  `json:"start_ms" doc:"Absolute media position in milliseconds"`
+	EndMs   int64  `json:"end_ms"`
+	Text    string `json:"text" doc:"Cue text; lines are separated by a newline"`
 }
 
 type SubtitleAIJob struct {
@@ -33,12 +47,21 @@ type SubtitleAIJob struct {
 	ErrorMessage     string  `json:"error_message,omitempty"`
 	CreatedAt        Instant `json:"created_at"`
 	UpdatedAt        Instant `json:"updated_at"`
+	// DavyFlix: cues of a live job, when the request asked with cues_since.
+	LiveCues    []SubtitleAILiveCue `json:"live_cues,omitempty" doc:"Cues the job produced from position cues_since on, in arrival order (not time order). Only for a job started with a session_id, and only on the server node that runs it."`
+	LiveCueNext *int                `json:"live_cue_next,omitempty" doc:"Pass as cues_since on the next read."`
 }
 type SubtitleAIJobsInput struct {
 	MediaFileID ID `query:"media_file_id" required:"true"`
 }
 type SubtitleAIJobInput struct {
 	JobID ID `path:"job_id"`
+}
+
+// SubtitleAIJobReadInput is the job read with DavyFlix's live cue position.
+type SubtitleAIJobReadInput struct {
+	JobID     ID  `path:"job_id"`
+	CuesSince int `query:"cues_since" default:"-1" minimum:"-1" doc:"DavyFlix: 0 or more returns the cues of a live job from that position on; -1 (default) returns none."`
 }
 type SubtitleAIJobsOutput struct {
 	Body struct {
@@ -101,7 +124,7 @@ func registerSubtitleAIReads(reg *Registry) {
 	})
 	job := op("/subtitles/ai/jobs/{job_id}", "getSubtitleAIJob")
 	job.HouseholdProfileGate = true
-	Register(reg, job, func(ctx context.Context, in *SubtitleAIJobInput) (*SubtitleAIJobOutput, error) {
+	Register(reg, job, func(ctx context.Context, in *SubtitleAIJobReadInput) (*SubtitleAIJobOutput, error) {
 		id, idProblem := in.JobID.positive64("path.job_id")
 		if idProblem != nil {
 			return nil, validationProblem("path.job_id", "invalid", "Expected a positive job identifier.")
@@ -119,6 +142,11 @@ func registerSubtitleAIReads(reg *Registry) {
 		}
 		out := new(SubtitleAIJobOutput)
 		out.Body.Job = projectSubtitleAIJob(job)
+		if reader, ok := reg.deps.SubtitleAIReads.(SubtitleAILiveCueReader); ok && in.CuesSince >= 0 {
+			cues, next := reader.SubtitleAILiveCues(job.ID, in.CuesSince)
+			out.Body.Job.LiveCues = projectLiveCues(cues)
+			out.Body.Job.LiveCueNext = &next
+		}
 		return out, nil
 	})
 	Register(reg, op("/subtitles/ai/quota", "getSubtitleAIQuota"), func(ctx context.Context, _ *struct{}) (*SubtitleAIQuotaOutput, error) {
@@ -131,4 +159,12 @@ func registerSubtitleAIReads(reg *Registry) {
 		}
 		return &SubtitleAIQuotaOutput{Body: quota}, nil
 	})
+}
+
+func projectLiveCues(cues []ai.SubtitleCue) []SubtitleAILiveCue {
+	out := make([]SubtitleAILiveCue, 0, len(cues))
+	for _, c := range cues {
+		out = append(out, SubtitleAILiveCue{StartMs: c.Start.Milliseconds(), EndMs: c.End.Milliseconds(), Text: strings.Join(c.Lines, "\n")})
+	}
+	return out
 }

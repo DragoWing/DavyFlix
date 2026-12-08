@@ -75,6 +75,17 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   het vertalen van een bestaande tekstondertitel als die er is (`prefer_text_source.go`).
   Achtergrondjobs sturen chunks van max. 120 s, drie tegelijk, naar de speech-provider
   (`chunk_pool.go`); ffmpeg herverbindt bij HTTP-invoer (`httpInputArgs`).
+- Snelheid (`internal/subtitles/ai/`): vertalen stuurt de eerste batch (40 regels) alleen en daarna 4
+  batches tegelijk (`translateConcurrency`, `aitranslate.Request.Concurrency`); Gemini Flash krijgt
+  `reasoning_effort` "none" (2.x) of "minimal" (3.x), en weigert de provider dat, dan valt de vertaler terug op
+  de ingestelde waarde (`withoutThinking`). Een live job (met `session_id`) knipt audio eerst in 30 s
+  (`live_asr_chunk_seconds`) en daarna in 60 s, twee tegelijk bij de speech-provider, en vertaalt elk blok
+  meteen. Duurt het uitpakken van een ingebouwde bron langer dan 2 s, dan vertaalt hij een opgeslagen of via de
+  providers gedownloade tekstondertitel in dezelfde taal (`source_fallback.go`, `FetchAISourceSubtitle`).
+- Live regels voor de apps: een live job bewaart zijn regels in het geheugen van de node (`live_cues.go`);
+  `GET /api/v2/subtitles/ai/jobs/{id}?cues_since=N` geeft ze terug (`live_cues`, `live_cue_next`), ook zonder
+  realtime-kanaal. De Android-apps tonen ze tot het complete spoor klaar is. Het complete spoor wordt opgeslagen
+  en bij de volgende keer direct gebruikt.
 - CPU-sidecars (speaches + Ollama): `deploy/davyflix/ai-subtitles.compose.yml`.
 - Standaard doeltaal in de web-AI-dialoog is Nederlands (`SubtitleTranslateModal.tsx`).
 - Voorkeurstaal voor ondertitels: de webspeler schakelt over naar een volledig spoor in die taal dat

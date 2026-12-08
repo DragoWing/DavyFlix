@@ -37326,6 +37326,13 @@ export interface components {
       id: string;
       kind: string;
       /**
+       * Format: int64
+       * @description Pass as cues_since on the next read.
+       */
+      live_cue_next?: number;
+      /** @description Cues the job produced from position cues_since on, in arrival order (not time order). Only for a job started with a session_id, and only on the server node that runs it. */
+      live_cues?: components["schemas"]["SubtitleAILiveCue"][];
+      /**
        * @description Opaque identifier
        * @example 1
        */
@@ -37357,6 +37364,17 @@ export interface components {
     };
     SubtitleAIJobsOutputBody: {
       jobs: components["schemas"]["SubtitleAIJob"][];
+    };
+    SubtitleAILiveCue: {
+      /** Format: int64 */
+      end_ms: number;
+      /**
+       * Format: int64
+       * @description Absolute media position in milliseconds
+       */
+      start_ms: number;
+      /** @description Cue text; lines are separated by a newline */
+      text: string;
     };
     SubtitleAIStatus: {
       /** @description Whether the current principal may use the capability */
@@ -152752,7 +152770,10 @@ export interface operations {
   };
   getSubtitleAIJob: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description DavyFlix: 0 or more returns the cues of a live job from that position on; -1 (default) returns none. */
+        cues_since?: number;
+      };
       header?: {
         /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id; API keys are exempt. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;

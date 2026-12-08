@@ -2988,6 +2988,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if streamHandler != nil && streamHandler.SubtitleCache != nil {
 			aiService.SetSubtitleCache(streamHandler.SubtitleCache)
 		}
+		// DavyFlix: a slow embedded source gives way to a provider subtitle.
+		if subtitleSearchHandler != nil {
+			aiService.SetSourceFallback(subtitleSearchHandler.FetchAISourceSubtitle)
+		}
 		aiService.Recover()
 		if deps.OnConfigChange != nil {
 			deps.OnConfigChange(func(_, updated *config.Config) {
