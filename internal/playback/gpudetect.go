@@ -34,6 +34,7 @@ const (
 
 const (
 	ffmpegFlagHideBanner = "-hide_banner"
+	ffmpegFlagNoStdin    = "-nostdin"
 	pixelFormatYUV420P   = "yuv420p"
 	ffmpegFlagLogLevel   = "-loglevel"
 	ffmpegLogLevelError  = "error"
@@ -1513,7 +1514,7 @@ func probeFFmpegSiloSubtitlesCUDAContext(ctx context.Context, ffmpegPath, device
 	defer cleanup()
 
 	timeout := time.Duration(siloSubtitlesCUDAProbeCommandMultiplier) * commandTimeout
-	args := []string{ffmpegFlagHideBanner, "-nostdin", ffmpegFlagLogLevel, ffmpegLogLevelError}
+	args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError}
 	args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, device)...)
 	args = append(args,
 		"-filter_hw_device", nvencFilterDeviceAlias,
@@ -1559,7 +1560,7 @@ func probeFFmpegSiloSubtitlesVTContext(ctx context.Context, ffmpegPath, _ string
 	defer cleanup()
 
 	args := []string{
-		ffmpegFlagHideBanner, "-nostdin", ffmpegFlagLogLevel, ffmpegLogLevelError,
+		ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError,
 		"-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt",
 		"-f", "lavfi", "-i", "color=s=64x64:d=0.04",
 		"-vf", fmt.Sprintf("format=nv12,hwupload,%s=filename='%s':si=0", siloSubtitlesVTFilterName, escapeFilterPath(srtPath)),
