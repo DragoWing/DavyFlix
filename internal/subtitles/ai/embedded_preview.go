@@ -276,3 +276,20 @@ func readSRTBlocks(r io.Reader, emit func([]byte) bool) error {
 		}
 	}
 }
+
+// splitPreviewed fills in cues the embedded preview translated and returns
+// them with the cues still to translate, in the given order.
+func splitPreviewed(cues []SubtitleCue, previewed map[cueKey][]string) (done, remaining []SubtitleCue) {
+	if len(previewed) == 0 {
+		return nil, cues
+	}
+	for _, c := range cues {
+		if lines, ok := previewed[keyOf(c)]; ok {
+			c.Lines = lines
+			done = append(done, c)
+			continue
+		}
+		remaining = append(remaining, c)
+	}
+	return done, remaining
+}
