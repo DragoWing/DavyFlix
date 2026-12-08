@@ -94,9 +94,6 @@ type Service struct {
 	virtualInput VirtualInputResolver
 	// live keeps the cues of live jobs for clients that poll (DavyFlix).
 	live *liveCueBuffer
-	// sourceFallback finds a text subtitle when an embedded source is slow to
-	// extract (DavyFlix). Optional.
-	sourceFallback SourceFallback
 }
 
 // SetExternalTimings makes a sidecar source carry its timing correction, as
@@ -385,7 +382,17 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		s.finishWithError(ctx, job, errSourceChanged)
 		return
 	}
+	trackKey := liveTrackKey(job.ID)
+	// DavyFlix: a live job reads an embedded track from the playhead while
+	// the full track loads (embedded_preview.go).
+	preview := s.startEmbeddedPreview(ctx, job, trackKey)
+	startedEarly := preview != nil && s.notifies(job)
+	if startedEarly {
+		s.notifierFor(job).TranslationStarted(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
+			job.TargetLanguage, translatedReleaseName(job.SourceLanguage, job.TargetLanguage), 0)
+	}
 	cues, sourceLang, err := s.loadSource(ctx, job)
+	previewed := preview.stop()
 	if err != nil {
 		s.finishWithError(ctx, job, err)
 		return
@@ -396,8 +403,7 @@ func (s *Service) run(ctx context.Context, job *Job) {
 
 	releaseName := translatedReleaseName(job.SourceLanguage, job.TargetLanguage)
 	streaming := s.liveJob(job)
-	trackKey := liveTrackKey(job.ID)
-	if s.notifies(job) {
+	if s.notifies(job) && !startedEarly {
 		s.notifierFor(job).TranslationStarted(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
 			job.TargetLanguage, releaseName, len(cues))
 	}
@@ -407,17 +413,25 @@ func (s *Service) run(ctx context.Context, job *Job) {
 	// the player places streamed cues correctly regardless of arrival order.
 	ordered := reorderFromPosition(cues, job.StartPosition)
 
-	translated, err := s.translator.Translate(ctx, TranslateRequest{
-		Cues:           ordered,
-		SourceLanguage: job.SourceLanguage,
-		TargetLanguage: job.TargetLanguage,
-	}, func(batch []SubtitleCue, done, total int) {
-		// Map cue progress into the 5%..95% band; push the batch live.
-		_ = s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, progressInBand(0.05, 0.9, done, total), "Translating")
-		if streaming {
-			s.emitLiveCues(ctx, job, trackKey, batch, done, total)
-		}
-	})
+	// Cues the preview already translated are reused and not streamed again.
+	translated, remaining := splitPreviewed(ordered, previewed)
+	reused := len(translated)
+	if len(remaining) > 0 {
+		var rest []SubtitleCue
+		rest, err = s.translator.Translate(ctx, TranslateRequest{
+			Cues:           remaining,
+			SourceLanguage: job.SourceLanguage,
+			TargetLanguage: job.TargetLanguage,
+		}, func(batch []SubtitleCue, done, total int) {
+			// Map cue progress into the 5%..95% band; push the batch live.
+			_ = s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning,
+				progressInBand(0.05, 0.9, reused+done, reused+total), "Translating")
+			if streaming {
+				s.emitLiveCues(ctx, job, trackKey, batch, reused+done, reused+total)
+			}
+		})
+		translated = append(translated, rest...)
+	}
 	if err != nil {
 		s.finishWithError(ctx, job, err)
 		return
@@ -820,13 +834,7 @@ func (s *Service) loadSource(ctx context.Context, job *Job) ([]SubtitleCue, stri
 			// reads it, so the source is not demuxed again.
 			data = cached
 		} else {
-			// DavyFlix: a slow demux gives way to a text subtitle in the
-			// same language (source_fallback.go).
-			language := track.Language
-			if normalizeOptionalLanguageCode(language) == "" {
-				language = job.SourceLanguage
-			}
-			data, err = s.extractWithFallback(ctx, file.ID, language, load)
+			data, err = load(ctx)
 		}
 		if err != nil {
 			return nil, "", fmt.Errorf("extract embedded subtitle: %w", err)
@@ -977,4 +985,21 @@ func (s *Service) emitLiveCues(ctx context.Context, job *Job, trackKey string, c
 		s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
 			toStreamCues(cues), done, total)
 	}
+}
+
+// splitPreviewed fills in cues the embedded preview translated and returns
+// them with the cues still to translate, in the given order.
+func splitPreviewed(cues []SubtitleCue, previewed map[cueKey][]string) (done, remaining []SubtitleCue) {
+	if len(previewed) == 0 {
+		return nil, cues
+	}
+	for _, c := range cues {
+		if lines, ok := previewed[keyOf(c)]; ok {
+			c.Lines = lines
+			done = append(done, c)
+			continue
+		}
+		remaining = append(remaining, c)
+	}
+	return done, remaining
 }
