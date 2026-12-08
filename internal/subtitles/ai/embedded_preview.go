@@ -255,15 +255,15 @@ func readSRTBlocks(r io.Reader, emit func([]byte) bool) error {
 	var block bytes.Buffer
 	for {
 		line, err := reader.ReadBytes('\n')
-		if len(bytes.TrimSpace(line)) == 0 && len(line) > 0 {
-			if block.Len() > 0 {
-				if !emit(append([]byte(nil), block.Bytes()...)) {
-					return nil
-				}
-				block.Reset()
-			}
-		} else {
+		blank := len(line) > 0 && len(bytes.TrimSpace(line)) == 0
+		switch {
+		case !blank:
 			block.Write(line)
+		case block.Len() > 0:
+			if !emit(append([]byte(nil), block.Bytes()...)) {
+				return nil
+			}
+			block.Reset()
 		}
 		if err != nil {
 			if block.Len() > 0 {
