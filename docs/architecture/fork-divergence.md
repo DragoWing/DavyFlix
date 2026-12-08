@@ -414,3 +414,32 @@ behaviour:
   from the fork's extractor: vio's sync took Silo's golden (with
   `-filter_threads` and the #5949 tonemapx chain) but kept the code that
   produces the arguments without them.
+
+## Silo FFmpeg (upstream #5972, ported onto the fork's engine)
+
+The image ships Silo FFmpeg (`github.com/Silo-Server/silo-ffmpeg`, pinned release
+tarball with SHA-256) under `/opt/silo-ffmpeg` instead of the `jellyfin-ffmpeg8`
+package, exactly as upstream's `Dockerfile` does. Upstream's playback changes sit
+on its deferred engine, so the port re-derives them on the fork's code:
+
+- `internal/tonemap`: Silo filters (`silo_tonemap`, `silo_tonemap_opencl`,
+  `silo_tonemap_cuda`, `silo_tonemap_vt`) are probed first and the Jellyfin/stock
+  filters stay as fallbacks (`softwareFilterCandidates`,
+  `hardwareFilterCandidates`, `betterProbeCandidate`). Silo stages always carry an
+  explicit `apply_dovi` (1 only for `SourceDolbyVision`), which keeps the fork's
+  Dolby Vision rule. A height fuses the downscale into the tone-map pass.
+- `internal/playback`: with a Silo filter the tone map and downscale run in one
+  step on QSV/VAAPI (OpenCL), NVENC (CUDA), VideoToolbox and CPU. The legacy
+  filters keep the fork's graphs, including the QSV `vpp_qsv` tail and the opt-in
+  VPP tone map. Text subtitle burn-in composites on the GPU with
+  `silo_subtitles_cuda`/`silo_subtitles_vt` after a one-frame probe
+  (`silo_ffmpeg.go`); Intel keeps CPU libass, because Silo FFmpeg has no
+  OpenCL/VAAPI subtitle filter. Upstream's per-generation `gpuCompositeFailed`
+  retry is not ported; the automatic pipeline's mixed stage (CPU decode) is never
+  GPU-subtitle eligible, so a failed start lands on CPU subtitles. Upstream's
+  VideoToolbox GPU subtitles for progressive 8-bit SDR sources are left out
+  because the fork does not track progressive scan.
+- `internal/mediasample`: images prefer the Silo filters (upstream's change).
+- FFmpeg discovery prefers `/opt/silo-ffmpeg/bin/ffmpeg`; the image also links
+  `/usr/lib/jellyfin-ffmpeg/ffmpeg` and `ffprobe` to Silo FFmpeg, so a server or
+  transcode node with the old path stored in `playback.ffmpeg_path` keeps working.

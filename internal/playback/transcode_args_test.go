@@ -343,7 +343,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 		return args[slices.Index(args, "-filter_complex")+1]
 	}
 
-	want := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.SourcePQ, 0) + "[vmain];" +
+	want := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 0) + "[vmain];" +
 		"[0:s:0]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl[sub];" +
 		"[vmain][sub]overlay_opencl=eof_action=pass,scale_opencl=w=-2:h=1080," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
@@ -434,7 +434,7 @@ func TestIntelVAAPIToneMapsHDROnOpenCL(t *testing.T) {
 	}
 
 	bitmap := argsFor(tonemap.SourcePQ, "hdmv_pgs_subtitle")
-	want := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.SourcePQ, 0) + "[vmain];" +
+	want := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 0) + "[vmain];" +
 		"[0:s:0]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl[sub];" +
 		"[vmain][sub]overlay_opencl=eof_action=pass,scale_opencl=w=-2:h=1080," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"

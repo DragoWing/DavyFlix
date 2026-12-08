@@ -81,7 +81,9 @@ func TestRefreshNodeCapabilitiesKeepsTheLearnedProbeBudget(t *testing.T) {
 	var fetches atomic.Int32
 	reprobeStarted := make(chan struct{})
 	releaseReprobe := make(chan struct{})
-	advertised := 160_000
+	// Derived from the probe price, like upstream, so the fixture stays above
+	// the floor when the probe matrix grows (Silo FFmpeg added fallbacks).
+	advertised := (playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/dev/dri/renderD128") + 15*time.Second).Milliseconds()
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if fetches.Add(1) == 2 {
 			close(reprobeStarted)
@@ -104,7 +106,7 @@ func TestRefreshNodeCapabilitiesKeepsTheLearnedProbeBudget(t *testing.T) {
 		t.Fatalf("lookupRemoteCapabilitiesV3: %v", err)
 	}
 	learned := handler.remoteToneMapProbeTimeoutV3(node.URL)
-	if want := 160 * time.Second; learned != want {
+	if want := time.Duration(advertised) * time.Millisecond; learned != want {
 		t.Fatalf("learned budget = %v, want the advertised %v", learned, want)
 	}
 
