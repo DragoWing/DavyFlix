@@ -246,6 +246,18 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De eenmalige verversing van seizoensnamen staat in de standaardband (prioriteit 100), zodat nieuwe titels
   (poster, samenvatting, ratings; band 150) er niet achter wachten.
 
+## Silo FFmpeg (zoals Silo)
+
+- De image gebruikt Silo FFmpeg (`/opt/silo-ffmpeg`, vaste release met SHA-256 in `Dockerfile` en
+  `Dockerfile.dev`) in plaats van `jellyfin-ffmpeg8`. `/usr/lib/jellyfin-ffmpeg/ffmpeg` en `ffprobe`
+  wijzen ernaar, zodat een opgeslagen oud FFmpeg-pad (hoofdserver of transcode-node) blijft werken.
+- De probe kiest eerst de Silo-filters (`silo_tonemap`, `_opencl`, `_cuda`, `_vt`): HDR tone mapping
+  en verkleinen in één stap; de Jellyfin-filters blijven de terugval. Tekstondertitels worden op
+  NVIDIA en Apple op de GPU ingebrand (`silo_subtitles_cuda`/`_vt`); Intel QSV/VAAPI houdt libass.
+- Details en wat niet is overgenomen: "Silo FFmpeg" in `docs/architecture/fork-divergence.md`.
+  Nieuwe Silo FFmpeg-versie: werk `SILO_FFMPEG_VERSION` en beide SHA-256's bij (zelfde waarden als
+  upstream).
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar

@@ -381,6 +381,9 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	if opts, encoderErr = resolveVAAPIRateControl(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
+	if opts, encoderErr = resolveGPUTextSubtitleContext(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
 	if opts.HWAccel == transcodeHWNone {
 		releaseHWDevice()
 	}
@@ -484,6 +487,7 @@ func syncPreparedDirectory(path string) error {
 // segment-boundary keyframes.
 func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	opts = normalizeTranscodeOpts(opts)
+	opts = resolveGPUTextSubtitle(opts)
 	isVideoCopy := opts.TargetCodecVideo == "copy"
 	isAudioCopy := opts.TargetCodecAudio == "copy"
 	if opts.PreparedTracks != nil {

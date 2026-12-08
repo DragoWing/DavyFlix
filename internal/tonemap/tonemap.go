@@ -13,12 +13,19 @@ import (
 )
 
 const (
-	SoftwareFilterBT2390       = "tonemapx"
-	SoftwareFilterHable        = "tonemap"
-	HardwareFilterOpenCL       = "tonemap_opencl"
-	HardwareFilterVAAPI        = "tonemap_vaapi"
-	HardwareFilterCUDA         = "tonemap_cuda"
-	HardwareFilterVideoToolbox = "scale_vt"
+	// Silo FFmpeg (github.com/Silo-Server/silo-ffmpeg) filters come first in
+	// every probe; Jellyfin FFmpeg's and stock FFmpeg's filters stay as the
+	// fallback for binaries that do not ship them.
+	SoftwareFilterSilo             = "silo_tonemap"
+	SoftwareFilterBT2390           = "tonemapx"
+	SoftwareFilterHable            = "tonemap"
+	HardwareFilterSiloOpenCL       = "silo_tonemap_opencl"
+	HardwareFilterOpenCL           = "tonemap_opencl"
+	HardwareFilterVAAPI            = "tonemap_vaapi"
+	HardwareFilterSiloCUDA         = "silo_tonemap_cuda"
+	HardwareFilterCUDA             = "tonemap_cuda"
+	HardwareFilterSiloVideoToolbox = "silo_tonemap_vt"
+	HardwareFilterVideoToolbox     = "scale_vt"
 	// HardwareFilterQSVVPP is Intel's media-engine (VPP) converter. It is an
 	// opt-in alternative to the OpenCL tone map used when the deployment turns
 	// on playback.transcode_vpp_tone_map_enabled; see QSVVPPToneMapFilter.
@@ -614,13 +621,66 @@ func StandardSourceKinds() []SourceKind {
 	return []SourceKind{SourcePQ, SourceHLG, SourceHLGBT709, SourceSDRBT709, SourceSDRBT2020}
 }
 
+// IsSoftwareFilter reports whether filter is a supported software tone-map
+// filter.
+func IsSoftwareFilter(filter string) bool {
+	return filter == SoftwareFilterSilo || filter == SoftwareFilterBT2390 || filter == SoftwareFilterHable
+}
+
+// IsOpenCLFilter reports whether filter is an OpenCL GPU tone-map filter.
+func IsOpenCLFilter(filter string) bool {
+	return filter == HardwareFilterSiloOpenCL || filter == HardwareFilterOpenCL
+}
+
+// IsCUDAFilter reports whether filter is a CUDA GPU tone-map filter.
+func IsCUDAFilter(filter string) bool {
+	return filter == HardwareFilterSiloCUDA || filter == HardwareFilterCUDA
+}
+
+// IsVideoToolboxFilter reports whether filter is a VideoToolbox tone-map
+// filter.
+func IsVideoToolboxFilter(filter string) bool {
+	return filter == HardwareFilterSiloVideoToolbox || filter == HardwareFilterVideoToolbox
+}
+
+// VideoToolboxOutputsHardwareNV12 reports whether a VideoToolbox tone-map
+// filter emits hardware NV12 IOSurfaces directly (silo_tonemap_vt) instead of
+// retaining the decoded bit depth for CPU download (scale_vt).
+func VideoToolboxOutputsHardwareNV12(filter string) bool {
+	return filter == HardwareFilterSiloVideoToolbox
+}
+
+// CUDASupportsSDR reports whether a CUDA tone-map filter converts SDR Dolby
+// Vision base layers directly on CUDA without a CPU download roundtrip.
+func CUDASupportsSDR(filter string) bool {
+	return filter == HardwareFilterSiloCUDA
+}
+
 // FilterAppliesDolbyVision reports whether a probed tone-map filter can apply
-// a Dolby Vision RPU, the only safe way to convert SourceDolbyVision. Jellyfin
-// FFmpeg's tonemapx, tonemap_opencl and tonemap_cuda take apply_dovi;
-// tonemap_vaapi, scale_vt and the Hable fallback do not.
+// a Dolby Vision RPU, the only safe way to convert SourceDolbyVision. Silo
+// FFmpeg's silo_tonemap* filters and Jellyfin FFmpeg's tonemapx,
+// tonemap_opencl, and tonemap_cuda take apply_dovi; tonemap_vaapi, scale_vt,
+// and the Hable fallback do not.
 func FilterAppliesDolbyVision(filter string) bool {
 	switch filter {
-	case SoftwareFilterBT2390, HardwareFilterOpenCL, HardwareFilterCUDA:
+	case SoftwareFilterSilo, SoftwareFilterBT2390,
+		HardwareFilterSiloOpenCL, HardwareFilterOpenCL,
+		HardwareFilterSiloCUDA, HardwareFilterCUDA,
+		HardwareFilterSiloVideoToolbox:
+		return true
+	}
+	return false
+}
+
+// FilterConvertsFullRange reports whether a probed tone-map filter reads each
+// frame's range, the only safe way to convert SourcePQFullRange. The software
+// graphs' zscale, Jellyfin FFmpeg's tonemapx, and Silo FFmpeg's silo_tonemap*
+// filters do. Legacy hardware filters stay off until shown to convert a
+// full-range source to the same picture as its limited-range copy.
+func FilterConvertsFullRange(filter string) bool {
+	switch filter {
+	case SoftwareFilterSilo, SoftwareFilterBT2390, SoftwareFilterHable,
+		HardwareFilterSiloOpenCL, HardwareFilterSiloCUDA, HardwareFilterSiloVideoToolbox:
 		return true
 	}
 	return false
@@ -628,16 +688,37 @@ func FilterAppliesDolbyVision(filter string) bool {
 
 // dolbyVisionOption makes RPU application explicit on SourceDolbyVision
 // graphs instead of relying on the filters' default.
-// FilterConvertsFullRange reports whether a probed tone-map filter reads each frame's range.
-func FilterConvertsFullRange(filter string) bool {
-	return filter == SoftwareFilterBT2390 || filter == SoftwareFilterHable
-}
-
 func dolbyVisionOption(kind SourceKind) string {
 	if kind == SourceDolbyVision {
 		return ":apply_dovi=1"
 	}
 	return ""
+}
+
+// siloDolbyVisionOption sets apply_dovi explicitly on Silo FFmpeg's filters:
+// on only for SourceDolbyVision, whose base only the RPU can map, so a
+// standard base with a stray RPU converts as declared (the fork's rule for
+// every executor).
+func siloDolbyVisionOption(kind SourceKind) string {
+	if kind == SourceDolbyVision {
+		return ":apply_dovi=1"
+	}
+	return ":apply_dovi=0"
+}
+
+// siloTonemapStage builds one of Silo FFmpeg's tone-map stages (silo_tonemap,
+// silo_tonemap_cuda, silo_tonemap_opencl, silo_tonemap_vt). Leaving peak unset
+// lets each filter derive peak luminance from mastering display / MaxCLL / RPU
+// metadata automatically (defaulting to 1000 nits when metadata is absent).
+// A height above zero fuses the downscale into the same pass (w=-2:h=height):
+// the filters reshape Dolby Vision at source resolution first, so this holds
+// for every source kind.
+func siloTonemapStage(filter, format string, kind SourceKind, height int) string {
+	stage := filter + "=tonemap=bt2390:format=" + format + ":p=bt709:t=bt709:m=bt709:r=tv" + siloDolbyVisionOption(kind)
+	if height > 0 {
+		stage += ":w=-2:h=" + strconv.Itoa(height)
+	}
+	return stage
 }
 
 // ValidSourceKind reports whether kind is a supported, serializable base signal.
@@ -728,6 +809,17 @@ func SourceParameters(kind SourceKind) string {
 // data. Still-image outputs (MJPEG) never carry HDR side data and may run on
 // FFmpeg builds whose sidedata filter does not know DOVI_RPU_BUFFER.
 func SoftwareConversionFilter(kind SourceKind, filterName string) string {
+	return SoftwareConversionFilterScaled(kind, filterName, 0)
+}
+
+// SoftwareConversionFilterScaled is SoftwareConversionFilter with silo_tonemap
+// fusing the downscale to height (0 keeps the source size) into its tone-map
+// pass, which skips the per-pixel math on the 75-89% of a 4K frame the scale
+// would discard. The other filters ignore height; their callers scale after.
+func SoftwareConversionFilterScaled(kind SourceKind, filterName string, height int) string {
+	if filterName == SoftwareFilterSilo {
+		return SourceParameters(kind) + "," + siloTonemapStage(SoftwareFilterSilo, "yuv420p", kind, height)
+	}
 	if IsSDRSource(kind) {
 		return SourceParameters(kind) +
 			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
@@ -746,6 +838,26 @@ func SoftwareConversionFilter(kind SourceKind, filterName string) string {
 // kind using the filter selected during capability probing.
 func SoftwareFilter(kind SourceKind, filterName string) string {
 	return SoftwareConversionFilter(kind, filterName) + "," + HDRMetadataRemovalFilter()
+}
+
+// SoftwareFilterScaled is SoftwareFilter with silo_tonemap's fused downscale
+// (see SoftwareConversionFilterScaled).
+func SoftwareFilterScaled(kind SourceKind, filterName string, height int) string {
+	return SoftwareConversionFilterScaled(kind, filterName, height) + "," + HDRMetadataRemovalFilter()
+}
+
+// UnclassifiedSoftwareConversionFilter builds the best-effort software
+// HDR-to-SDR conversion graph when no SourceKind is classified (relying on the
+// decoded frames' own color tags).
+func UnclassifiedSoftwareConversionFilter(filterName string) string {
+	switch filterName {
+	case SoftwareFilterSilo:
+		return SoftwareFilterSilo + "=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv"
+	case SoftwareFilterBT2390:
+		return "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+	default:
+		return "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+	}
 }
 
 // SelectSoftwareFilter inspects an FFmpeg -filters listing and returns the
@@ -786,44 +898,21 @@ func VAAPIFilter(kind SourceKind) string {
 	return SourceParameters(kind) + "," + vaapiToneMapFilter()
 }
 
-// QSVFilter builds the Intel HDR-to-SDR conversion graph, scaled to height
-// (0 keeps the source size). Intel's VAAPI/VPP tone mapper can severely crush
-// midtones on otherwise valid PQ sources, so HDR frames take Jellyfin FFmpeg's
-// GPU OpenCL path and return to the VAAPI surface family before the existing
-// QSV encoder interop. SDR base layers only need color conversion and retain
-// the cheaper VAAPI path.
-//
-// HDR frames are scaled before tone mapping, never after. A VAAPI filter that
-// reads the OpenCL output releases the surface back to the tone mapper's pool
-// without waiting for the GPU, and on Intel Arrow Lake (iHD 26.3, jellyfin-ffmpeg
-// 8.1.3) the scaled frames then came out with blocks of the next frame during
-// motion, although the OpenCL interop should order that access itself. Passing
-// the surface straight to the encoder, which holds it until the encode
-// completes, avoids it.
-func QSVFilter(kind SourceKind, height int) string {
-	if IsSDRSource(kind) {
-		filter := VAAPIFilter(kind)
-		if height > 0 {
-			filter += ",scale_vaapi=w=-2:h=" + strconv.Itoa(height) + ":format=nv12"
-		}
-		return filter
-	}
-	return QSVOpenCLToneMapFilter(kind, height) + "," + QSVOpenCLReturnFilter()
-}
-
-// QSVVPPTailFilter is QSVFilter with a shorter device tail: the OpenCL
+// QSVVPPTailFilter is IntelFilter with a shorter device tail: the OpenCL
 // tone-map result is mapped straight to the QSV device instead of detouring
 // back through a VAAPI surface. The subsequent vpp_qsv scale runs on the media
 // engine, so one interop hop and the shader-based VAAPI scale disappear while
 // the tone-map stage itself is byte-for-byte the validated OpenCL recipe.
-func QSVVPPTailFilter(kind SourceKind) string {
+// silo_tonemap_opencl fuses the scale into the tone map instead and takes
+// IntelFilter, as upstream Silo does.
+func QSVVPPTailFilter(filter string, kind SourceKind) string {
 	if IsSDRSource(kind) {
 		return VAAPIFilter(kind) + "," + qsvWriteMapFilter()
 	}
 	return SourceParameters(kind) +
 		",scale_vaapi=format=p010" +
 		",hwmap=derive_device=opencl:mode=read" +
-		"," + openCLToneMapFilter(kind) +
+		"," + OpenCLToneMapFilter(filter, kind) +
 		"," + qsvWriteMapFilter()
 }
 
@@ -851,28 +940,6 @@ func QSVVPPToneMapFilter(kind SourceKind) string {
 		"," + HardwareFilterQSVVPP + "=tonemap=1:format=nv12:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709:out_range=tv"
 }
 
-// QSVOpenCLToneMapFilter is the HDR part of QSVFilter that ends with the
-// tone-mapped frame still on the OpenCL device, for graphs that composite onto
-// it there. QSVOpenCLReturnFilter then hands it back to VAAPI.
-func QSVOpenCLToneMapFilter(kind SourceKind, height int) string {
-	size := ""
-	if height > 0 {
-		size = "w=-2:h=" + strconv.Itoa(height) + ":"
-	}
-	return SourceParameters(kind) +
-		",scale_vaapi=" + size + "format=p010" +
-		",hwmap=derive_device=opencl:mode=read" +
-		"," + openCLToneMapFilter(kind)
-}
-
-// QSVOpenCLReturnFilter hands OpenCL frames back to VAAPI: the reverse hwmap
-// makes the filter before it render into VAAPI surfaces, so that filter must
-// allocate its output frames rather than pass its input through. Before a QSV
-// encode only QSVInteropFilter may follow it.
-func QSVOpenCLReturnFilter() string {
-	return "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi"
-}
-
 // toneMapPeakOption pins the source peak tonemapx and tonemap_opencl map to
 // SDR at 1000 nits (the option counts in tens of nits), so every source
 // converts on the same curve. Left unset, both filters read a Dolby Vision
@@ -880,10 +947,13 @@ func QSVOpenCLReturnFilter() string {
 // out about a third darker in the midtones.
 const toneMapPeakOption = ":peak=100"
 
-// OpenCLToneMapFilter returns Jellyfin's BT.2390 OpenCL GPU tone-map stage for
-// kind. Callers supply SourceParameters(kind) and map the VAAPI P010 surface
-// onto OpenCL ahead of it.
-func OpenCLToneMapFilter(kind SourceKind) string {
+// OpenCLToneMapFilter returns the OpenCL GPU tone-map stage for the selected
+// filter (silo_tonemap_opencl or tonemap_opencl). Callers supply
+// SourceParameters(kind) and map the VAAPI P010 surface onto OpenCL ahead of it.
+func OpenCLToneMapFilter(filter string, kind SourceKind) string {
+	if filter == HardwareFilterSiloOpenCL {
+		return siloTonemapStage(HardwareFilterSiloOpenCL, "nv12", kind, 0)
+	}
 	return openCLToneMapFilter(kind)
 }
 
@@ -913,6 +983,21 @@ func CUDAFilter(kind SourceKind) string {
 	return HardwareFilterCUDA + "=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=" + applyDolbyVision
 }
 
+// CUDAFilterWith returns the CUDA HDR-to-SDR conversion stage for the selected
+// filter (silo_tonemap_cuda or tonemap_cuda). When height > 0, silo_tonemap_cuda
+// fuses scaling directly into the CUDA tone-map kernel while legacy tonemap_cuda
+// appends scale_cuda so callers never silently drop a requested scale height.
+func CUDAFilterWith(filter string, kind SourceKind, height int) string {
+	if filter == HardwareFilterSiloCUDA {
+		return siloTonemapStage(HardwareFilterSiloCUDA, "nv12", kind, height)
+	}
+	stage := CUDAFilter(kind)
+	if height > 0 {
+		stage += ",scale_cuda=w=-2:h=" + strconv.Itoa(height) + ":format=nv12"
+	}
+	return stage
+}
+
 // VideoToolboxFilter builds Apple's HDR-to-SDR pixel-transfer conversion.
 // VTPixelTransferSession performs tone mapping when HDR source attachments are
 // converted to the BT.709 destination properties. The output surface retains
@@ -922,6 +1007,20 @@ func VideoToolboxFilter(width, height string) string {
 	width = cmp.Or(strings.TrimSpace(width), "iw")
 	height = cmp.Or(strings.TrimSpace(height), "ih")
 	return HardwareFilterVideoToolbox + "=w=" + width + ":h=" + height + ":color_matrix=bt709:color_primaries=bt709:color_transfer=bt709"
+}
+
+// VideoToolboxToneMapFilter builds the VideoToolbox tone-map stage for filter
+// (silo_tonemap_vt or scale_vt) with optional downscaling to height.
+// silo_tonemap_vt outputs 8-bit NV12 IOSurfaces directly on Metal with fused
+// scaling, avoiding scale_vt's CPU P010->NV12 download roundtrip.
+func VideoToolboxToneMapFilter(filter string, kind SourceKind, height int) string {
+	if filter == HardwareFilterSiloVideoToolbox {
+		return siloTonemapStage(HardwareFilterSiloVideoToolbox, "nv12", kind, height)
+	}
+	if height > 0 {
+		return VideoToolboxFilter("-2", strconv.Itoa(height))
+	}
+	return VideoToolboxFilter("iw", "ih")
 }
 
 // VideoToolboxDownloadFilter moves the converted IOSurface to system memory
@@ -1008,21 +1107,70 @@ func HDRMetadataRemovalFilter() string {
 	}, ",")
 }
 
-func IntelFilter(kind SourceKind, height int) string {
+// IntelFilter builds the Intel HDR-to-SDR conversion graph that QSV and VAAPI
+// on an Intel GPU share using the selected OpenCL tone-map filter
+// (silo_tonemap_opencl or tonemap_opencl), scaled to height (0 keeps the
+// source size). Intel's VAAPI/VPP tone mapper crushes PQ midtones and turns
+// HLG teal and inverted (#2414), so HDR frames take the GPU OpenCL path and
+// return to VAAPI surfaces, which the VAAPI encoder takes directly and QSV
+// takes through QSVInteropFilter. SDR base layers only need color conversion
+// and retain the cheaper VAAPI path.
+//
+// HDR frames are scaled before tone mapping, never after. A VAAPI filter that
+// reads the OpenCL output releases the surface back to the tone mapper's pool
+// without waiting for the GPU, and on Intel Arrow Lake (iHD 26.3, jellyfin-ffmpeg
+// 8.1.3) the scaled frames then came out with blocks of the next frame during
+// motion, although the OpenCL interop should order that access itself. Passing
+// the surface straight to the encoder, which holds it until the encode
+// completes, avoids it.
+func IntelFilter(filter string, kind SourceKind, height int) string {
 	if IsSDRSource(kind) {
-		filter := VAAPIFilter(kind)
+		sdrFilter := VAAPIFilter(kind)
 		if height > 0 {
-			filter += ",scale_vaapi=w=-2:h=" + strconv.Itoa(height) + ":format=nv12"
+			sdrFilter += ",scale_vaapi=w=-2:h=" + strconv.Itoa(height) + ":format=nv12"
 		}
-		return filter
+		return sdrFilter
 	}
-	return IntelOpenCLToneMapFilter(kind, height) + "," + IntelOpenCLReturnFilter()
+	return IntelOpenCLToneMapFilter(filter, kind, height) + "," + IntelOpenCLReturnFilter()
 }
 
 // IntelOpenCLToneMapFilter is the HDR part of IntelFilter that ends with the
-// tone-mapped frame still on the OpenCL device, for graphs that composite onto
-// it there. IntelOpenCLReturnFilter then hands it back to VAAPI.
+// tone-mapped frame still on the OpenCL device using the selected OpenCL
+// tone-map filter (silo_tonemap_opencl or tonemap_opencl), for graphs that
+// composite onto it there. IntelOpenCLReturnFilter then hands it back to VAAPI.
+//
+// When using silo_tonemap_opencl, scaling is fused directly inside the OpenCL
+// filter (separable Mitchell-Netravali 4:4:4 scaling + 7x8 Mitchell 4:2:0
+// chroma, with Dolby Vision Profile 5 RPU reshaping at source resolution before
+// downscaling) while keeping zero VAAPI filters after OpenCL.
+func IntelOpenCLToneMapFilter(filter string, kind SourceKind, height int) string {
+	if filter == HardwareFilterSiloOpenCL {
+		return SourceParameters(kind) +
+			",scale_vaapi=format=p010" +
+			",hwmap=derive_device=opencl:mode=read" +
+			"," + siloTonemapStage(HardwareFilterSiloOpenCL, "nv12", kind, height)
+	}
+	size := ""
+	if height > 0 {
+		size = "w=-2:h=" + strconv.Itoa(height) + ":"
+	}
+	return SourceParameters(kind) +
+		",scale_vaapi=" + size + "format=p010" +
+		",hwmap=derive_device=opencl:mode=read" +
+		"," + OpenCLToneMapFilter(filter, kind)
+}
 
+// IntelOpenCLReturnFilter hands OpenCL frames back to VAAPI: the reverse hwmap
+// makes the filter before it render into VAAPI surfaces, so that filter must
+// allocate its output frames rather than pass its input through. Before a QSV
+// encode only QSVInteropFilter may follow it, and before a VAAPI encode no
+// VAAPI filter may.
+func IntelOpenCLReturnFilter() string {
+	return "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi"
+}
+
+// VAAPIOpenCLInitArgs declares the OpenCL device derived from the VAAPI device
+// alias when a recipe frozen with filter tone maps kind on OpenCL.
 func VAAPIOpenCLInitArgs(alias, filter string, kind SourceKind) []string {
 	if !OpenCLToneMaps(filter, kind) {
 		return nil
@@ -1033,48 +1181,6 @@ func VAAPIOpenCLInitArgs(alias, filter string, kind SourceKind) []string {
 // OpenCLToneMaps reports whether a recipe frozen with filter converts kind on
 // OpenCL. SDR bases convert on VAAPI alone, so they keep working on a host
 // without an OpenCL runtime.
-// IntelFilter builds the Intel HDR-to-SDR conversion graph that QSV and VAAPI
-// on an Intel GPU share, scaled to height (0 keeps the source size). Intel's
-// VAAPI/VPP tone mapper crushes PQ midtones and turns HLG teal and inverted
-// (#2414), so HDR frames take Jellyfin FFmpeg's GPU OpenCL path and return to
-// VAAPI surfaces, which the VAAPI encoder takes directly and QSV takes through
-// QSVInteropFilter. SDR base layers only need color conversion and retain the
-// cheaper VAAPI path.
-//
-// HDR frames are scaled before tone mapping, never after. A VAAPI filter that
-// reads the OpenCL output releases the surface back to the tone mapper's pool
-// without waiting for the GPU, and on Intel Arrow Lake (iHD 26.3, jellyfin-ffmpeg
-// 8.1.3) the scaled frames then came out with blocks of the next frame during
-// motion, although the OpenCL interop should order that access itself. Passing
-// the surface straight to the encoder, which holds it until the encode
-// completes, avoids it.
-func IntelOpenCLToneMapFilter(kind SourceKind, height int) string {
-	size := ""
-	if height > 0 {
-		size = "w=-2:h=" + strconv.Itoa(height) + ":"
-	}
-	return SourceParameters(kind) +
-		",scale_vaapi=" + size + "format=p010" +
-		",hwmap=derive_device=opencl:mode=read" +
-		"," + openCLToneMapFilter(kind)
-}
-
-// IntelOpenCLReturnFilter hands OpenCL frames back to VAAPI: the reverse hwmap
-// makes the filter before it render into VAAPI surfaces, so that filter must
-// allocate its output frames rather than pass its input through. Before a QSV
-// encode only QSVInteropFilter may follow it, and before a VAAPI encode no
-// VAAPI filter may.
-
-func IntelOpenCLReturnFilter() string {
-	return "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi"
-}
-
-// toneMapPeakOption pins the source peak tonemapx and tonemap_opencl map to
-// SDR at 1000 nits (the option counts in tens of nits), so every source
-// converts on the same curve. Left unset, both filters read a Dolby Vision
-// frame's peak from its RPU instead, and a title mastered at 4000 nits comes
-// out about a third darker in the midtones.
-
 func OpenCLToneMaps(filter string, kind SourceKind) bool {
-	return filter == HardwareFilterOpenCL && !IsSDRSource(kind)
+	return IsOpenCLFilter(filter) && !IsSDRSource(kind)
 }

@@ -244,24 +244,25 @@ func TestHandleReprobeNodeOutlivesTheListenerWriteTimeout(t *testing.T) {
 // never been inventoried falls back to the generous constant.
 func TestNodeReprobeTimeoutPrefersTheNodeAdvertisedBudget(t *testing.T) {
 	handler := NewNodeHandler(&stubNodeRepository{}, nil, nil, nil, nil, nil, nodeauthtest.SameKey("secret"))
-	// Above the fallback, which is a floor: a node that says it needs less than
-	// the constant this handler is willing to spend does not shorten it.
-	advertised := playback.HWAccelInfo{ProbeRequestTimeoutMillis: 200_000}
+	// The floor is the larger of the flat fallback and what the cluster policy
+	// prices; a node that says it needs less than that does not shorten it.
+	// Derived from the probe price so the fixture stays above the floor when
+	// the probe matrix grows (Silo FFmpeg added filter fallbacks).
+	floor := max(nodeReprobeFallbackTimeout, playback.CapabilityRequestTimeout("", ""))
+	advertisedBudget := floor + 15*time.Second
+	advertised := playback.HWAccelInfo{ProbeRequestTimeoutMillis: advertisedBudget.Milliseconds()}
 	payload, err := json.Marshal(advertised)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nodeReprobeFallbackTimeout >= 200*time.Second {
-		t.Fatalf("fixture is inert: the fallback %s must stay under the advertised 200s", nodeReprobeFallbackTimeout)
+	if got := handler.nodeReprobeTimeout(&nodepool.Node{Capabilities: payload}); got != advertisedBudget {
+		t.Fatalf("timeout = %s, want the node-advertised %s", got, advertisedBudget)
 	}
-	if got := handler.nodeReprobeTimeout(&nodepool.Node{Capabilities: payload}); got != 200*time.Second {
-		t.Fatalf("timeout = %s, want the node-advertised 200s", got)
+	if got := handler.nodeReprobeTimeout(&nodepool.Node{}); got != floor {
+		t.Fatalf("timeout = %s, want the floor %s for a node with no report", got, floor)
 	}
-	if got := handler.nodeReprobeTimeout(&nodepool.Node{}); got != nodeReprobeFallbackTimeout {
-		t.Fatalf("timeout = %s, want the fallback %s for a node with no report", got, nodeReprobeFallbackTimeout)
-	}
-	if got := handler.nodeReprobeTimeout(&nodepool.Node{Capabilities: json.RawMessage(`not json`)}); got != nodeReprobeFallbackTimeout {
-		t.Fatalf("timeout = %s, want the fallback for an unreadable report", got)
+	if got := handler.nodeReprobeTimeout(&nodepool.Node{Capabilities: json.RawMessage(`not json`)}); got != floor {
+		t.Fatalf("timeout = %s, want the floor for an unreadable report", got)
 	}
 }
 

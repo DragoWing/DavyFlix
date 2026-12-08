@@ -21,9 +21,10 @@ import (
 const listingTimeout = 3 * time.Second
 
 // CapabilitiesTimeout bounds an uncached LoadCapabilities, which runs up to
-// seven listings (filters, muxers, Chromaprint's options, optional OpenCL/CUDA
-// tone-map filter options, and the two concat checks), each on listingTimeout.
-const CapabilitiesTimeout = 7 * listingTimeout
+// eleven listings (filters, muxers, Chromaprint's options, optional Silo and
+// Jellyfin OpenCL/CUDA tone-map filter options, and the two concat checks),
+// each on listingTimeout.
+const CapabilitiesTimeout = 11 * listingTimeout
 
 // Capabilities is what an ffmpeg binary offers sampling runs. The zero value
 // offers nothing.
@@ -32,6 +33,18 @@ type Capabilities struct {
 	muxers  map[string]struct{}
 	// chromaprintRaw records that the chromaprint muxer offers fp_format raw.
 	chromaprintRaw bool
+	// siloOpenCLToneMap records that silo_tonemap_opencl advertises bt2390,
+	// apply_dovi, and format.
+	siloOpenCLToneMap bool
+	// siloCUDAToneMap records that silo_tonemap_cuda advertises bt2390,
+	// apply_dovi, and format.
+	siloCUDAToneMap bool
+	// siloVTToneMap records that silo_tonemap_vt advertises bt2390,
+	// apply_dovi, and format.
+	siloVTToneMap bool
+	// siloSoftwareToneMap records that silo_tonemap advertises direct BT.709
+	// limited-range output options.
+	siloSoftwareToneMap bool
 	// openCLToneMap records that tonemap_opencl advertises bt2390 and apply_dovi.
 	openCLToneMap bool
 	// cudaToneMap records that tonemap_cuda advertises bt2390 and apply_dovi.
@@ -230,6 +243,35 @@ func loadCapabilities(ffmpegPath string, list listFunc) (Capabilities, error) {
 		lower := bytes.ToLower(help)
 		caps.chromaprintRaw = bytes.Contains(lower, []byte("fp_format")) && bytes.Contains(lower, []byte("raw"))
 	}
+	if caps.HasFilter(tonemap.HardwareFilterSiloOpenCL) {
+		ok, err := checkFilterOptions(run, tonemap.HardwareFilterSiloOpenCL, "bt2390", "apply_dovi", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloOpenCLToneMap = ok
+	}
+	if caps.HasFilter(tonemap.HardwareFilterSiloCUDA) {
+		ok, err := checkFilterOptions(run, tonemap.HardwareFilterSiloCUDA, "bt2390", "apply_dovi", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloCUDAToneMap = ok
+	}
+	if caps.HasFilter(tonemap.HardwareFilterSiloVideoToolbox) {
+		ok, err := checkFilterOptions(run, tonemap.HardwareFilterSiloVideoToolbox, "bt2390", "apply_dovi", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloVTToneMap = ok
+	}
+	if caps.HasFilter(tonemap.SoftwareFilterSilo) {
+		ok, err := checkFilterOptions(run, tonemap.SoftwareFilterSilo,
+			"bt2390", "apply_dovi", "p", "t", "m", "r", "bt709", "tv", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloSoftwareToneMap = ok
+	}
 	if caps.HasFilter(tonemap.HardwareFilterOpenCL) {
 		ok, err := checkToneMapFilterOptions(run, tonemap.HardwareFilterOpenCL)
 		if err != nil {
@@ -249,6 +291,50 @@ func loadCapabilities(ffmpegPath string, list listFunc) (Capabilities, error) {
 		caps.relayedConcatSamples = checkRelayedConcatSamples(runWith)
 	}
 	return caps, nil
+}
+
+// checkFilterOptions probes `ffmpeg -h filter=<name>` and verifies that every
+// required AVOption or enum value name appears in the filter's AVOptions table.
+// Stock FFmpeg 6.1 lists tonemap_opencl without Jellyfin's bt2390/apply_dovi/peak
+// extensions, and older or custom tonemapx builds lacking direct BT.709 output
+// options fall back to Hable rather than failing at execution. Probe command
+// failures are returned so LoadCapabilities does not cache an incomplete inventory.
+func checkFilterOptions(run func(args ...string) ([]byte, error), filter string, required ...string) (bool, error) {
+	help, err := run(hideBanner, "-h", "filter="+filter)
+	if err != nil {
+		return false, fmt.Errorf("ffmpeg %s help failed: %w", filter, err)
+	}
+	options := parseFilterAVOptions(help)
+	for _, name := range required {
+		if _, ok := options[name]; !ok {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// parseFilterAVOptions extracts option and enum-value names from the AVOptions
+// section of `ffmpeg -h filter=<name>`, ignoring description prose.
+func parseFilterAVOptions(help []byte) map[string]struct{} {
+	options := make(map[string]struct{})
+	inOptions := false
+	for _, line := range strings.Split(string(help), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !inOptions {
+			if strings.HasSuffix(trimmed, "AVOptions:") {
+				inOptions = true
+			}
+			continue
+		}
+		if trimmed == "" || (!strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t")) {
+			break
+		}
+		fields := strings.Fields(trimmed)
+		if len(fields) >= 2 {
+			options[strings.ToLower(fields[0])] = struct{}{}
+		}
+	}
+	return options
 }
 
 // checkToneMapFilterOptions probes `ffmpeg -h filter=<name>` for the Jellyfin
@@ -319,12 +405,20 @@ func checkConcatSamples(run func(stdin []byte, args ...string) ([]byte, error)) 
 // tone-map filters include the Jellyfin options (bt2390 and apply_dovi).
 func FilterCapabilities(listing []byte) Capabilities {
 	filters := parseFilterList(listing)
+	_, siloOpenCL := filters[tonemap.HardwareFilterSiloOpenCL]
+	_, siloCUDA := filters[tonemap.HardwareFilterSiloCUDA]
+	_, siloVT := filters[tonemap.HardwareFilterSiloVideoToolbox]
+	_, siloSW := filters[tonemap.SoftwareFilterSilo]
 	_, openCL := filters[tonemap.HardwareFilterOpenCL]
 	_, cuda := filters[tonemap.HardwareFilterCUDA]
 	return Capabilities{
-		filters:       filters,
-		openCLToneMap: openCL,
-		cudaToneMap:   cuda,
+		filters:             filters,
+		siloOpenCLToneMap:   siloOpenCL,
+		siloCUDAToneMap:     siloCUDA,
+		siloVTToneMap:       siloVT,
+		siloSoftwareToneMap: siloSW,
+		openCLToneMap:       openCL,
+		cudaToneMap:         cuda,
 	}
 }
 
