@@ -98,6 +98,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 	subtitleai "github.com/Silo-Server/silo-server/internal/subtitles/ai"
+	"github.com/Silo-Server/silo-server/internal/subtitles/subsync"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	"github.com/Silo-Server/silo-server/internal/taskmanager/repository"
 	"github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
@@ -2904,7 +2905,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			subtitleSearchHandler.SetSubtitleReadyAnnouncer(subtitleAINotifier)
 		}
 		if deps.FileRepo != nil && settingsRepo != nil {
-			syncService := newSubtitleSyncService(&deps, subtitleManager, subtitleRepo, settingsRepo, subtitleAINotifier)
+			var syncVirtual subsync.VirtualInputResolver
+			// DavyFlix: AIOStreams rows are synced through the stream relay.
+			if playbackHandler != nil {
+				syncVirtual = playbackHandler
+			}
+			syncService := newSubtitleSyncService(&deps, subtitleManager, subtitleRepo, settingsRepo, subtitleAINotifier, syncVirtual)
 			subtitleSearchHandler.SetSyncService(syncService, subtitleRepo)
 			if deps.SubtitlePlaySync != nil {
 				deps.SubtitlePlaySync.Set(syncService)
@@ -2987,10 +2993,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if streamHandler != nil && streamHandler.SubtitleCache != nil {
 			aiService.SetSubtitleCache(streamHandler.SubtitleCache)
-		}
-		// DavyFlix: a slow embedded source gives way to a provider subtitle.
-		if subtitleSearchHandler != nil {
-			aiService.SetSourceFallback(subtitleSearchHandler.FetchAISourceSubtitle)
 		}
 		aiService.Recover()
 		if deps.OnConfigChange != nil {

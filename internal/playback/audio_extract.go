@@ -226,6 +226,10 @@ func segmentTimes(first, rest int) string {
 	return b.String()
 }
 
+// HTTPInputArgs is httpInputArgs for other packages that run ffmpeg on a
+// stream URL (DavyFlix).
+func HTTPInputArgs(filePath string) []string { return httpInputArgs(filePath) }
+
 // httpInputArgs makes ffmpeg reconnect when an HTTP(S) input drops mid-read.
 // DavyFlix: virtual (debrid) streams are read through the relay over HTTP, and
 // one dropped connection otherwise ends the whole extraction partway through.

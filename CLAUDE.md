@@ -80,8 +80,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `reasoning_effort` "none" (2.x) of "minimal" (3.x), en weigert de provider dat, dan valt de vertaler terug op
   de ingestelde waarde (`withoutThinking`). Een live job (met `session_id`) knipt audio eerst in 30 s
   (`live_asr_chunk_seconds`) en daarna in 60 s, twee tegelijk bij de speech-provider, en vertaalt elk blok
-  meteen. Duurt het uitpakken van een ingebouwde bron langer dan 2 s, dan vertaalt hij een opgeslagen of via de
-  providers gedownloade tekstondertitel in dezelfde taal (`source_fallback.go`, `FetchAISourceSubtitle`).
+  meteen. Een live vertaling van een ingebouwd spoor leest dat spoor daarnaast met een tweede ffmpeg vanaf de
+  kijkpositie (15 minuten) en vertaalt die regels meteen in batches (`embedded_preview.go`); ze komen uit het bestand
+  zelf en lopen dus synchroon. Als het hele spoor geladen is, worden de al vertaalde regels hergebruikt. Geen externe
+  .srt als bron: die kan van een andere release zijn en verkeerde tijden hebben.
+- Automatische synchronisatie (`subtitles.auto_sync`) werkt ook voor AIOStreams-rijen: `subsync` leest
+  `virtual://` via de stream-relay (`Deps.VirtualInput`, bedraad in `internal/api/router.go`), altijd op de
+  hoofdserver. Zo lopen OpenSubtitles-downloads voor zulke streams synchroon met het geluid.
 - Live regels voor de apps: een live job bewaart zijn regels in het geheugen van de node (`live_cues.go`);
   `GET /api/v2/subtitles/ai/jobs/{id}?cues_since=N` geeft ze terug (`live_cues`, `live_cue_next`), ook zonder
   realtime-kanaal. De Android-apps tonen ze tot het complete spoor klaar is. Het complete spoor wordt opgeslagen

@@ -119,6 +119,16 @@ type Deps struct {
 	Notifier     Notifier
 	// Node names this server in artifact failure records.
 	Node string
+	// VirtualInput resolves a provider-backed (virtual://) row to a stream
+	// URL ffmpeg can read (DavyFlix: AIOStreams sources). Without it those
+	// rows are not synced automatically.
+	VirtualInput VirtualInputResolver
+}
+
+// VirtualInputResolver resolves a virtual:// media file to a readable input
+// and a cleanup that releases it.
+type VirtualInputResolver interface {
+	ResolveVirtualDownloadInput(ctx context.Context, file *models.MediaFile) (inputPath string, cleanup func(), err error)
 }
 
 // Service runs subtitle sync jobs.
@@ -143,6 +153,7 @@ type Service struct {
 	notifier  Notifier
 	node      string
 	now       func() time.Time
+	virtual   VirtualInputResolver
 }
 
 // NewService builds a Service and starts its stale-job recovery.
@@ -151,7 +162,7 @@ func NewService(d Deps) *Service {
 		jobs: d.Jobs, rows: d.Rows, content: d.Subtitles, external: d.External, readFile: fspath.ReadFile,
 		files: d.Files, artifacts: d.Artifacts,
 		settings: d.Settings, sampler: newSampler(d.Settings, d.Nodes, d.NodeKeys, d.FFmpegPath),
-		notifier: d.Notifier, node: d.Node, now: time.Now,
+		notifier: d.Notifier, node: d.Node, now: time.Now, virtual: d.VirtualInput,
 	}
 	if s.node == "" {
 		s.node = "silo"
@@ -203,7 +214,7 @@ func (s *Service) Request(ctx context.Context, subtitleID int, trigger string, r
 			if err != nil {
 				return nil, err
 			}
-			if isVirtualMediaFile(file) {
+			if isVirtualMediaFile(file) && s.virtual == nil {
 				slog.InfoContext(ctx, "subtitle auto-sync skipped for a virtual source", "component", "subsync",
 					"subtitle_id", sub.ID, "media_file_id", sub.MediaFileID)
 				return nil, nil
@@ -246,7 +257,7 @@ func (s *Service) RequestExternal(ctx context.Context, mediaFileID int, sidecar 
 		if err != nil {
 			return nil, err
 		}
-		if isVirtualMediaFile(file) {
+		if isVirtualMediaFile(file) && s.virtual == nil {
 			slog.InfoContext(ctx, "subtitle auto-sync skipped for a virtual source", "component", "subsync",
 				"media_file_id", mediaFileID)
 			return nil, nil
@@ -828,12 +839,8 @@ func (s *Service) speech(ctx context.Context, file *models.MediaFile, language s
 			}
 		}
 
-		reqs := p.requests(file.FilePath, background)
 		var done func(int)
-		if decoded != nil {
-			done = func(n int) { decoded(n, len(reqs)) }
-		}
-		results, executedOn, err := s.sampler.run(ctx, file, reqs, done)
+		results, executedOn, err := s.sampleSpeech(ctx, file, p, background, decoded, &done)
 		if err == nil {
 			windows := make([]mediasample.SpeechLevels, 0, len(results))
 			for _, r := range results {
@@ -889,4 +896,42 @@ func deref(v *float64) float64 {
 		return 0
 	}
 	return *v
+}
+
+// sampleSpeech decodes a plan's windows. DavyFlix: a virtual row is read
+// through the stream relay on this server; nodes cannot reach the loopback
+// relay URL.
+func (s *Service) sampleSpeech(ctx context.Context, file *models.MediaFile, p speechPlan, background bool,
+	decoded func(done, total int), done *func(int)) ([]mediasample.Result, string, error) {
+	input := file.FilePath
+	virtual := isVirtualMediaFile(file)
+	if virtual {
+		if s.virtual == nil {
+			return nil, "", errors.New("virtual source cannot be read for sync")
+		}
+		resolved, cleanup, err := s.virtual.ResolveVirtualDownloadInput(ctx, file)
+		if cleanup != nil {
+			defer cleanup()
+		}
+		if err != nil {
+			return nil, "", fmt.Errorf("resolve virtual source: %w", err)
+		}
+		input = resolved
+	}
+	reqs := p.requests(input, background)
+	if decoded != nil {
+		*done = func(n int) { decoded(n, len(reqs)) }
+	}
+	if virtual {
+		results, err := s.sampler.runLocal(ctx, reqs, nil, orNoop(*done))
+		return results, ExecutionLocal, err
+	}
+	return s.sampler.run(ctx, file, reqs, *done)
+}
+
+func orNoop(f func(int)) func(int) {
+	if f == nil {
+		return func(int) {}
+	}
+	return f
 }

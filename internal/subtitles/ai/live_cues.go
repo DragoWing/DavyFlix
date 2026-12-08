@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -72,4 +73,26 @@ func (b *liveCueBuffer) read(jobID int64, since int) ([]SubtitleCue, int) {
 // the position to ask from next time (DavyFlix).
 func (s *Service) LiveCues(jobID int64, since int) ([]SubtitleCue, int) {
 	return s.live.read(jobID, since)
+}
+
+// liveJob reports a job started from a playing session (DavyFlix: with or
+// without a realtime channel to it). Live jobs translate playhead-first in
+// small steps and keep their cues for polling clients.
+func (s *Service) liveJob(job *Job) bool {
+	return job.SessionID != ""
+}
+
+// notifies reports a live job whose session has a realtime channel.
+func (s *Service) notifies(job *Job) bool {
+	return s.liveJob(job) && s.notifierFor(job) != nil
+}
+
+// emitLiveCues keeps cues for polling clients and streams them over the
+// realtime channel when there is one.
+func (s *Service) emitLiveCues(ctx context.Context, job *Job, trackKey string, cues []SubtitleCue, done, total int) {
+	s.live.add(job.ID, cues)
+	if s.notifies(job) {
+		s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
+			toStreamCues(cues), done, total)
+	}
 }

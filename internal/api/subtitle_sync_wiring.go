@@ -21,6 +21,7 @@ func newSubtitleSyncService(
 	repo *subtitles.PgRepository,
 	settings serversettings.SettingsStore,
 	notifier *playback.SubtitleReadyNotifier,
+	virtual subsync.VirtualInputResolver,
 ) *subsync.Service {
 	node, _ := os.Hostname()
 	d := subsync.Deps{
@@ -34,6 +35,8 @@ func newSubtitleSyncService(
 		Settings:   settings,
 		FFmpegPath: func() string { return deps.CurrentConfig().Playback.FFmpegPath },
 		Node:       node,
+		// DavyFlix: sync downloads for AIOStreams rows too.
+		VirtualInput: virtual,
 	}
 	if deps.TranscodePool != nil {
 		d.Nodes = deps.TranscodePool
