@@ -91,7 +91,7 @@ func TestTranscribeIncrementalDoesNotRestartAtBeginningAfterProviderFailure(t *t
 	var starts []float64
 	tr := &WhisperTranscriber{
 		client: client,
-		incrementalExtract: func(_ context.Context, _ string, _ int, dir, _ string, startSec float64, _ int,
+		incrementalExtract: func(_ context.Context, _ string, _ int, dir, _ string, startSec float64, _, _ int,
 			onSegment func(playback.AudioChunk) error) error {
 			starts = append(starts, startSec)
 			path := filepath.Join(dir, "speech.wav")

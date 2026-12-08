@@ -2,7 +2,9 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -24,6 +26,9 @@ type LLMTranslator struct {
 	// afterwards without rebuilding the translator.
 	batchSize        atomic.Int32
 	contextNeighbors atomic.Int32
+	// thinkingRejected is set once the provider refuses the low reasoning
+	// effort withoutThinking sends.
+	thinkingRejected atomic.Bool
 }
 
 // NewLLMTranslator builds a translator. batchSize and contextNeighbors fall
@@ -74,12 +79,19 @@ func (t *LLMTranslator) Translate(ctx context.Context, req TranslateRequest, onB
 	srcName := aitranslate.LanguageDisplayName(req.SourceLanguage)
 	tgtName := aitranslate.LanguageDisplayName(req.TargetLanguage)
 
+	ctx = t.withoutThinking(ctx)
 	chat := func(ctx context.Context, system, user string) (string, error) {
 		messages := []llm.Message{
 			{Role: "system", Content: system},
 			{Role: "user", Content: user},
 		}
-		content, err := t.client.Chat(usage.WithFeature(ctx, usage.FeatureSubtitleTranslation), messages, true)
+		chatCtx := usage.WithFeature(ctx, usage.FeatureSubtitleTranslation)
+		content, err := t.client.Chat(chatCtx, messages, true)
+		if err != nil && t.thinkingOffRejected(ctx, err) {
+			// The provider refused reasoning_effort "none": ask again with
+			// the configured effort and stop sending it.
+			content, err = t.client.Chat(llm.WithTextConfig(chatCtx, t.configured(ctx)), messages, true)
+		}
 		if err != nil {
 			return "", &providerError{err: err}
 		}
@@ -93,14 +105,23 @@ func (t *LLMTranslator) Translate(ctx context.Context, req TranslateRequest, onB
 		EntryNoun:        "cues",
 		BatchSize:        int(t.batchSize.Load()),
 		ContextNeighbors: int(t.contextNeighbors.Load()),
+		// DavyFlix: the first batch reaches the player after one round trip,
+		// the rest of the file translates several batches at a time.
+		Concurrency: translateConcurrency,
 	}, func(batch []aitranslate.Segment, done, totalSegs int) {
-		// Batches are sequential ranges, so this batch covers [done-len, done).
-		start := done - len(batch)
+		// Batches are contiguous ranges but may finish out of order; segment
+		// IDs are 1-based positions.
+		start, err := strconv.Atoi(batch[0].ID)
+		if err != nil {
+			return
+		}
+		start--
+		end := start + len(batch)
 		for i, seg := range batch {
 			out[start+i].Lines = splitCueLines(seg.Text)
 		}
 		if onBatch != nil {
-			onBatch(out[start:done], done, totalSegs)
+			onBatch(out[start:end], done, totalSegs)
 		}
 	})
 	if err != nil {
@@ -139,4 +160,65 @@ func splitCueLines(v string) []string {
 		return []string{""}
 	}
 	return lines
+}
+
+// translateConcurrency is how many translation batches run at once after the
+// first one (DavyFlix).
+const translateConcurrency = 4
+
+type configuredTextKey struct{}
+
+// fastReasoningEffort is the lowest thinking level a Gemini Flash model takes
+// on the OpenAI-compatible endpoint: "none" (thinking budget 0) on 2.x,
+// "minimal" on 3.x, which cannot switch thinking off. Other models keep the
+// configured effort.
+func fastReasoningEffort(model string) string {
+	model = strings.ToLower(model)
+	if !strings.Contains(model, "gemini") || !strings.Contains(model, "flash") {
+		return ""
+	}
+	if strings.Contains(model, "gemini-2") {
+		return "none"
+	}
+	return "minimal"
+}
+
+// withoutThinking binds a text config with thinking off for subtitle
+// translation (DavyFlix): a subtitle line needs no reasoning, and thinking
+// adds seconds to every batch.
+func (t *LLMTranslator) withoutThinking(ctx context.Context) context.Context {
+	if t.thinkingRejected.Load() {
+		return ctx
+	}
+	cfg, err := t.client.TextConfig(ctx)
+	if err != nil {
+		return ctx
+	}
+	effort := fastReasoningEffort(cfg.ChatModel)
+	if effort == "" || cfg.ReasoningEffort == effort {
+		return ctx
+	}
+	ctx = context.WithValue(ctx, configuredTextKey{}, cfg)
+	fast := cfg
+	fast.ReasoningEffort = effort
+	return llm.WithTextConfig(ctx, fast)
+}
+
+func (t *LLMTranslator) configured(ctx context.Context) llm.Config {
+	cfg, _ := ctx.Value(configuredTextKey{}).(llm.Config)
+	return cfg
+}
+
+// thinkingOffRejected reports a 400 on a request withoutThinking changed, and
+// stops changing later requests.
+func (t *LLMTranslator) thinkingOffRejected(ctx context.Context, err error) bool {
+	if _, ok := ctx.Value(configuredTextKey{}).(llm.Config); !ok {
+		return false
+	}
+	httpErr, ok := errors.AsType[*llm.HTTPError](err)
+	if !ok || httpErr.StatusCode != http.StatusBadRequest || httpErr.InResponse {
+		return false
+	}
+	t.thinkingRejected.Store(true)
+	return true
 }

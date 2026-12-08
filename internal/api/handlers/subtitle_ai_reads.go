@@ -68,3 +68,13 @@ func (h *SubtitleAIHandler) subtitleQuotaExempt(ctx context.Context, userID int,
 	profile, err := store.GetProfile(ctx, profileID)
 	return err == nil && profile != nil && profile.IsPrimary
 }
+
+// SubtitleAILiveCues returns the cues a live job has produced from position
+// since (DavyFlix). Callers read the job through GetSubtitleAIJob first, which
+// authorizes it.
+func (h *SubtitleAIHandler) SubtitleAILiveCues(jobID int64, since int) ([]ai.SubtitleCue, int) {
+	if h == nil || h.service == nil {
+		return nil, since
+	}
+	return h.service.LiveCues(jobID, since)
+}

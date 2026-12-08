@@ -56828,6 +56828,18 @@
           "kind": {
             "type": "string"
           },
+          "live_cue_next": {
+            "description": "Pass as cues_since on the next read.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "live_cues": {
+            "description": "Cues the job produced from position cues_since on, in arrival order (not time order). Only for a job started with a session_id, and only on the server node that runs it.",
+            "items": {
+              "$ref": "#/components/schemas/SubtitleAILiveCue"
+            },
+            "type": "array"
+          },
           "media_file_id": {
             "description": "Opaque identifier",
             "examples": [
@@ -56923,6 +56935,30 @@
         },
         "required": [
           "jobs"
+        ],
+        "type": "object"
+      },
+      "SubtitleAILiveCue": {
+        "additionalProperties": false,
+        "properties": {
+          "end_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "start_ms": {
+            "description": "Absolute media position in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "Cue text; lines are separated by a newline",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text"
         ],
         "type": "object"
       },
@@ -235307,6 +235343,19 @@
               ],
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "DavyFlix: 0 or more returns the cues of a live job from that position on; -1 (default) returns none.",
+            "explode": false,
+            "in": "query",
+            "name": "cues_since",
+            "schema": {
+              "default": -1,
+              "description": "DavyFlix: 0 or more returns the cues of a live job from that position on; -1 (default) returns none.",
+              "format": "int64",
+              "minimum": -1,
+              "type": "integer"
             }
           }
         ],

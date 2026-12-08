@@ -31,6 +31,10 @@ const (
 	// DavyFlix: chunk length and concurrency for background (parallel) jobs.
 	parallelASRChunkSeconds = 120
 	backgroundASRParallel   = 3
+	// DavyFlix: live jobs cut the first chunk at live_asr_chunk_seconds and
+	// the rest at this length, two in flight.
+	liveASRFollowChunkSeconds = 60
+	liveASRParallel           = 2
 	// Per-chunk request timeout: 3× realtime accommodates local Whisper
 	// servers on modest hardware.
 	asrChunkTimeoutFactor = 3
@@ -55,7 +59,10 @@ type TranscribeJobRequest struct {
 	StartPosition   float64 // seconds; chunks are processed playhead-first
 	DurationSeconds float64 // optional media duration for incremental progress
 	ChunkSeconds    int     // optional per-job override; 0 uses configured default
-	Incremental     bool    // stream extraction chunks instead of extracting whole file first
+	// FirstChunkSeconds, when shorter than the chunk length, makes the first
+	// chunk from the playhead that long (DavyFlix: first cues sooner).
+	FirstChunkSeconds int
+	Incremental       bool // stream extraction chunks instead of extracting whole file first
 	// Parallel, when above 1, transcribes up to that many incremental chunks
 	// at once while ffmpeg keeps cutting (DavyFlix: background jobs).
 	Parallel int
@@ -95,7 +102,7 @@ type WhisperTranscriber struct {
 	chunkSeconds atomic.Int32
 	// extract and probeOffset are playback helpers, injectable for tests.
 	extract            func(ctx context.Context, filePath string, audioTrackIndex int, dir, ffmpegPath string, chunkSeconds int) ([]playback.AudioChunk, error)
-	incrementalExtract func(ctx context.Context, filePath string, audioTrackIndex int, dir, ffmpegPath string, startSec float64, chunkSeconds int, onSegment func(playback.AudioChunk) error) error
+	incrementalExtract func(ctx context.Context, filePath string, audioTrackIndex int, dir, ffmpegPath string, startSec float64, chunkSeconds, firstChunkSeconds int, onSegment func(playback.AudioChunk) error) error
 	probeOffset        func(ctx context.Context, filePath string, audioTrackIndex int, ffmpegPath string) float64
 }
 
@@ -227,7 +234,7 @@ func (t *WhisperTranscriber) transcribeIncremental(
 
 	firstPassHasAudio := false
 	firstPassOffset := audioOffsetForIncrementalPass(pivot, startOffset)
-	if err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, pivot, chunkSeconds, func(chunk playback.AudioChunk) error {
+	if err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, pivot, chunkSeconds, req.FirstChunkSeconds, func(chunk playback.AudioChunk) error {
 		firstPassHasAudio = true
 		return process(chunk, firstPassOffset)
 	}); err != nil {
@@ -270,7 +277,7 @@ func (t *WhisperTranscriber) runWrapPass(
 		}
 		return process(chunk, startOffset)
 	}
-	err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, 0, chunkSeconds, wrap)
+	err := t.runIncrementalPass(ctx, req, dir, ffmpegPath, 0, chunkSeconds, 0, wrap)
 	if errors.Is(err, errStopIncrementalPass) {
 		return nil
 	}
@@ -282,14 +289,14 @@ func (t *WhisperTranscriber) runIncrementalPass(
 	req TranscribeJobRequest,
 	dir, ffmpegPath string,
 	startSec float64,
-	chunkSeconds int,
+	chunkSeconds, firstChunkSeconds int,
 	onSegment func(playback.AudioChunk) error,
 ) error {
 	passDir := filepath.Join(dir, fmt.Sprintf("from-%.3f", startSec))
 	if err := os.MkdirAll(passDir, 0o755); err != nil {
 		return fmt.Errorf("create ASR incremental temp dir: %w", err)
 	}
-	return t.incrementalExtract(ctx, req.FilePath, req.AudioTrackIndex, passDir, ffmpegPath, startSec, chunkSeconds, onSegment)
+	return t.incrementalExtract(ctx, req.FilePath, req.AudioTrackIndex, passDir, ffmpegPath, startSec, chunkSeconds, firstChunkSeconds, onSegment)
 }
 
 func (t *WhisperTranscriber) transcribeChunk(
