@@ -53,6 +53,11 @@ Nooit hernoemen:
   gebruiken. Zo blijft een oude compose met `/var/lib/vio/artwork` of `/tmp/vio-transcode` werken.
   Een opgeslagen `playback.transcode_dir` die een oude standaard herhaalt telt als standaard; een
   artworkpad `/var/lib/{davyflix,vio,silo}/artwork` is voor blobstore één en dezelfde root.
+- Opgeslagen padinstellingen (`artwork.local_path`, `playback.transcode_dir`, `download.artifact_dir`,
+  `jellyfin_compat.web_install_dir`/`web_dir`) die nog een oude vio- of silo-standaard bevatten, zet de
+  hoofdserver bij het starten om naar de map die in gebruik is (`config.DavyFlixPathSettingRewrites`,
+  `applyDavyFlixPathSettings` in `cmd/silo/davyflix_env.go`). Met een compose op de davyflix-paden toont
+  Admin dus `/var/lib/davyflix/...`. De opgenomen artwork-identiteit blijft staan.
 - Na een sync: een nieuwe hardgecodeerde `/tmp/silo-...`- of `/var/lib/silo/...`-standaard gaat via
   `davyflixpaths`. `scripts/check-fork-invariants.sh` (check 22) bewaakt de bedrading.
 
