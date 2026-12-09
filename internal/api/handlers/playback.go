@@ -2097,7 +2097,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		return
 	}
 
-	duration := float64(file.Duration)
+	duration := h.progressDurationSeconds(ctx, file)
 	thresholds := h.playbackThresholds(ctx).WithCredits(file.CreditsStart)
 	hints := userstore.VersionHints{
 		FileID:     file.ID,
@@ -2154,7 +2154,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		return watchstate.PlaybackStopResult{}, nil
 	}
 
-	duration := float64(file.Duration)
+	duration := h.progressDurationSeconds(ctx, file)
 	thresholds := h.playbackThresholds(ctx).WithCredits(file.CreditsStart)
 	watchSvc := watchstate.NewService(h.StoreProvider).
 		WithStableIdentityResolver(h.StableIdentityResolver).
@@ -2315,7 +2315,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 	var durationPtr *float64
 	completed := false
 	if file != nil {
-		duration := float64(file.Duration)
+		duration := h.progressDurationSeconds(ctx, file)
 		durationPtr = &duration
 		if userstore.IsWatchedPosition(session.Position, duration, h.playbackThresholds(ctx).WithCredits(file.CreditsStart)) {
 			completed = true
