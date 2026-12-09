@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useReportWatching } from "@/davyflix/presence/presenceStore";
 import Hls, { type HlsConfig } from "hls.js";
 import { Captions, ExternalLink, Loader2, Maximize, Minimize, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
@@ -147,6 +148,8 @@ export function LiveTvPlayer({
   const language = useAppLanguage();
   const [liveLanguage, setLiveLanguage] = useState(() => readLiveCaptionLanguage(language));
   const { appearance } = useSubtitleAppearanceSetting();
+  // DavyFlix: Admin shows "Kijkt nu live: <zender>" while a channel plays.
+  useReportWatching({ title: channel.name, live: true });
   const playKey = `${channel.id}:${attempt}:${preferHls ? "hls" : "ts"}`;
   const tracks = useCaptionTracks(videoRef, playKey);
   const cueText = useActiveCueText(videoRef, captionChoice, tracks);

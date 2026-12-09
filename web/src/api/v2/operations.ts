@@ -59,6 +59,7 @@ export const v2Operations = {
   "DELETE /api/v2/collections/{id}": "deleteCollection",
   "DELETE /api/v2/collections/{id}/image": "deleteCollectionImage",
   "DELETE /api/v2/collections/{id}/items/{item_id}": "removeCollectionItem",
+  "DELETE /api/v2/davyflix/presence": "leaveDavyFlixPresence",
   "DELETE /api/v2/devices/{device_id}": "forgetDevice",
   "DELETE /api/v2/devices/{device_id}/settings": "clearDeviceSettings",
   "DELETE /api/v2/diagnostics/reports/uploads/{upload_id}": "abortDiagnosticsUpload",
@@ -158,6 +159,7 @@ export const v2Operations = {
   "GET /api/v2/admin/collections/{id}/sections": "listAdminCollectionSections",
   "GET /api/v2/admin/dashboard/capabilities": "getAdminDashboardCapabilities",
   "GET /api/v2/admin/dashboard/layout": "getAdminDashboardLayout",
+  "GET /api/v2/admin/davyflix/presence": "listAdminDavyFlixPresence",
   "GET /api/v2/admin/devices": "listAdminDevices",
   "GET /api/v2/admin/devices/capabilities": "getAdminDeviceCapabilities",
   "GET /api/v2/admin/devices/{user_id}/{device_id}": "getAdminDevice",
@@ -993,6 +995,7 @@ export const v2Operations = {
   "PUT /api/v2/collections/{id}/items/order": "reorderCollectionItems",
   "PUT /api/v2/collections/{id}/items/{item_id}": "addCollectionItem",
   "PUT /api/v2/collections/{id}/poster": "uploadCollectionPoster",
+  "PUT /api/v2/davyflix/presence": "reportDavyFlixPresence",
   "PUT /api/v2/diagnostics/reports/uploads/{upload_id}/chunks/{chunk_index}":
     "putDiagnosticsUploadChunk",
   "PUT /api/v2/ebooks/{content_id}/progress": "saveEbookProgress",

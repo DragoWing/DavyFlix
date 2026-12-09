@@ -14,6 +14,9 @@ import { emailDir } from "@/lib/direction";
 
 import { AdminUserRoleBadge, AdminUserStatusBadge } from "./AdminUserRowParts";
 import type { AdminUserRow } from "./useAdminUserRows";
+// DavyFlix: live online and browsing status per account.
+import type { UserPresence } from "@/davyflix/presence/adminPresence";
+import { UserPresenceCell } from "@/davyflix/presence/UserPresenceCell";
 
 // Not translated: a separator glyph.
 const SEPARATOR = "·";
@@ -25,7 +28,13 @@ const MENU_ITEM_CLASS = "min-h-11";
  * The admin users list below the `lg` breakpoint: one compact row per account
  * in a single panel, each row a link to the account with its actions in a menu.
  */
-export function AdminUserCompactList({ rows }: { rows: AdminUserRow[] }) {
+export function AdminUserCompactList({
+  rows,
+  presence,
+}: {
+  rows: AdminUserRow[];
+  presence?: Map<number, UserPresence>;
+}) {
   const t = useT();
   if (rows.length === 0) {
     return (
@@ -37,13 +46,19 @@ export function AdminUserCompactList({ rows }: { rows: AdminUserRow[] }) {
   return (
     <ul className="divide-border/60 divide-y">
       {rows.map((row) => (
-        <AdminUserCompactRow key={row.user.id} row={row} />
+        <AdminUserCompactRow key={row.user.id} row={row} presence={presence} />
       ))}
     </ul>
   );
 }
 
-function AdminUserCompactRow({ row }: { row: AdminUserRow }) {
+function AdminUserCompactRow({
+  row,
+  presence,
+}: {
+  row: AdminUserRow;
+  presence?: Map<number, UserPresence>;
+}) {
   const t = useT();
   const { user, group } = row;
   return (
@@ -65,6 +80,10 @@ function AdminUserCompactRow({ row }: { row: AdminUserRow }) {
           <AdminUserRoleBadge user={user} />
           <AdminUserStatusBadge user={user} />
         </span>
+        {/* DavyFlix: live status. */}
+        {presence ? (
+          <UserPresenceCell presence={presence.get(user.id)} lastActiveAt={user.last_active_at} />
+        ) : null}
         {/* Left to right unless it starts in a right-to-left script, so a cut email
             keeps its start; w-fit keeps it on the page's start side. */}
         {user.email ? (

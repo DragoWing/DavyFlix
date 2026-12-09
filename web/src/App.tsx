@@ -30,6 +30,8 @@ import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
 // DavyFlix: per-profile colour themes.
 import { DavyFlixHolidaySync } from "@/davyflix/theme/DavyFlixHolidaySync";
+// DavyFlix: live online and browsing status for Admin.
+import { DavyFlixPresenceSync } from "@/davyflix/presence/DavyFlixPresenceSync";
 import { DavyFlixThemeSync } from "@/davyflix/theme/DavyFlixThemeProvider";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
@@ -970,6 +972,7 @@ function AppShell() {
                       <RealtimeEventsProvider>
                         <DavyFlixThemeSync />
                         <DavyFlixHolidaySync />
+                        <DavyFlixPresenceSync />
                         <PlaybackCapabilityPrewarmer />
                         <RouteChunkPrewarmer />
                         <BandwidthProbePrewarmer />

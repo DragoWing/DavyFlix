@@ -354,6 +354,19 @@ else
   reject "DavyFlix env/path wiring missing (internal/envutil/davyflix_aliases.go, internal/davyflixpaths)"
 fi
 
+# 23. Live online and browsing status: clients report presence and Admin →
+# Users and the dashboard show it (internal/davyflixpresence,
+# internal/apiv2/davyflix_presence.go, web/src/davyflix/presence/).
+if grep -q 'registerDavyFlixPresence(reg)' internal/apiv2/document.go \
+  && grep -q '<DavyFlixPresenceSync />' web/src/App.tsx \
+  && grep -q 'useReportWatching(' web/src/player/components/VideoPlayer.tsx \
+  && grep -q 'UserPresenceCell' web/src/pages/AdminUsers.tsx \
+  && grep -q 'UserPresenceCell' web/src/components/admin/dashboard/widgets/UsersWidget.tsx; then
+  pass "live online and browsing status"
+else
+  reject "presence wiring missing (internal/apiv2/davyflix_presence.go, web/src/davyflix/presence)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

@@ -305,6 +305,25 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   DavyFlix Web het buildnummer van de server als versie (`internal/api/handlers/davyflix_client_label.go`). De
   opgeslagen client-identiteit blijft ongewijzigd.
 
+## Live online- en bladerstatus (DavyFlix-afwijking)
+
+- Admin → Users en de widget Gebruikers op het dashboard tonen per account een groene Online-stip met app,
+  apparaat, profiel en wat de kijker nu doet ("Op het startscherm", "Bekijkt details van: …", "Zoekt naar: …",
+  "Kijkt nu: American Horror Story S01E03"), of "Laatst gezien … geleden". De web-UI leest
+  `GET /api/v2/admin/davyflix/presence` elke 5 s (`web/src/davyflix/presence/adminPresence.ts`,
+  `UserPresenceCell.tsx`).
+- Clients sturen `PUT /api/v2/davyflix/presence` (activity, label, titel) elke 15 s zolang ze open zijn en bij elke
+  schermwissel; `DELETE` als de app naar de achtergrond gaat of het tabblad sluit. Online = heartbeat binnen 45 s.
+  App en apparaat komen uit de body of de `X-Silo-Client`/`X-Silo-Device-*`-headers. Een "bekijken als"-sessie telt niet.
+- Server: `internal/davyflixpresence` (in het geheugen, per account + apparaat, 30 dagen bewaard; na een herstart
+  meldt elke open client zich binnen 15 s opnieuw en valt "laatst gezien" terug op `last_active_at`) en
+  `internal/apiv2/davyflix_presence.go`.
+- Web: `DavyFlixPresenceSync` (App.tsx) leidt de status af van de route en de paginatitel (`presenceStatus.ts`); de
+  speler (`VideoPlayer.tsx`) en de Live TV-speler melden zelf wat er speelt (`useReportWatching`). Een verborgen
+  tabblad stopt met melden, behalve als er video speelt.
+- Android en TV: `davyflix/kotlin/eu/dragowing/davyflix/presence/DavyFlixPresence.kt` in DragoWing/DavyFlix-Android.
+- `scripts/check-fork-invariants.sh` (check 23) bewaakt de bedrading na een sync.
+
 ## Echte seizoensnamen (DavyFlix-afwijking)
 
 - Een echte seizoensnaam (American Horror Story: "Murder House", "Asylum") wint altijd van een genummerde

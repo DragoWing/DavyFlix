@@ -595,8 +595,9 @@ func registerAll(reg *Registry) {
 	registerAdminProfiles(reg)
 	registerAdminAccessGroups(reg)
 	registerPreferences(reg)
-	registerIPTV(reg)            // DavyFlix fork: Live TV / IPTV
-	registerDavyFlixHoliday(reg) // DavyFlix fork: holiday themes
+	registerIPTV(reg)             // DavyFlix fork: Live TV / IPTV
+	registerDavyFlixHoliday(reg)  // DavyFlix fork: holiday themes
+	registerDavyFlixPresence(reg) // DavyFlix fork: live online and browsing status
 	registerHome(reg)
 	registerFavorites(reg)
 	registerNotInterested(reg)
