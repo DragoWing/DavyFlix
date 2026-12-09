@@ -57,5 +57,9 @@ export function useAdminSessions() {
     queryFn: () => listAdminPlaybackSessions(context ?? captureAdminAuthority()),
     enabled: context !== null,
     staleTime: ADMIN_STALE_TIME,
+    // DavyFlix: while something plays, re-read the positions every few seconds
+    // even when no realtime frame arrives, so the live play times stay in step.
+    refetchInterval: (query) =>
+      query.state.data?.some((session) => !session.is_paused) ? 5_000 : false,
   });
 }

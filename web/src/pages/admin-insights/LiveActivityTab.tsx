@@ -62,6 +62,7 @@ import {
   type ActivityRouteNode,
   type StreamConversion,
 } from "@/pages/adminActivityPresentation";
+import { useLiveAdminSessions } from "@/pages/davyflixLiveSessions";
 import { getAdaptationReasons, type AdaptationReason } from "@/pages/adminActivityReasons";
 import {
   Table,
@@ -350,8 +351,10 @@ export function LiveActivityTab() {
     isLoading,
     error: sessionsError,
     refetch: refresh,
+    dataUpdatedAt,
   } = useAdminSessions();
-  const sessions = loadedSessions ?? NO_SESSIONS;
+  // DavyFlix: play times run live per second between syncs (davyflixLiveSessions.ts).
+  const sessions = useLiveAdminSessions(loadedSessions ?? NO_SESSIONS, dataUpdatedAt);
   const { connectionState } = useRealtimeEvents();
   const pageActivity = usePageActivity();
   const wasRealtimePausedRef = useRef(!pageActivity.canApplyRealtimeUpdates);

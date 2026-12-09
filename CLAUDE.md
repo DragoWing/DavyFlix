@@ -285,6 +285,26 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   opgegeven; `not_found`/`failed` met een nieuwe provider-sleutel begint opnieuw.
 - `scripts/check-fork-invariants.sh` (check 16) en `TestDavyFlixHistoryExportRetryQueueDB` bewaken dit.
 
+## Live sessie-overzicht in Admin (DavyFlix-afwijking)
+
+- Now Playing (dashboard) en Live Activity (Insights) laten de afspeeltijd en de voortgangsbalk van elke spelende
+  sessie per seconde doorlopen en staan stil bij pauze (`web/src/pages/davyflixLiveSessions.ts`,
+  `useLiveAdminSessions`): tussen twee syncs rekent de web-UI door vanaf de laatste positie, hoogstens 30 s.
+  Zolang er iets speelt leest de web-UI `/admin/sessions` ook elke 5 s opnieuw.
+- De reconciler zet de lokale sessies elke 3 s in `playback_sessions_sync` (upstream 15 s,
+  `internal/worker/davyflix_live_sessions.go`); een wijziging van alleen positie of `updated_at` maakt de
+  admin-aggregaten hoogstens elke 15 s ongeldig. Pauze/hervatten (upstream) en seek
+  (`internal/api/handlers/davyflix_live_progress.go`) synchroniseren direct.
+- Clients sturen voortgang elke 3 s en direct bij play/pauze/seek: web `useWatchProgress.ts`, Android en TV in
+  DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
+- Series: `/admin/sessions` geeft `series_name`/`episode_name`; `web/src/api/v2/adminSessions.ts` zet ze om naar
+  `series_title` en `media_title`, zodat kaart en detailvenster "American Horror Story" met "S01A03 · Murder House"
+  tonen.
+- Appnaam: de web-UI stuurt `X-Silo-Client: DavyFlix Web`, de Android-apps "DavyFlix Android (TV)". Het overzicht
+  toont een "Silo …"/"Vio …"-naam van oudere apps als "DavyFlix …", laat het kanaal "sideload" weg en toont bij
+  DavyFlix Web het buildnummer van de server als versie (`internal/api/handlers/davyflix_client_label.go`). De
+  opgeslagen client-identiteit blijft ongewijzigd.
+
 ## Echte seizoensnamen (DavyFlix-afwijking)
 
 - Een echte seizoensnaam (American Horror Story: "Murder House", "Asylum") wint altijd van een genummerde

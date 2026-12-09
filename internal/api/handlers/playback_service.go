@@ -597,7 +597,8 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 			// periodic reconcile tick or the next pause/resume transition.
 			h.scrobblePauseTransitionV2(ctx, current, wasPaused)
 			h.persistProgress(ctx, current, sample)
-			h.syncSessionsOnPauseChange(ctx, wasPaused, current.IsPaused)
+			// DavyFlix: also sync on a seek, for the live admin overview.
+			h.davyflixSyncSessionsOnProgress(ctx, sessionID, current.Position, wasPaused, current.IsPaused)
 			return
 		}
 	}

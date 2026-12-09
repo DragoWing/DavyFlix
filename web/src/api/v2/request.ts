@@ -445,8 +445,9 @@ export class V2TimeoutError extends Error {
 
 /** Identifies this client to the server; the same header pair the contract fixtures send. */
 export const V2_CLIENT_HEADERS: Readonly<Record<string, string>> = {
-  "X-Vio-Client": "Vio Web",
-  "X-Silo-Client": "Vio Web",
+  // DavyFlix: the admin session overview shows the app as "DavyFlix Web".
+  "X-Vio-Client": "DavyFlix Web",
+  "X-Silo-Client": "DavyFlix Web",
   "X-Vio-Client-Version": typeof __SILO_WEB_VERSION__ === "string" ? __SILO_WEB_VERSION__ : "dev",
   "X-Silo-Client-Version": typeof __SILO_WEB_VERSION__ === "string" ? __SILO_WEB_VERSION__ : "dev",
 };

@@ -23,12 +23,13 @@ func ClientLabel(name string) string {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "":
 		return clientNone
-	case "silo web", "vio web":
+	// DavyFlix: the apps also call themselves "DavyFlix Web/Android/Android TV".
+	case "silo web", "vio web", "davyflix web":
 		return clientWeb
 	case "silo apple", "silo apple tv", "silo ios", "silo tvos", "silo macos", "silo ipados",
 		"vio apple", "vio apple tv", "vio ios", "vio tvos", "vio macos", "vio ipados":
 		return clientApple
-	case "silo android", "silo android tv", "vio android", "vio android tv":
+	case "silo android", "silo android tv", "vio android", "vio android tv", "davyflix android", "davyflix android tv":
 		return clientAndroid
 	default:
 		return clientOther
