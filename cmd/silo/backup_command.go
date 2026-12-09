@@ -270,6 +270,7 @@ func runBackupRestore(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	_ = godotenv.Load(f.envFile)
+	envutil.AlignBrandEnv() // DavyFlix: DAVYFLIX_ > VIO_ > SILO_ for names from the env file
 	if f.recoverTime != "" {
 		return runBackupRecover(ctx, f.recoverTime, out)
 	}
@@ -486,6 +487,7 @@ func runBackupVerify(ctx context.Context, args []string, out io.Writer) error {
 		return passwordOnCommandLine("--scratch")
 	}
 	_ = godotenv.Load(*envFile)
+	envutil.AlignBrandEnv() // DavyFlix: DAVYFLIX_ > VIO_ > SILO_ for names from the env file
 	// The drill runs anywhere: without SECRET_KEY it only cannot say whether
 	// the key matches, and cannot read an encrypted backup.
 	masterKey, keyCheck, err := backupMasterKey(false)
@@ -526,6 +528,7 @@ func runBackupDecrypt(ctx context.Context, args []string, out io.Writer) error {
 		return errors.New(backupCommandUsage)
 	}
 	_ = godotenv.Load(*envFile)
+	envutil.AlignBrandEnv() // DavyFlix: DAVYFLIX_ > VIO_ > SILO_ for names from the env file
 	masterKey, _, err := backupMasterKey(true)
 	if err != nil {
 		return err

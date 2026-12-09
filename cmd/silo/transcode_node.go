@@ -61,6 +61,7 @@ const nodeHealthNotifyTimeout = 5 * time.Second
 func transcodeNodeMode(envFile string) bool {
 	if envFile != "" {
 		_ = godotenv.Load(envFile)
+		envutil.AlignBrandEnv() // DavyFlix: DAVYFLIX_ > VIO_ > SILO_ for names from the env file
 	}
 	return strings.TrimSpace(os.Getenv("MODE")) == transcodenode.Mode
 }

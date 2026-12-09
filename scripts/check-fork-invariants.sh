@@ -128,13 +128,13 @@ grep -q 'type=raw,value=dev' .github/workflows/docker.yml \
   && pass "docker workflow publishes :dev for default branch" \
   || reject "docker workflow missing :dev tag for default branch"
 
-grep -q 'ghcr.io/kipsilabs/vio:dev' docker-compose.yml \
-  && pass "docker-compose defaults to vio:dev" \
-  || reject "docker-compose default image overwritten from vio:dev"
+grep -q 'ghcr.io/dragowing/davyflix:latest' docker-compose.yml \
+  && pass "docker-compose defaults to the DavyFlix image" \
+  || reject "docker-compose default image overwritten from ghcr.io/dragowing/davyflix:latest"
 
-grep -q 'ghcr.io/kipsilabs/vio:dev' .env.example \
-  && pass ".env.example defaults to vio:dev" \
-  || reject ".env.example default image overwritten from vio:dev"
+grep -q 'ghcr.io/dragowing/davyflix:latest' .env.example \
+  && pass ".env.example defaults to the DavyFlix image" \
+  || reject ".env.example default image overwritten from ghcr.io/dragowing/davyflix:latest"
 
 if grep -q '^\.github/workflows/docker\.yml merge=ours$' .gitattributes 2>/dev/null; then
   pass "docker.yml merge=ours preserved in .gitattributes"
@@ -331,6 +331,27 @@ if grep -q 'completed = IsWatchedPosition(position, duration, t)' internal/users
   pass "watched near the end (credits marker or end tail)"
 else
   reject "watched-near-the-end wiring missing (internal/userstore/davyflix_watched_rule.go)"
+fi
+
+# 22. DavyFlix names: DAVYFLIX_* > VIO_* > SILO_* for every variable
+# (internal/envutil/davyflix_aliases.go) and davyflix directories that fall
+# back to mounted or filled vio/silo ones (internal/davyflixpaths). An upstream
+# sync that puts back a hard-coded /tmp/silo-transcode or /var/lib/silo default
+# strands the data an older compose file mounts.
+if [ -f internal/envutil/davyflix_aliases.go ] \
+  && grep -q 'davyflixpaths.TranscodeDir()' internal/config/config.go \
+  && grep -q 'davyflixpaths.LibDir("artwork")' internal/config/config.go \
+  && grep -q 'davyflixpaths.LibDir("compat/jellyfin-web")' internal/config/config.go \
+  && grep -q 'artworkLocalPath(m)' internal/config/db_loader.go \
+  && grep -q 'davyflixSameArtworkRoot' internal/blobstore/filesystem.go \
+  && grep -q 'DAVYFLIX_PLUGIN_CACHE_DIR' cmd/silo/davyflix_env.go \
+  && ! grep -Eh '"/tmp/silo-transcode"|"/var/lib/silo/(artwork|compat)|TempDir\(\), "silo-transcode"' \
+       internal/config/config.go internal/config/db_loader.go internal/playback/transcode_manager.go \
+       internal/api/handlers/playback.go internal/jellycompat/handlers_playback.go \
+       | grep -qv '^const legacyDefaultArtworkLocalPath'; then
+  pass "DavyFlix env names and directories"
+else
+  reject "DavyFlix env/path wiring missing (internal/envutil/davyflix_aliases.go, internal/davyflixpaths)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not

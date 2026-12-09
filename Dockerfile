@@ -192,7 +192,12 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       cd / && \
       rm -rf "${runtime_dir}" /var/lib/apt/lists/*; \
     fi
-RUN mkdir -p /tmp/vio-transcode /var/lib/vio/artwork /var/lib/vio/compat/jellyfin-web
+# DavyFlix: data lives under /var/lib/davyflix; transcodes go to
+# /tmp/davyflix-transcode, created at runtime. Old compose files that still
+# mount /var/lib/vio, /var/lib/silo, /tmp/vio-* or /tmp/silo-* keep working:
+# the server uses an old directory when it is mounted or holds data
+# (internal/davyflixpaths).
+RUN mkdir -p /var/lib/davyflix/artwork /var/lib/davyflix/compat/jellyfin-web
 COPY --from=jellyfin_web_node /usr/local/bin/node /usr/local/bin/node
 COPY --from=jellyfin_web_node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \

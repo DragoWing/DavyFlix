@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
@@ -212,7 +212,7 @@ func (m *TranscodeManager) logSink() FFmpegLogSink {
 
 func (m *TranscodeManager) runtimeConfig() TranscodeRuntimeConfig {
 	if m.Config == nil {
-		return TranscodeRuntimeConfig{TranscodeDir: filepath.Join(os.TempDir(), "silo-transcode")}
+		return TranscodeRuntimeConfig{TranscodeDir: davyflixpaths.TranscodeDir()} // DavyFlix
 	}
 	return m.Config()
 }

@@ -41,6 +41,21 @@ Nooit hernoemen:
   DavyFlix (alle talen), behalve waar het echt over Silo gaat (Silo-apps, pushrelay,
   marker service, pluginreview). Pas uitzonderingen daar aan, niet in de JSON.
 
+## Omgevingsvariabelen en mappen (DavyFlix-namen)
+
+- Elke `SILO_*`- en `VIO_*`-variabele mag ook `DAVYFLIX_*` heten. Bij het starten kopieert
+  `internal/envutil/davyflix_aliases.go` per naam de eerste niet-lege waarde in de volgorde
+  `DAVYFLIX_` > `VIO_` > `SILO_` naar alle drie, zodat upstream-code die alleen de oude naam leest
+  hem ziet. De server logt welke naam hij negeerde (zonder waarde). Gebruik in nieuwe code en
+  voorbeelden de `DAVYFLIX_`-naam; hernoem upstream-lezers niet.
+- Mappen: standaard `/var/lib/davyflix/...` en `/tmp/davyflix-...` (`internal/davyflixpaths`). Is de
+  vio- of silo-map gemount of staat er al data in, en is hij schrijfbaar, dan blijft de server die
+  gebruiken. Zo blijft een oude compose met `/var/lib/vio/artwork` of `/tmp/vio-transcode` werken.
+  Een opgeslagen `playback.transcode_dir` die een oude standaard herhaalt telt als standaard; een
+  artworkpad `/var/lib/{davyflix,vio,silo}/artwork` is voor blobstore één en dezelfde root.
+- Na een sync: een nieuwe hardgecodeerde `/tmp/silo-...`- of `/var/lib/silo/...`-standaard gaat via
+  `davyflixpaths`. `scripts/check-fork-invariants.sh` (check 22) bewaakt de bedrading.
+
 ## Live TV / IPTV (DavyFlix-afwijking)
 
 Live TV / IPTV is in DavyFlix wél toegestaan, ondanks de non-goals van upstream in AGENTS.md

@@ -10,7 +10,7 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/postgres:/var/lib/postgresql
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/postgres:/var/lib/postgresql
     command: ["postgres", "-c", "listen_addresses=*"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-silo}"]
@@ -24,7 +24,7 @@ services:
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/redis:/data
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -51,10 +51,14 @@ services:
     ports:
       - "${MEILISEARCH_HOST:-127.0.0.1}:${MEILISEARCH_PORT:-7700}:7700"
     volumes:
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/meilisearch:/meili_data
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/meilisearch:/meili_data
 
-  vio:
-    image: ${VIO_IMAGE:-${SILO_IMAGE:-ghcr.io/kipsilabs/vio:dev}}
+  # DavyFlix reads every setting as DAVYFLIX_*, VIO_* or SILO_* (in that order
+  # of priority) and keeps using /var/lib/vio, /var/lib/silo, /tmp/vio-* and
+  # /tmp/silo-* when an older compose file mounts them. New installs use the
+  # davyflix names below.
+  davyflix:
+    image: ${DAVYFLIX_IMAGE:-${VIO_IMAGE:-${SILO_IMAGE:-ghcr.io/dragowing/davyflix:latest}}}
     restart: unless-stopped
     environment:
       MODE: integrated
@@ -69,8 +73,7 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env — generate one with openssl rand -base64 48}
       DATABASE_URL: postgres://${POSTGRES_USER:-silo}:${POSTGRES_PASSWORD:-silo}@postgres:5432/${POSTGRES_DB:-silo}?sslmode=disable
       REDIS_URL: redis://redis:6379
-      VIO_PLUGIN_CACHE_DIR: /var/lib/vio/plugins
-      SILO_PLUGIN_CACHE_DIR: /var/lib/vio/plugins
+      DAVYFLIX_PLUGIN_CACHE_DIR: /var/lib/davyflix/plugins
       POSTGRES_TUNE: ${POSTGRES_TUNE:-auto}
     ports:
       - "${PORT:-8090}:8080"
@@ -78,11 +81,12 @@ services:
       - "${ABS_PORT:-13378}:13378"
     volumes:
       - ${MEDIA_ROOT:?Set MEDIA_ROOT in .env to the host media path}:${MEDIA_CONTAINER_ROOT:-/mnt/media}:ro
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/plugins:/var/lib/vio/plugins
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/artwork:/var/lib/vio/artwork
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/compat:/var/lib/vio/compat
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/transcode:/tmp/vio-transcode
-      - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/catalog-seeds:/catalog-seeds:ro
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/plugins:/var/lib/davyflix/plugins
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/artwork:/var/lib/davyflix/artwork
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/compat:/var/lib/davyflix/compat
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/transcode:/tmp/davyflix-transcode
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/download-artifacts:/tmp/davyflix-download-artifacts
+      - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/catalog-seeds:/catalog-seeds:ro
       # Only load-bearing when the Docker host is itself an LXC container, where
       # these three files describe the physical machine and the LXC's own cap
       # sits on a cgroup this container cannot see. lxcfs virtualizes them to the
@@ -104,8 +108,8 @@ services:
         required: false
   # Optional distributed-mode example. Most single-host installs should
   # just use the integrated service above.
-  # vio-proxy:
-  #   image: ${VIO_IMAGE:-${SILO_IMAGE:-ghcr.io/kipsilabs/vio:dev}}
+  # davyflix-proxy:
+  #   image: ${DAVYFLIX_IMAGE:-${VIO_IMAGE:-${SILO_IMAGE:-ghcr.io/dragowing/davyflix:latest}}}
   #   restart: unless-stopped
   #   profiles: [proxy]
   #   environment:
@@ -117,13 +121,13 @@ services:
   #     # Network access provider plugins run on proxies too. The proxy keeps
   #     # its own copies, rehydrated from the database, under this dir; it
   #     # does not need the primary node's plugin volume.
-  #     SILO_PLUGIN_CACHE_DIR: /var/lib/silo/plugins
+  #     DAVYFLIX_PLUGIN_CACHE_DIR: /var/lib/davyflix/plugins
   #     PORT: "8080"
   #   ports:
   #     - "${PROXY_PORT:-8083}:8080"
   #   volumes:
   #     - ${MEDIA_ROOT:?Set MEDIA_ROOT in .env to the host media path}:${MEDIA_CONTAINER_ROOT:-/mnt/media}:ro
-  #     - ${SILO_DATA_ROOT:-/opt/silo}/proxy-plugins:/var/lib/silo/plugins
+  #     - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/proxy-plugins:/var/lib/davyflix/plugins
   #     # See the note on the integrated service above: a node reports its own
   #     # CPU, load, and memory rather than the physical machine's only with
   #     # these mounted, and the Nodes page reads exactly what the node reports.
@@ -141,8 +145,8 @@ services:
 
   # Optional distributed-mode example. Most single-host installs should
   # just use the integrated service above.
-  # vio-transcode:
-  #   image: ${VIO_IMAGE:-${SILO_IMAGE:-ghcr.io/kipsilabs/vio:dev}}
+  # davyflix-transcode:
+  #   image: ${DAVYFLIX_IMAGE:-${VIO_IMAGE:-${SILO_IMAGE:-ghcr.io/dragowing/davyflix:latest}}}
   #   restart: unless-stopped
   #   profiles: [transcode]
   #   environment:
@@ -151,16 +155,15 @@ services:
   #     SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env — generate one with openssl rand -base64 48}
   #     DATABASE_URL: postgres://${POSTGRES_USER:-silo}:${POSTGRES_PASSWORD:-silo}@postgres:5432/${POSTGRES_DB:-silo}?sslmode=disable
   #     REDIS_URL: redis://redis:6379
-  #     VIO_PLUGIN_CACHE_DIR: /var/lib/vio/plugins
-  #     SILO_PLUGIN_CACHE_DIR: /var/lib/vio/plugins
+  #     DAVYFLIX_PLUGIN_CACHE_DIR: /var/lib/davyflix/plugins
   #     PORT: "8080"
   #   ports:
   #     - "${TRANSCODE_PORT:-8082}:8080"
   #   volumes:
   #     - ${MEDIA_ROOT:?Set MEDIA_ROOT in .env to the host media path}:${MEDIA_CONTAINER_ROOT:-/mnt/media}:ro
-  #     - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/plugins:/var/lib/vio/plugins
-  #     - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/artwork:/var/lib/vio/artwork
-  #     - ${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}/transcode:/tmp/vio-transcode
+  #     - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/plugins:/var/lib/davyflix/plugins
+  #     - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/artwork:/var/lib/davyflix/artwork
+  #     - ${DAVYFLIX_DATA_ROOT:-${VIO_DATA_ROOT:-${SILO_DATA_ROOT:-/opt/vio}}}/transcode:/tmp/davyflix-transcode
   #     # See the note on the integrated service above: a node reports its own
   #     # CPU, load, and memory rather than the physical machine's only with
   #     # these mounted, and the Nodes page reads exactly what the node reports.

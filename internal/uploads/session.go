@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 )
 
 const (
@@ -129,7 +131,7 @@ func (s *session) writingCount() int {
 func NewManager(opts ManagerOptions) *Manager {
 	rootDir := opts.RootDir
 	if strings.TrimSpace(rootDir) == "" {
-		rootDir = filepath.Join(os.TempDir(), "silo-uploads")
+		rootDir = davyflixpaths.SiblingDir(os.TempDir(), "uploads") // DavyFlix
 	}
 	ttl := opts.TTL
 	if ttl <= 0 {

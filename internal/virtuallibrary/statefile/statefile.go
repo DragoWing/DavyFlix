@@ -20,10 +20,14 @@ import (
 	"syscall"
 )
 
-// legacyDirs are where the retired virtual-library plugin kept these files.
+// legacyDirs are where the retired virtual-library plugin, and DavyFlix
+// before the davyflix directory names, kept these files. An existing file
+// there keeps being used.
 var legacyDirs = []string{
 	"/var/lib/silo/plugins/com.drondeseries.vio-virtual-library",
 	"/var/lib/silo/plugins",
+	"/var/lib/vio/virtual-library",
+	filepath.Join(os.TempDir(), "vio-virtual-library"),
 }
 
 // stateDirs lists the directories a relative state file may live in, most
@@ -32,12 +36,12 @@ var legacyDirs = []string{
 // container rebuild.
 func stateDirs() []string {
 	var dirs []string
-	for _, env := range []string{"VIO_PLUGIN_CACHE_DIR", "SILO_PLUGIN_CACHE_DIR"} {
+	for _, env := range []string{"DAVYFLIX_PLUGIN_CACHE_DIR", "VIO_PLUGIN_CACHE_DIR", "SILO_PLUGIN_CACHE_DIR"} {
 		if dir := strings.TrimSpace(os.Getenv(env)); dir != "" {
 			dirs = append(dirs, filepath.Join(dir, "virtual-library"))
 		}
 	}
-	dirs = append(dirs, "/var/lib/vio/virtual-library", filepath.Join(os.TempDir(), "vio-virtual-library"))
+	dirs = append(dirs, "/var/lib/davyflix/virtual-library", filepath.Join(os.TempDir(), "davyflix-virtual-library"))
 	return dirs
 }
 
