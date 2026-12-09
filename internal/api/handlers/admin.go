@@ -1869,7 +1869,7 @@ func artworkIdentityInputs(effective map[string]string) (backend string, inputs 
 		inputs[s3PublicBucketKey] = strings.ToLower(strings.TrimSpace(effective[s3PublicBucketKey]))
 		inputs[s3PublicKeyPrefixKey] = s3client.NormalizeKeyPrefix(effective[s3PublicKeyPrefixKey])
 	default:
-		inputs[artworkLocalPathKey] = strings.TrimSpace(effective[artworkLocalPathKey])
+		inputs[artworkLocalPathKey] = config.CanonicalArtworkLocalPath(strings.TrimSpace(effective[artworkLocalPathKey])) // DavyFlix
 	}
 	// Without a bucket there is no private location, so a leftover endpoint or
 	// prefix can change freely.

@@ -889,6 +889,9 @@ func EffectiveAdminSettings(stored map[string]string) map[string]string {
 	if strings.TrimSpace(stored["artwork.local_path"]) == "" {
 		effective["artwork.local_path"] = artworkLocalPath(stored)
 	}
+	// DavyFlix: a stored transcode dir that repeats an old default shows the
+	// directory runtime uses (transcodeDirSetting).
+	effective[playbackTranscodeDirSettingKey] = transcodeDirSetting(stored[playbackTranscodeDirSettingKey])
 	return effective
 }
 

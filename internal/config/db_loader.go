@@ -323,7 +323,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 
 	// Artwork
 	cfg.Artwork.StorageBackend = stringOr(m, "artwork.storage_backend", "auto")
-	cfg.Artwork.LocalPath = stringOr(m, "artwork.local_path", "/var/lib/silo/artwork")
+	cfg.Artwork.LocalPath = artworkLocalPath(m) // DavyFlix: stored path, then recorded identity, then default
 
 	// Metadata
 	cacheImages, err := boolOr(m, "metadata.cache_images", true)
@@ -353,7 +353,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 
 	// Playback
 	cfg.Playback.FFmpegPath = stringOr(m, "playback.ffmpeg_path", "")
-	cfg.Playback.TranscodeDir = stringOr(m, playbackTranscodeDirSettingKey, DefaultTranscodeDir)
+	cfg.Playback.TranscodeDir = transcodeDirSetting(m[playbackTranscodeDirSettingKey]) // DavyFlix
 	segmentRetentionSeconds, err := intOr(m, playbackSegmentRetentionSettingKey, 600)
 	if err != nil {
 		return nil, err

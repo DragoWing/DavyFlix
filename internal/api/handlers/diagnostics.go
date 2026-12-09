@@ -9,13 +9,13 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 )
 
@@ -73,7 +73,7 @@ func NewDiagnosticsHandler(service DiagnosticsService) *DiagnosticsHandler {
 	handler := &DiagnosticsHandler{
 		service:       service,
 		inflight:      newDiagnosticsInFlightLimiter(4),
-		chunkSessions: newDiagnosticsChunkSessions(filepath.Join(os.TempDir(), "silo-diagnostics-uploads")),
+		chunkSessions: newDiagnosticsChunkSessions(davyflixpaths.SiblingDir(os.TempDir(), "diagnostics-uploads")), // DavyFlix
 		logger:        slog.Default(),
 	}
 	// Reclaim abandoned chunk spool bytes on a timer, not only from later API

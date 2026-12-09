@@ -70,6 +70,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
+	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
@@ -406,21 +407,7 @@ func newStreamTelemetryViewCache(registry *streamtelemetry.Registry) *streamtele
 	return streamtelemetry.NewViewCache(registry, registry.ViewTTL(), slog.Default())
 }
 
-// resolvePluginCacheDir returns the plugin cache root. The default sits in the
-// shared temp dir, where another local account could create it first and plant
-// plugin binaries, so it must be a private directory this user owns. A dir set
-// with SILO_PLUGIN_CACHE_DIR is the operator's to secure: container bind
-// mounts there are often owned by another uid on the host.
-func resolvePluginCacheDir() (string, error) {
-	if v := strings.TrimSpace(os.Getenv("SILO_PLUGIN_CACHE_DIR")); v != "" {
-		return v, nil
-	}
-	dir := filepath.Join(os.TempDir(), "silo-plugins")
-	if err := plugins.EnsurePrivateCacheRoot(dir); err != nil {
-		return "", fmt.Errorf("%w; set SILO_PLUGIN_CACHE_DIR to a directory only the Silo user can write", err)
-	}
-	return dir, nil
-}
+// resolvePluginCacheDir lives in davyflix_env.go (DavyFlix).
 
 func buildBaseHandler(format string, level slog.Leveler, otelHandler slog.Handler) slog.Handler {
 	opts := &slog.HandlerOptions{Level: level}
@@ -1178,6 +1165,7 @@ func main() {
 	baseHandler := buildBaseHandler(cfg.Server.LogFormat, logLevelVar, otelLogHandler)
 	quietFilter := logfilter.New(baseHandler, cfg.Server.LogQuiet)
 	slog.SetDefault(slog.New(quietFilter))
+	logBrandEnvOverrides() // DavyFlix: see davyflix_env.go
 
 	mode := cfg.Server.Mode
 	maybeApplyPostgresTuning(ctx, pool, cfg.Database.MaxConnections, mode)
@@ -2701,7 +2689,7 @@ func main() {
 			poolConfig := userdb.PoolConfig{
 				MaxOpen:     cfg.UserDB.PoolMaxOpen,
 				IdleTimeout: cfg.UserDB.IdleTimeout,
-				DataDir:     "/var/lib/silo/userdb",
+				DataDir:     davyflixpaths.LibDir("userdb"), // DavyFlix: /var/lib/davyflix, vio or silo
 			}
 			pool := userdb.NewUserDBPool(poolConfig)
 			userStoreProvider = userdb.NewSQLiteProvider(pool)

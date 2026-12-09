@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -25,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
+	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
@@ -1158,7 +1158,7 @@ func (h *PlaybackHandler) playbackConfig() config.PlaybackConfig {
 	}
 	return config.PlaybackConfig{
 		TranscodeEnabled: true,
-		TranscodeDir:     filepath.Join(os.TempDir(), "silo-transcode"),
+		TranscodeDir:     davyflixpaths.TranscodeDir(), // DavyFlix
 		Routing:          config.DefaultPlaybackRoutingPolicy(),
 	}
 }

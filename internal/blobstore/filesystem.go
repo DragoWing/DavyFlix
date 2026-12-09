@@ -784,7 +784,7 @@ func SameLocalRoot(a, b string) bool {
 	if !okA || !okB || rootA == "" || rootB == "" {
 		return false
 	}
-	if rootA == rootB {
+	if rootA == rootB || davyflixSameArtworkRoot(rootA, rootB) { // DavyFlix
 		return true
 	}
 	resolvedA, errA := LocalIdentity(rootA)

@@ -42,6 +42,7 @@ type BootstrapConfig struct {
 func LoadDatabaseURL(envFile string) (string, error) {
 	if envFile != "" {
 		_ = godotenv.Load(envFile)
+		envutil.AlignBrandEnv() // DavyFlix: DAVYFLIX_ > VIO_ > SILO_ for names from the env file
 	}
 	dbURL, _, err := envutil.LookupSecret(os.Getenv, "DATABASE_URL")
 	if err != nil {

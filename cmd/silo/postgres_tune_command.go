@@ -9,6 +9,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/internal/envutil"
 )
 
 const postgresTuneConfUsage = "usage: silo postgres-tune-conf [-env .env] -postgres-major <version>"
@@ -32,6 +33,7 @@ func runPostgresTuneConfCommand(args []string, out io.Writer) error {
 	// Read the environment as the server does: .env fills in only what is unset.
 	if *envFile != "" {
 		_ = godotenv.Load(*envFile)
+		envutil.AlignBrandEnv() // DavyFlix: DAVYFLIX_ > VIO_ > SILO_ for names from the env file
 	}
 	// The pool size sizes only max_connections, which the startup settings leave out.
 	opts, err := database.LoadPostgresTuneOptionsFromEnv(0)

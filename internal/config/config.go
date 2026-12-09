@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 )
 
 // ArtworkBackendAuto selects S3 when a public bucket is configured and local
@@ -22,8 +24,24 @@ const artworkBackendAuto = ArtworkBackendAuto
 // DefaultArtworkLocalPath is the local artwork root a new installation uses.
 // It matches the directory the image creates (Dockerfile) and the deployment
 // compose file persists, so the volume an operator keeps is the tree the
-// server reads.
-const DefaultArtworkLocalPath = "/var/lib/vio/artwork"
+// server reads. DavyFlix: /var/lib/davyflix/artwork, unless the vio or silo
+// directory of an older compose file is mounted or holds artwork
+// (davyflixpaths).
+var DefaultArtworkLocalPath = davyflixpaths.LibDir("artwork")
+
+// legacyArtworkLocalPaths are every brand's default artwork root.
+var legacyArtworkLocalPaths = davyflixpaths.LibDirs("artwork")
+
+// CanonicalArtworkLocalPath returns DefaultArtworkLocalPath for any brand's
+// default artwork root and path unchanged otherwise. DavyFlix: those roots are
+// one location (see artworkLocalPath), so comparing two settings must not see
+// a move between them.
+func CanonicalArtworkLocalPath(path string) string {
+	if davyflixpaths.IsOneOf(path, legacyArtworkLocalPaths) {
+		return DefaultArtworkLocalPath
+	}
+	return path
+}
 
 // legacyDefaultArtworkLocalPath was the local artwork root before the default
 // moved under /var/lib/vio. Existing installations keep serving it; see
@@ -58,11 +76,22 @@ const artworkLocalRootIdentityPrefix = "local|"
 // Existing installations move to the new default only through the managed
 // storage transition in Admin settings, which copies the data and rewrites the
 // identity row; the path itself is never edited directly.
+//
+// DavyFlix: a stored path or recorded root that is one of the brand defaults
+// (/var/lib/davyflix, vio or silo /artwork) resolves to the default in use,
+// the one that is mounted or holds artwork. blobstore treats the three as one
+// root (davyflixSameArtworkRoot), so the recorded identity still matches.
 func artworkLocalPath(stored map[string]string) string {
 	if path := strings.TrimSpace(stored["artwork.local_path"]); path != "" {
+		if davyflixpaths.IsOneOf(path, legacyArtworkLocalPaths) {
+			return DefaultArtworkLocalPath
+		}
 		return path
 	}
 	if root, ok := artworkLocalRootFromIdentity(stored[artworkIdentitySettingKey]); ok {
+		if davyflixpaths.IsOneOf(root, legacyArtworkLocalPaths) {
+			return DefaultArtworkLocalPath
+		}
 		return root
 	}
 	if strings.TrimSpace(stored[artworkIdentitySettingKey]) != "" {
@@ -605,7 +634,23 @@ const (
 
 // DefaultTranscodeDir is the fallback playback.transcode_dir; download
 // artifacts default to a sibling directory (see EffectiveDownloadArtifactDir).
-const DefaultTranscodeDir = "/tmp/silo-transcode"
+// DavyFlix: /tmp/davyflix-transcode, unless /tmp/vio-transcode or
+// /tmp/silo-transcode is mounted or in use (davyflixpaths).
+var DefaultTranscodeDir = davyflixpaths.TranscodeDir()
+
+// legacyTranscodeDirs are the transcode defaults of every brand. A stored
+// playback.transcode_dir that only repeats one of them is treated as the
+// default, so an install whose settings form once saved /tmp/silo-transcode
+// follows the directory its compose file mounts.
+var legacyTranscodeDirs = davyflixpaths.TmpDirs("transcode")
+
+// transcodeDirSetting resolves playback.transcode_dir from stored settings.
+func transcodeDirSetting(stored string) string {
+	if stored = strings.TrimSpace(stored); stored == "" || davyflixpaths.IsOneOf(stored, legacyTranscodeDirs) {
+		return DefaultTranscodeDir
+	}
+	return stored
+}
 
 // EffectiveDownloadArtifactDir resolves the shared prepared-download artifact
 // root. Keeping this path rule in config lets API and transcode-node processes
@@ -621,13 +666,18 @@ func EffectiveDownloadArtifactDir(artifactDir, transcodeDir string) string {
 	// "/srv/transcode", which would nest the artifact root INSIDE the transcode
 	// dir — where the orphaned-transcode sweep deletes non-active
 	// subdirectories, i.e. it would delete prepared downloads.
-	return filepath.Join(filepath.Dir(filepath.Clean(transcodeDir)), "silo-download-artifacts")
+	// DavyFlix: davyflix-download-artifacts, unless the vio- or silo- sibling
+	// is mounted or in use (davyflixpaths).
+	return davyflixpaths.SiblingDir(filepath.Dir(filepath.Clean(transcodeDir)), "download-artifacts")
 }
 
 const DefaultJellyfinCompatEmulatedServerVersion = "12.1.0"
 const DefaultJellyfinWebVersion = "12.1"
-const DefaultJellyfinWebInstallDir = "/var/lib/silo/compat/jellyfin-web"
-const DefaultJellyfinWebDir = DefaultJellyfinWebInstallDir + "/current"
+
+// DavyFlix: /var/lib/davyflix/compat/jellyfin-web, unless an older vio or silo
+// compat directory is mounted or in use (davyflixpaths).
+var DefaultJellyfinWebInstallDir = davyflixpaths.LibDir("compat/jellyfin-web")
+var DefaultJellyfinWebDir = DefaultJellyfinWebInstallDir + "/current"
 
 // defaultJellyfinCompatPlaybackSessionTTL matches playback.MaxTokenTTL, the
 // lifetime the compat router gives a play session when nothing overrides it.
@@ -693,7 +743,7 @@ func setDefaults() *configRaw {
 			MaxConcurrentScoped:    2,
 			RealtimeMonitoring:     true,
 		},
-		Artwork: ArtworkConfig{StorageBackend: artworkBackendAuto, LocalPath: "/var/lib/silo/artwork"},
+		Artwork: ArtworkConfig{StorageBackend: artworkBackendAuto, LocalPath: DefaultArtworkLocalPath},
 		Matcher: MatcherConfig{
 			Workers:                 8,
 			BatchSize:               500,
