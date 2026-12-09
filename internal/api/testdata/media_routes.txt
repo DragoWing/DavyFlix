@@ -664,6 +664,7 @@ PUT /api/v2/collections/{id}/items/{item_id}	non-media
 PUT /api/v2/collections/{id}/poster	non-media
 POST /api/v2/collections/{id}/sync	non-media
 GET /api/v2/compat/connect-info	non-media
+GET /api/v2/davyflix/holiday-theme	non-media
 GET /api/v2/devices	non-media
 POST /api/v2/devices/push/apple	non-media
 GET /api/v2/devices/push/apple/capabilities	non-media
@@ -1764,6 +1765,7 @@ PUT /api/v2/collections/{id}/items/{item_id}	non-media
 PUT /api/v2/collections/{id}/poster	non-media
 POST /api/v2/collections/{id}/sync	non-media
 GET /api/v2/compat/connect-info	non-media
+GET /api/v2/davyflix/holiday-theme	non-media
 GET /api/v2/devices	non-media
 POST /api/v2/devices/push/apple	non-media
 GET /api/v2/devices/push/apple/capabilities	non-media
