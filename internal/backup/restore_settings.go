@@ -96,12 +96,13 @@ var settingRulesByPage = []struct {
 		"branding.login_subtitle":  SettingPortable,
 	}},
 	{pageAppearance, map[string]SettingClass{
-		"theme.catalog_url":      SettingExternalService,
-		"branding.accent_color":  SettingPortable,
-		"branding.default_theme": SettingPortable,
-		"overlays.":              SettingPortable,
-		"defaults.":              SettingPortable,
-		"ui.admin_theme_vars":    SettingPortable,
+		"theme.catalog_url":               SettingExternalService,
+		"branding.accent_color":           SettingPortable,
+		"branding.default_theme":          SettingPortable,
+		"branding.davyflix_holiday_theme": SettingPortable, // DavyFlix: holiday themes
+		"overlays.":                       SettingPortable,
+		"defaults.":                       SettingPortable,
+		"ui.admin_theme_vars":             SettingPortable,
 	}},
 	{"storage", map[string]SettingClass{
 		"storage.":              SettingServerSpecific,

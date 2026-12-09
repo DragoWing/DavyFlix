@@ -3,6 +3,8 @@ import { AlertTriangle, Check, ImageIcon, RotateCcw } from "lucide-react";
 
 import { BrandingAssetField } from "@/components/admin/BrandingAssetField";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DAVYFLIX_HOLIDAY_SETTING } from "@/davyflix/theme/holidays"; // DavyFlix
+import { HolidayThemeAdminField } from "@/davyflix/theme/HolidayThemeAdminField"; // DavyFlix
 import {
   OverlayPreviewCard,
   type OverlayPreviewVariant,
@@ -88,7 +90,7 @@ const TITLE_ART = SETTING_DEFINITIONS[SETTING_KEYS.UI_TITLE_ART];
  */
 const OVERLAY_KEYS = [OVERLAYS_ENABLED_KEY, OVERLAY_DEFAULTS_KEY];
 const TITLE_ART_KEYS = [TITLE_ART_DEFAULT_KEY];
-const KEYS = [ACCENT_KEY, ...OVERLAY_KEYS, ...TITLE_ART_KEYS];
+const KEYS = [ACCENT_KEY, ...OVERLAY_KEYS, ...TITLE_ART_KEYS, DAVYFLIX_HOLIDAY_SETTING]; // DavyFlix: holiday themes
 
 /**
  * Silo's built-in overlay configuration, derived from the registry's own
@@ -289,6 +291,8 @@ export default function AppearanceSettings() {
               </label>
             </div>
           </SettingFieldRow>
+          {/* DavyFlix: holiday themes */}
+          <HolidayThemeAdminField form={form} />
         </FieldGroup>
 
         <FieldGroup

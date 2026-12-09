@@ -8350,6 +8350,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/davyflix/holiday-theme": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the holiday theme mode (DavyFlix). */
+    get: operations["getDavyFlixHolidayTheme"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/devices": {
     parameters: {
       query?: never;
@@ -27752,6 +27769,18 @@ export interface components {
       poster_url?: string;
       /** @description Stored episode title-card reference; absent when the item has no title card; not validated as a URI */
       still_url?: string;
+    };
+    DavyFlixHolidayTheme: {
+      /**
+       * @description The holiday the mode resolves to on the server's date, or empty for none.
+       * @enum {string}
+       */
+      active: "" | "christmas" | "new-year" | "halloween";
+      /**
+       * @description auto follows the calendar, off never shows a holiday, a holiday id forces that holiday.
+       * @enum {string}
+       */
+      mode: "auto" | "off" | "christmas" | "new-year" | "halloween";
     };
     DecideDeviceLoginInputBody: {
       /**
@@ -113004,6 +113033,71 @@ export interface operations {
       };
       /** @description Too Many Requests */
       429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getDavyFlixHolidayTheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DavyFlixHolidayTheme"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown;
         };

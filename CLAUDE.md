@@ -347,6 +347,23 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   profielthema gaat voor op de accentkleur van Admin → Branding. De videospeler blijft zwart.
 - De Android-apps (DragoWing/DavyFlix-Android) lezen en schrijven dezelfde key; houd de kleuren gelijk.
 
+## Feestdag-thema's (DavyFlix-afwijking)
+
+- Admin → Uiterlijk → Kleuren → "Feestdag-thema's" (serverinstelling `branding.davyflix_holiday_theme`):
+  `auto` (standaard, op datum), `off`, of `christmas` / `new-year` / `halloween` om er een nu te forceren.
+  Vensters (inclusief): Halloween 25 okt t/m 1 nov, Kerst 6 t/m 27 dec, Oud & Nieuw 28 dec t/m 2 jan.
+  Een actief feestdag-thema vervangt het profielthema van iedereen; daarna geldt weer `ui.davyflix_theme`.
+- Server: `internal/branding/davyflix_holiday.go` (modi, vensters, `ActiveHoliday`) en het publieke
+  `GET /api/v2/davyflix/holiday-theme` (`internal/apiv2/davyflix_holiday.go`, ook vóór het inloggen).
+  Bedrading: default en validatie in `internal/config/admin_settings.go`, backup-klasse in
+  `internal/backup/restore_settings.go`, registratie in `internal/apiv2/document.go`.
+- Web: `web/src/davyflix/theme/holidays.ts`, `DavyFlixHolidaySync` (App.tsx; datum van de kijker),
+  `HolidayEffects` (sneeuw, gouden sterren, gloeiende vonkjes: alleen transform/opacity,
+  `pointer-events: none`, niet op `/watch`, `/live-tv`, fullscreen of bij reduced motion),
+  `HolidayThemeAdminField` (in `AppearanceSettings.tsx`), kleuren in `davyflix-themes.css`
+  (`data-davyflix-holiday`), warme start in `themeBoot.js`.
+- De Android-apps lezen hetzelfde endpoint; houd vensters en kleuren gelijk.
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar

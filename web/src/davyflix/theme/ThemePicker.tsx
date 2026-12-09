@@ -4,6 +4,8 @@ import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { useAppLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import { DAVYFLIX_HOLIDAYS } from "./holidays";
+import { useActiveHoliday } from "./useActiveHoliday";
 import { useDavyFlixTheme } from "./useDavyFlixTheme";
 import { DAVYFLIX_THEMES } from "./themes";
 
@@ -16,6 +18,8 @@ import { DAVYFLIX_THEMES } from "./themes";
 export function ThemePicker() {
   const dutch = useAppLanguage().toLowerCase().startsWith("nl");
   const { theme, setTheme } = useDavyFlixTheme();
+  const activeHoliday = useActiveHoliday();
+  const holiday = DAVYFLIX_HOLIDAYS.find((info) => info.id === activeHoliday);
 
   return (
     <SettingsGroup
@@ -26,6 +30,24 @@ export function ThemePicker() {
           : "Choose DavyFlix's colours for this profile. Also applies in the Android and Android TV apps; the video player always stays black."
       }
     >
+      {holiday ? (
+        <p
+          className="text-foreground mb-3 flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed"
+          style={{
+            borderColor: `${holiday.accent}66`,
+            background: `${holiday.accent}14`,
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className="size-2.5 shrink-0 rounded-full"
+            style={{ background: holiday.accent, boxShadow: `0 0 10px ${holiday.accent}` }}
+          />
+          {dutch
+            ? `Het feestdag-thema ${holiday.name.nl} is nu actief. Daarna gebruikt dit profiel weer het thema dat je hier kiest.`
+            : `The ${holiday.name.en} holiday theme is on now. Afterwards this profile goes back to the theme you choose here.`}
+        </p>
+      ) : null}
       <div
         role="radiogroup"
         aria-label={dutch ? "Thema" : "Theme"}
