@@ -2,9 +2,11 @@ package catalog
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The upstream tests in this package check the cleanup DavyFlix replaces, so
@@ -18,6 +20,44 @@ func withDavyFlixKeep(t *testing.T) {
 	t.Cleanup(func() { davyflixKeepDepartedVirtual = false })
 }
 
+// newDavyFlixKeepTestPool connects to the test database without the global
+// wipe of newVirtualMediaTestPool, so the dbpins runner can run it: it removes
+// only the rows this test seeds, before and after each subtest.
+func newDavyFlixKeepTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	cleanup := func() {
+		ctx := context.Background()
+		contentIDs := []string{"movie-tmdb-9206", "movie-tmdb-keep-source", "movie-tmdb-keep-request"}
+		folderIDs := []int{9076, 9066, 9067}
+		for _, statement := range []string{
+			`DELETE FROM virtual_media_file_source_claims WHERE content_id = ANY($1)`,
+			`DELETE FROM virtual_media_source_claims WHERE content_id = ANY($1)`,
+			`DELETE FROM library_collection_items WHERE media_item_id = ANY($1)`,
+			`DELETE FROM media_files WHERE content_id = ANY($1)`,
+			`DELETE FROM media_item_libraries WHERE content_id = ANY($1)`,
+			`DELETE FROM media_items WHERE content_id = ANY($1)`,
+		} {
+			_, _ = pool.Exec(ctx, statement, contentIDs)
+		}
+		_, _ = pool.Exec(ctx, `DELETE FROM library_collections WHERE id = 'keep-a'`)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = ANY($1)`, folderIDs)
+	}
+	cleanup()
+	t.Cleanup(func() {
+		cleanup()
+		pool.Close()
+	})
+	return pool
+}
+
 // TestDavyFlixDepartedVirtualTitlesKeepTheirStreamsDB pins the DavyFlix rule
 // that a title leaving its catalog list or catalog source keeps its streams,
 // while a withdrawn request still removes them.
@@ -26,7 +66,7 @@ func TestDavyFlixDepartedVirtualTitlesKeepTheirStreamsDB(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("collection drops the title", func(t *testing.T) {
-		pool := newVirtualMediaTestPool(t)
+		pool := newDavyFlixKeepTestPool(t)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO media_folders(id,name,type,enabled) VALUES (9076,'Keep A','movies',true);
 			INSERT INTO library_collections(id,library_id,slug,title,collection_type) VALUES
@@ -69,7 +109,7 @@ func TestDavyFlixDepartedVirtualTitlesKeepTheirStreamsDB(t *testing.T) {
 	})
 
 	t.Run("catalog source drops the title", func(t *testing.T) {
-		pool := newVirtualMediaTestPool(t)
+		pool := newDavyFlixKeepTestPool(t)
 		seedRetentionFolder(t, pool, 9066, "KeepSource")
 		const contentID = "movie-tmdb-keep-source"
 		fileID, _ := seedRetentionVirtualItem(t, pool, contentID, "9107", "provider-keep", 9066, 11, true)
@@ -86,7 +126,7 @@ func TestDavyFlixDepartedVirtualTitlesKeepTheirStreamsDB(t *testing.T) {
 	})
 
 	t.Run("withdrawn request still cleans up", func(t *testing.T) {
-		pool := newVirtualMediaTestPool(t)
+		pool := newDavyFlixKeepTestPool(t)
 		seedRetentionFolder(t, pool, 9067, "KeepRequest")
 		const contentID = "movie-tmdb-keep-request"
 		const source = "request:movie:req-keep-1"

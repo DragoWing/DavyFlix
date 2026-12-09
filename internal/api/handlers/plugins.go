@@ -1325,6 +1325,13 @@ func (h *PluginHandler) ListUserPluginSettings(ctx context.Context) ([]PluginUse
 			slog.WarnContext(ctx, "skipping plugin with an invalid identity", "component", "api", "installation_id", installation.ID, "error", err)
 			continue
 		}
+		if errors.Is(err, plugins.ErrArchiveUnreadable) {
+			// DavyFlix: a damaged stored archive can't be read through the
+			// cache; skip it like a missing one. The message can quote the
+			// archive's contents, so mask credentials before logging it.
+			slog.WarnContext(ctx, "skipping plugin with an unreadable archive", "component", "api", "installation_id", installation.ID, "error", logredact.SanitizeText(err.Error()))
+			continue
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			// Its files are missing, for example because a damaged stored
 			// archive couldn't restore them. It has no settings to read and
