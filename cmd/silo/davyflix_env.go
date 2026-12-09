@@ -76,10 +76,10 @@ type settingsSetter interface {
 func applyDavyFlixPathSettings(ctx context.Context, repo settingsSetter, settings map[string]string) {
 	for key, value := range config.DavyFlixPathSettingRewrites(settings) {
 		if err := repo.Set(ctx, key, value); err != nil {
-			slog.Warn("could not store the DavyFlix path for a setting", "key", key, "error", err)
+			slog.WarnContext(ctx, "could not store the DavyFlix path for a setting", "key", key, "error", err)
 			continue
 		}
-		slog.Info("stored the DavyFlix path for a setting", "key", key, "old", settings[key], "new", value)
+		slog.InfoContext(ctx, "stored the DavyFlix path for a setting", "key", key, "old", settings[key], "new", value)
 		settings[key] = value
 	}
 }
