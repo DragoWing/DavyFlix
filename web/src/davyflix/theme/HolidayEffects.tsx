@@ -5,7 +5,7 @@ import type { DavyFlixHolidayId } from "./holidays";
 
 /**
  * DavyFlix fork: the holiday's light effect, drawn over the pages and menus:
- * falling snow at Christmas, twinkling gold stars and glitter at New Year,
+ * six-armed snowflakes falling and turning at Christmas, twinkling gold stars and glitter at New Year,
  * slow rising embers at Halloween.
  *
  * Kept cheap on purpose: a few dozen small elements animated with transform
@@ -53,7 +53,7 @@ function buildParticles(holiday: DavyFlixHolidayId, narrow: boolean): CSSPropert
   return Array.from({ length: total }, () => {
     const size =
       holiday === "christmas"
-        ? 2 + random() * 4
+        ? 7 + random() * 9
         : holiday === "new-year"
           ? 1.5 + random() * 2.5
           : 2 + random() * 3;
@@ -69,6 +69,7 @@ function buildParticles(holiday: DavyFlixHolidayId, narrow: boolean): CSSPropert
       "--size": `${size.toFixed(1)}px`,
       "--drift": `${((random() - 0.5) * 12).toFixed(1)}vw`,
       "--peak": (0.35 + random() * 0.5).toFixed(2),
+      "--spin": `${Math.round((random() < 0.5 ? -1 : 1) * (90 + random() * 180))}deg`,
       animationDuration: `${duration.toFixed(1)}s`,
       // A negative delay starts each particle part-way, so the screen is
       // already filled on the first frame instead of all starting together.
