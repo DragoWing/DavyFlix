@@ -188,6 +188,19 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
   vangt dat nu op; houd die bedrading na elke sync intact.
 
+## Titels blijven staan als een lijst ze laat vallen (DavyFlix-afwijking)
+
+- Valt een virtuele titel uit een collectielijst (MDBList, trending-top-100) of uit een catalogusbron van de monitor,
+  dan houdt hij zijn streams: de bestanden die hun laatste claim verliezen krijgen de bron `davyflix:kept`
+  (`internal/catalog/davyflix_keep_departed_virtual.go`, haken in `ReplaceItems`/`AcceptPreparedItems` en
+  `reconcileVirtualMedia`). Niets ruimt die bron op. Upstream wiste alle streams zonder hervatpunt, waardoor een serie
+  halverwege (American Horror Story) niet meer afspeelde. Een ingetrokken request (`request:...`), het verwijderen van
+  een collectie of een lid door de admin ruimt nog wel op.
+- De upstream-tests in `internal/catalog` draaien met de keep uit; `TestDavyFlixDepartedVirtualTitlesKeepTheirStreamsDB`
+  zet hem aan. `scripts/check-fork-invariants.sh` (check 23) bewaakt de bedrading.
+- Pluginmanifesten worden via de plugincache gelezen (`loadInstallationManifest`), niet via het opgeslagen
+  `install_path`: dat kan nog naar een oude cachemap (`/tmp/silo-plugins`) wijzen.
+
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 
 - Een virtuele serie koppelt al haar afleveringen aan de bibliotheek, ook die nog niet zijn uitgezonden;

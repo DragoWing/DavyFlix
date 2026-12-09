@@ -826,6 +826,13 @@ func (r *VirtualMediaRegistrar) reconcileVirtualMedia(ctx context.Context, insta
 		  AND vmfsc.media_folder_id=stale.media_folder_id`); err != nil {
 		return result, fmt.Errorf("delete stale virtual file source claims: %w", err)
 	}
+	// DavyFlix: a title its catalog source dropped keeps its streams; only a
+	// withdrawn request still removes them.
+	if !strings.HasPrefix(source, "request:") {
+		if err := davyflixKeepDepartedVirtualFiles(ctx, tx, "stale_virtual_file_claims"); err != nil {
+			return result, err
+		}
+	}
 	fileTag, err := tx.Exec(ctx, `
 		DELETE FROM media_files mf
 		USING stale_virtual_file_claims stale
