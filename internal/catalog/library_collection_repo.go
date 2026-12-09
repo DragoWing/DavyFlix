@@ -1161,6 +1161,12 @@ func (r *LibraryCollectionRepository) AcceptPreparedItems(ctx context.Context, s
 	if _, err := tx.Exec(ctx, `DELETE FROM virtual_media_source_claims claim WHERE source_key=$1 AND ($3 OR NOT (content_id=ANY($2::text[])) OR EXISTS (SELECT 1 FROM media_files physical WHERE physical.content_id=claim.content_id AND physical.container IS DISTINCT FROM 'virtual' AND physical.file_path NOT LIKE 'virtual://%'))`, sourceKey, desiredIDs, !sourceEnablesVirtualPlayback(snapshot.SourceConfig)); err != nil {
 		return err
 	}
+	// DavyFlix: a title that left the list keeps its streams.
+	if sourceEnablesVirtualPlayback(snapshot.SourceConfig) {
+		if err := davyflixKeepDepartedVirtualFiles(ctx, tx, "previous_collection_virtual_files"); err != nil {
+			return err
+		}
+	}
 	if err := reconcileAffectedVirtualMetadataOwnership(ctx, tx); err != nil {
 		return err
 	}
@@ -1406,6 +1412,10 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		  AND mf.episode_id IS NOT NULL
 		ON CONFLICT DO NOTHING`, collectionID, collectionSourceKey); err != nil {
 		return fmt.Errorf("linking collection virtual episodes to libraries: %w", err)
+	}
+	// DavyFlix: a title that left the list keeps its streams.
+	if err := davyflixKeepDepartedVirtualFiles(ctx, tx, "previous_collection_virtual_files"); err != nil {
+		return err
 	}
 	if err := reconcileAffectedVirtualMetadataOwnership(ctx, tx); err != nil {
 		return err

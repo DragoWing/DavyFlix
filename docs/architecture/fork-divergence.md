@@ -445,3 +445,15 @@ on its deferred engine, so the port re-derives them on the fork's code:
 - FFmpeg discovery prefers `/opt/silo-ffmpeg/bin/ffmpeg`; the image also links
   `/usr/lib/jellyfin-ffmpeg/ffmpeg` and `ffprobe` to Silo FFmpeg, so a server or
   transcode node with the old path stored in `playback.ffmpeg_path` keeps working.
+
+## DavyFlix: departed virtual titles keep their streams
+
+A virtual title that leaves its collection list or the monitor's catalog
+source keeps its virtual files: before the unclaimed-file sweep, files that
+lost their last claim are claimed by the `davyflix:kept` source, which nothing
+reconciles (`internal/catalog/davyflix_keep_departed_virtual.go`). Request
+withdrawals, collection deletes and explicit member removals still clean up.
+Upstream tests in `internal/catalog` run with the keep switched off; the
+DavyFlix test switches it on. Plugin settings read manifests through the
+plugin archive cache rather than the recorded install path.
+

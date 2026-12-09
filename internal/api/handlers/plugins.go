@@ -1312,7 +1312,13 @@ func (h *PluginHandler) ListUserPluginSettings(ctx context.Context) ([]PluginUse
 		if installation.IsBuiltin() {
 			continue
 		}
-		manifest, err := plugins.LoadManifestFile(plugins.InstalledManifestPath(installation.InstallPath))
+		// DavyFlix: read through the plugin cache, which keeps the files under
+		// the current cache dir; the recorded install path can name an older
+		// cache dir (/tmp/silo-plugins) that no longer exists.
+		manifest, err := h.loadInstallationManifest(ctx, installation)
+		if errors.Is(err, plugins.ErrArchiveNotFound) {
+			err = fmt.Errorf("%w: %w", os.ErrNotExist, err)
+		}
 		if errors.Is(err, plugins.ErrInvalidPluginIdentity) {
 			// A row admitted before the identity check never loads; it has
 			// no settings to offer and must not hide the other plugins.
