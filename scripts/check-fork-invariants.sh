@@ -322,6 +322,17 @@ else
   reject "season name wiring missing (internal/metadata/davyflix_season_titles.go)"
 fi
 
+# 21. Watched near the end: a play counts as watched at the credits marker or,
+# without one, inside the end tail, not only past the watched percentage
+# (internal/userstore/davyflix_watched_rule.go).
+if grep -q 'completed = IsWatchedPosition(position, duration, t)' internal/userstore/threshold.go \
+  && grep -q 'WithCredits(file.CreditsStart)' internal/api/handlers/playback.go \
+  && ! grep -q 'WatchedFraction(thresholds.WatchedPct)' internal/watchstate/service.go; then
+  pass "watched near the end (credits marker or end tail)"
+else
+  reject "watched-near-the-end wiring missing (internal/userstore/davyflix_watched_rule.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
