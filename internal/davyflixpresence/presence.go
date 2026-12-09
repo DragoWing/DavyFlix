@@ -209,11 +209,11 @@ func normalizeActivity(v string) string {
 	return "other"
 }
 
-func truncate(v string, max int) string {
-	if len(v) <= max {
+func truncate(v string, limit int) string {
+	if len(v) <= limit {
 		return v
 	}
-	v = v[:max]
+	v = v[:limit]
 	for !utf8.ValidString(v) {
 		v = v[:len(v)-1]
 	}
