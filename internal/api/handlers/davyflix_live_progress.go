@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -25,8 +24,9 @@ type davyflixProgressMark struct {
 }
 
 var (
-	davyflixProgressMarks sync.Map // session id -> davyflixProgressMark
-	davyflixProgressCalls atomic.Uint64
+	davyflixProgressMu    sync.Mutex
+	davyflixProgressMarks = map[string]davyflixProgressMark{}
+	davyflixProgressCalls uint64
 )
 
 // davyflixSeeked records the sample and reports whether it jumped.
@@ -34,14 +34,17 @@ func davyflixSeeked(sessionID string, position float64, paused bool, now time.Ti
 	if sessionID == "" || math.IsNaN(position) || math.IsInf(position, 0) {
 		return false
 	}
-	previous, ok := davyflixProgressMarks.Swap(sessionID, davyflixProgressMark{position: position, paused: paused, at: now})
-	if davyflixProgressCalls.Add(1)%512 == 0 {
-		davyflixForgetOldProgressMarks(now)
+	davyflixProgressMu.Lock()
+	mark, ok := davyflixProgressMarks[sessionID]
+	davyflixProgressMarks[sessionID] = davyflixProgressMark{position: position, paused: paused, at: now}
+	davyflixProgressCalls++
+	if davyflixProgressCalls%512 == 0 {
+		davyflixForgetOldProgressMarksLocked(now)
 	}
+	davyflixProgressMu.Unlock()
 	if !ok {
 		return false
 	}
-	mark := previous.(davyflixProgressMark)
 	expected := mark.position
 	if !mark.paused {
 		expected += now.Sub(mark.at).Seconds()
@@ -49,14 +52,13 @@ func davyflixSeeked(sessionID string, position float64, paused bool, now time.Ti
 	return math.Abs(position-expected) > davyflixSeekToleranceSeconds
 }
 
-// davyflixForgetOldProgressMarks drops sessions that stopped reporting.
-func davyflixForgetOldProgressMarks(now time.Time) {
-	davyflixProgressMarks.Range(func(key, value any) bool {
-		if now.Sub(value.(davyflixProgressMark).at) > 30*time.Minute {
-			davyflixProgressMarks.Delete(key)
+// davyflixForgetOldProgressMarksLocked drops sessions that stopped reporting.
+func davyflixForgetOldProgressMarksLocked(now time.Time) {
+	for id, mark := range davyflixProgressMarks {
+		if now.Sub(mark.at) > 30*time.Minute {
+			delete(davyflixProgressMarks, id)
 		}
-		return true
-	})
+	}
 }
 
 // davyflixSyncSessionsOnProgress replaces syncSessionsOnPauseChange: it syncs

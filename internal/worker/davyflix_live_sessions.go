@@ -20,19 +20,21 @@ const davyflixReconcileInterval = 3 * time.Second
 // invalidates them at once.
 const davyflixAggregateInvalidationInterval = 15 * time.Second
 
-var davyflixAggregateInvalidations sync.Map // reporting node -> time.Time
+var (
+	davyflixAggregateMu            sync.Mutex
+	davyflixAggregateInvalidations = map[string]time.Time{} // reporting node -> last invalidation
+)
 
 // davyflixShouldInvalidateAggregates reports whether a changed snapshot should
 // publish the playback invalidation event.
 func davyflixShouldInvalidateAggregates(reportingNode string, current, incoming []SessionSync, now time.Time) bool {
-	if !sessionSnapshotsEqual(davyflixWithoutProgress(current), davyflixWithoutProgress(incoming)) {
-		davyflixAggregateInvalidations.Store(reportingNode, now)
-		return true
-	}
-	if last, ok := davyflixAggregateInvalidations.Load(reportingNode); ok && now.Sub(last.(time.Time)) < davyflixAggregateInvalidationInterval {
+	structural := !sessionSnapshotsEqual(davyflixWithoutProgress(current), davyflixWithoutProgress(incoming))
+	davyflixAggregateMu.Lock()
+	defer davyflixAggregateMu.Unlock()
+	if last, ok := davyflixAggregateInvalidations[reportingNode]; !structural && ok && now.Sub(last) < davyflixAggregateInvalidationInterval {
 		return false
 	}
-	davyflixAggregateInvalidations.Store(reportingNode, now)
+	davyflixAggregateInvalidations[reportingNode] = now
 	return true
 }
 
