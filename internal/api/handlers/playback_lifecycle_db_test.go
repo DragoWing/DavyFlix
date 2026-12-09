@@ -164,7 +164,8 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	if _, ok := got[ended]; ok {
 		t.Error("a session the lifecycle says stopped is listed")
 	}
-	if row, ok := got[unheld]; !ok || row.PositionSeconds != 1234.5 || row.ClientName != "Silo Web" || row.ReportingNode != "" {
+	// DavyFlix: the admin view shows "Silo Web" as "DavyFlix Web" (davyflix_client_label.go).
+	if row, ok := got[unheld]; !ok || row.PositionSeconds != 1234.5 || row.ClientName != "DavyFlix Web" || row.ReportingNode != "" {
 		t.Errorf("unheld row = %+v (listed %v), want the start row at the attempt's position", row, ok)
 	}
 }
