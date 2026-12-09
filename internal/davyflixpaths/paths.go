@@ -136,7 +136,7 @@ func within(path, dir string) bool {
 }
 
 func nonEmptyDir(path string) bool {
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return false
 	}
@@ -191,7 +191,7 @@ func mountPoints() []string {
 }
 
 func readMountPoints(path string) []string {
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return nil
 	}
