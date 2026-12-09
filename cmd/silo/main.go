@@ -1042,6 +1042,10 @@ func main() {
 		}
 	}
 
+	if isPrimaryNode {
+		applyDavyFlixPathSettings(ctx, settingsRepo, settings) // DavyFlix: see davyflix_env.go
+	}
+
 	// The settings the environment sets win over the stored ones. Cluster-wide
 	// ones are stored so the admin UI and the other servers see the values in
 	// effect; per-process ones only overlay this process's settings.

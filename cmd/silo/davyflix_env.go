@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/envutil"
 	"github.com/Silo-Server/silo-server/internal/plugins"
@@ -59,4 +61,25 @@ func ensureWritableDir(dir string) error {
 	name := probe.Name()
 	_ = probe.Close()
 	return os.Remove(filepath.Clean(name))
+}
+
+// settingsSetter is the part of the settings repository the DavyFlix path
+// rewrite needs.
+type settingsSetter interface {
+	Set(ctx context.Context, key, value string) error
+}
+
+// applyDavyFlixPathSettings stores the DavyFlix name for path settings that
+// still hold an old vio or silo default (config.DavyFlixPathSettingRewrites)
+// and updates settings in place. A failed write only logs: the server already
+// resolves the old value to the same directory.
+func applyDavyFlixPathSettings(ctx context.Context, repo settingsSetter, settings map[string]string) {
+	for key, value := range config.DavyFlixPathSettingRewrites(settings) {
+		if err := repo.Set(ctx, key, value); err != nil {
+			slog.Warn("could not store the DavyFlix path for a setting", "key", key, "error", err)
+			continue
+		}
+		slog.Info("stored the DavyFlix path for a setting", "key", key, "old", settings[key], "new", value)
+		settings[key] = value
+	}
 }
