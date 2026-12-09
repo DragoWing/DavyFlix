@@ -26,6 +26,8 @@ type BrandingConfiguration struct {
 	FaviconURL       string `json:"favicon_url,omitempty" format:"uri-reference"`
 	LoginBgURL       string `json:"login_bg_url,omitempty" format:"uri-reference"`
 	StorageAvailable bool   `json:"storage_available"`
+	// DavyFlix: holiday theme mode (internal/apiv2/davyflix_holiday.go), so the web reads it without an extra request.
+	DavyFlixHolidayMode string `json:"davyflix_holiday_mode,omitempty" enum:"auto,off,christmas,new-year,halloween"`
 }
 type BrandingOutput struct{ Body BrandingConfiguration }
 type BrandingCapabilitiesOutput struct {
@@ -65,7 +67,7 @@ func registerBranding(reg *Registry) {
 			snap = reg.deps.Branding.Load(ctx)
 			storage = reg.deps.Branding.HasStorage()
 		}
-		return &BrandingOutput{Body: BrandingConfiguration{ServerName: snap.ServerName, LoginSubtitle: snap.LoginSubtitle, AccentColor: snap.AccentColor, WordmarkURL: brandingAssetURL(snap, branding.KindWordmark), MarkURL: brandingAssetURL(snap, branding.KindMark), FaviconURL: brandingAssetURL(snap, branding.KindFavicon), LoginBgURL: brandingAssetURL(snap, branding.KindLoginBg), StorageAvailable: storage}}, nil
+		return &BrandingOutput{Body: BrandingConfiguration{ServerName: snap.ServerName, LoginSubtitle: snap.LoginSubtitle, AccentColor: snap.AccentColor, WordmarkURL: brandingAssetURL(snap, branding.KindWordmark), MarkURL: brandingAssetURL(snap, branding.KindMark), FaviconURL: brandingAssetURL(snap, branding.KindFavicon), LoginBgURL: brandingAssetURL(snap, branding.KindLoginBg), StorageAvailable: storage, DavyFlixHolidayMode: reg.davyFlixHolidayMode(ctx)}}, nil
 	})
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		id := "getBrandingAsset"

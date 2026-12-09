@@ -54,6 +54,20 @@
     "data-davyflix-theme",
     davyflixThemes.includes(davyflixTheme) ? davyflixTheme : "emerald",
   );
+  // DavyFlix: the holiday theme on today's date (davyflix/theme/holidays.ts).
+  const holidayMode = read("davyflix-holiday-mode") || "auto";
+  const today = new Date();
+  const month = today.getMonth() + 1;
+  const day = today.getDate();
+  let holiday = null;
+  if (["christmas", "new-year", "halloween"].includes(holidayMode)) {
+    holiday = holidayMode;
+  } else if (holidayMode !== "off") {
+    if ((month === 10 && day >= 25) || (month === 11 && day <= 1)) holiday = "halloween";
+    else if (month === 12 && day >= 6 && day <= 27) holiday = "christmas";
+    else if ((month === 12 && day >= 28) || (month === 1 && day <= 2)) holiday = "new-year";
+  }
+  if (holiday) root.setAttribute("data-davyflix-holiday", holiday);
   // A stored choice wins; with none, follow the system's increased-contrast
   // setting, as parseHighContrast does.
   const highContrast = cached("silo-ui-high-contrast");

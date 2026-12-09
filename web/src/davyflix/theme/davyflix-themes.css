@@ -213,6 +213,128 @@ html[data-davyflix-theme] {
   --davyflix-glow: color-mix(in srgb, var(--primary) 38%, transparent);
 }
 
+/* ── Holiday themes ────────────────────────────────────────────
+   DavyFlix fork: while a holiday is active (davyflix/theme/holidays.ts sets
+   data-davyflix-holiday on <html>) it replaces every profile's own theme.
+   These selectors are one attribute more specific than a theme's, and sit
+   before the high-contrast block so that block still wins.
+   --davyflix-holiday-second is the holiday's second colour: the gold of
+   Christmas, the midnight blue of New Year, the violet of Halloween. */
+
+/* Winter / Kerst: deep wintergreen and night blue, warm red with gold */
+html[data-davyflix-theme][data-davyflix-holiday="christmas"] {
+  --background: #07130f;
+  --foreground: #eef3ef;
+  --card: #0d1c17;
+  --card-foreground: #eef3ef;
+  --popover: #0b1813;
+  --popover-foreground: #eef3ef;
+  --secondary: #13261f;
+  --secondary-foreground: #cfdad4;
+  --muted: #0d1c17;
+  --muted-foreground-base: #a9b8b0;
+  --accent-base: #13261f;
+  --accent-foreground: #eef3ef;
+  --border-base: #1f362c;
+  --input-base: #5c7a6c;
+  --surface-base: #0d1c17;
+  --surface-hover-base: #13261f;
+  --surface-raised-base: #1a3028;
+  --sidebar: #060b14;
+  --sidebar-foreground: #eef3ef;
+  --sidebar-border: #121b2a;
+  --sidebar-section-divider: #1f362c;
+  --primary: #d9363e;
+  --primary-foreground: #fff7f0;
+  --primary-hover: #ef4b52;
+  --primary-text: #f26b70;
+  --primary-text-high-contrast: #f8a5a8;
+  --ring: #d4a73a;
+  --sidebar-primary: #d9363e;
+  --sidebar-primary-foreground: #fff7f0;
+  --sidebar-ring: #d4a73a;
+  --accent-on-dark: #d9363e;
+  --accent-on-dark-foreground: #fff7f0;
+  --ambient: #d9363e;
+  --davyflix-holiday-second: #d4a73a;
+}
+
+/* Oud & Nieuw: midnight black with champagne gold */
+html[data-davyflix-theme][data-davyflix-holiday="new-year"] {
+  --background: #07070a;
+  --foreground: #f3efe6;
+  --card: #111015;
+  --card-foreground: #f3efe6;
+  --popover: #0e0d12;
+  --popover-foreground: #f3efe6;
+  --secondary: #1a1820;
+  --secondary-foreground: #d9d3c6;
+  --muted: #111015;
+  --muted-foreground-base: #b0aa9c;
+  --accent-base: #1a1820;
+  --accent-foreground: #f3efe6;
+  --border-base: #2a2620;
+  --input-base: #6b6455;
+  --surface-base: #111015;
+  --surface-hover-base: #1a1820;
+  --surface-raised-base: #221f27;
+  --sidebar: #040406;
+  --sidebar-foreground: #f3efe6;
+  --sidebar-border: #18161c;
+  --sidebar-section-divider: #2a2620;
+  --primary: #e3c27a;
+  --primary-foreground: #1a1405;
+  --primary-hover: #f0d595;
+  --primary-text: #ecd08f;
+  --primary-text-high-contrast: #f7e4b5;
+  --ring: #e3c27a;
+  --sidebar-primary: #e3c27a;
+  --sidebar-primary-foreground: #1a1405;
+  --sidebar-ring: #e3c27a;
+  --accent-on-dark: #e3c27a;
+  --accent-on-dark-foreground: #1a1405;
+  --ambient: #e3c27a;
+  --davyflix-holiday-second: #2b3a67;
+}
+
+/* Halloween: deep purple-black with pumpkin orange */
+html[data-davyflix-theme][data-davyflix-holiday="halloween"] {
+  --background: #0e0816;
+  --foreground: #f1ebf5;
+  --card: #170e22;
+  --card-foreground: #f1ebf5;
+  --popover: #140b1e;
+  --popover-foreground: #f1ebf5;
+  --secondary: #20142e;
+  --secondary-foreground: #d6cce0;
+  --muted: #170e22;
+  --muted-foreground-base: #b3a7be;
+  --accent-base: #20142e;
+  --accent-foreground: #f1ebf5;
+  --border-base: #2e1f40;
+  --input-base: #6e5c80;
+  --surface-base: #170e22;
+  --surface-hover-base: #20142e;
+  --surface-raised-base: #281a38;
+  --sidebar: #08040d;
+  --sidebar-foreground: #f1ebf5;
+  --sidebar-border: #1b1127;
+  --sidebar-section-divider: #2e1f40;
+  --primary: #f97316;
+  --primary-foreground: #1a0b02;
+  --primary-hover: #fb923c;
+  --primary-text: #fb923c;
+  --primary-text-high-contrast: #fdba74;
+  --ring: #f97316;
+  --sidebar-primary: #f97316;
+  --sidebar-primary-foreground: #1a0b02;
+  --sidebar-ring: #f97316;
+  --accent-on-dark: #f97316;
+  --accent-on-dark-foreground: #1a0b02;
+  --ambient: #f97316;
+  --davyflix-holiday-second: #7c3aed;
+}
+
 /* High contrast keeps its boosted text and focus ring over any theme. */
 html[data-davyflix-theme][data-high-contrast="true"] {
   --foreground: var(--contrast-boost);
@@ -235,6 +357,21 @@ html[data-davyflix-theme][data-high-contrast="true"] {
       transparent 60%
     );
     background-attachment: fixed;
+  }
+
+  /* Holidays add a second light in their second colour, bottom left. */
+  html[data-davyflix-theme][data-davyflix-holiday] body {
+    background-image:
+      radial-gradient(
+        120% 60% at 85% -10%,
+        color-mix(in srgb, var(--primary) 8%, transparent) 0%,
+        transparent 60%
+      ),
+      radial-gradient(
+        90% 55% at 0% 110%,
+        color-mix(in srgb, var(--davyflix-holiday-second) 9%, transparent) 0%,
+        transparent 65%
+      );
   }
 
   /* ── Hero ────────────────────────────────────────────────────
@@ -324,8 +461,112 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   }
 
   @media (prefers-reduced-transparency: reduce) {
-    html[data-davyflix-theme] body {
+    html[data-davyflix-theme] body,
+    html[data-davyflix-theme][data-davyflix-holiday] body {
       background-image: none;
     }
+  }
+}
+
+/* ── Holiday effects ─────────────────────────────────────────────
+   The layer HolidayEffects.tsx draws: a fixed, click-through layer of small
+   dots animated with transform and opacity only, so the GPU composites them
+   without layout or repaint. Each particle gets its place, size, sway and
+   peak opacity from custom properties. */
+.davyflix-holiday-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.davyflix-holiday-particle {
+  position: absolute;
+  left: var(--x);
+  top: -2vh;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 9999px;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/* Christmas: soft snow drifting down. */
+.davyflix-holiday-fx[data-holiday="christmas"] .davyflix-holiday-particle {
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 0 4px rgb(255 255 255 / 0.45);
+  animation-name: davyflix-snow;
+}
+@keyframes davyflix-snow {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--peak);
+  }
+  50% {
+    transform: translate3d(var(--drift), 52vh, 0);
+  }
+  92% {
+    opacity: var(--peak);
+  }
+  100% {
+    transform: translate3d(0, 106vh, 0);
+    opacity: 0;
+  }
+}
+
+/* New Year: gold stars that twinkle in place. */
+.davyflix-holiday-fx[data-holiday="new-year"] .davyflix-holiday-particle {
+  top: var(--y);
+  background: #f3d58a;
+  box-shadow:
+    0 0 6px #e3c27a,
+    0 0 1px #fff;
+  animation-name: davyflix-twinkle;
+  animation-timing-function: ease-in-out;
+  animation-direction: alternate;
+}
+@keyframes davyflix-twinkle {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.05;
+  }
+  100% {
+    transform: scale(1);
+    opacity: var(--peak);
+  }
+}
+
+/* Halloween: a few embers rising slowly from the bottom. */
+.davyflix-holiday-fx[data-holiday="halloween"] .davyflix-holiday-particle {
+  top: auto;
+  bottom: -2vh;
+  background: #fb923c;
+  box-shadow: 0 0 6px #f97316;
+  animation-name: davyflix-ember;
+}
+@keyframes davyflix-ember {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: calc(var(--peak) * 0.8);
+  }
+  100% {
+    transform: translate3d(var(--drift), -72vh, 0);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .davyflix-holiday-fx {
+    display: none;
   }
 }

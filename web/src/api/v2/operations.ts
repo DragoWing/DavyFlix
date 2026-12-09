@@ -398,6 +398,7 @@ export const v2Operations = {
   "GET /api/v2/collections/{id}/items": "getCollectionItems",
   "GET /api/v2/collections/{id}/items/order": "getCollectionItemsOrder",
   "GET /api/v2/compat/connect-info": "getCompatConnectInfo",
+  "GET /api/v2/davyflix/holiday-theme": "getDavyFlixHolidayTheme",
   "GET /api/v2/devices": "listDevices",
   "GET /api/v2/devices/push/apple/capabilities": "getApplePushRegistrationCapabilities",
   "GET /api/v2/diagnostics/capabilities": "getDiagnosticsCapabilities",

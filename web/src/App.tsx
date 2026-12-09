@@ -29,6 +29,7 @@ import { useNavigationDirection } from "@/hooks/useNavigationDirection";
 import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
 // DavyFlix: per-profile colour themes.
+import { DavyFlixHolidaySync } from "@/davyflix/theme/DavyFlixHolidaySync";
 import { DavyFlixThemeSync } from "@/davyflix/theme/DavyFlixThemeProvider";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
@@ -968,6 +969,7 @@ function AppShell() {
                     <AudiobookPlaybackProvider>
                       <RealtimeEventsProvider>
                         <DavyFlixThemeSync />
+                        <DavyFlixHolidaySync />
                         <PlaybackCapabilityPrewarmer />
                         <RouteChunkPrewarmer />
                         <BandwidthProbePrewarmer />
