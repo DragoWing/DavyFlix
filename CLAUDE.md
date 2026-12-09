@@ -233,6 +233,19 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   profiel en dezelfde titel niet opnieuw (`adminTopActivityPlaysCTE`).
 - `scripts/check-fork-invariants.sh` (check 12) en `TestAdminHistoryMergesPlaysDB` bewaken dit na een sync.
 
+## Bekeken bij het einde (DavyFlix-afwijking)
+
+- Een play telt als bekeken boven het percentage van Admin ("Mark watched at", `playback.watched_threshold`),
+  bij de aftitelingsmarker van het bestand (TheIntroDB, hoofdstukken, eigen detectie; alleen een marker in de
+  tweede helft telt), of zonder marker als er minder dan de eindstaart over is: 15% van de duur, minstens 2 en
+  hoogstens 10 minuten (22 min: 3,3 min; 45 min: 6,75 min; vanaf ~67 min: 10 min). Onder 4 minuten geen staart.
+- Eén regel: `userstore.IsWatchedPosition` (`internal/userstore/davyflix_watched_rule.go`); de native
+  afspeelpaden geven `CreditsStart` mee via `ProgressThresholds.WithCredits`.
+- De migratie `20261209070000_davyflix_watched_near_end.sql` paste de regel eenmalig toe op bestaande
+  admin-geschiedenis, de bijbehorende kijkgeschiedenis en hervatpunten, met hun oude datum: trackers krijgen
+  ze als geschiedenis op de dag van kijken, niet als nieuwe scrobble.
+- `scripts/check-fork-invariants.sh` (check 21) bewaakt dit na een sync.
+
 ## Sync naar Simkl en andere trackers (DavyFlix-afwijking)
 
 - Alles wat in DavyFlix Watched is, gaat naar elke gekoppelde tracker (Simkl en de andere

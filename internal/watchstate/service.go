@@ -197,7 +197,7 @@ func (s *Service) recordPlaybackStop(
 		MediaItemID:     targetID,
 		WatchedAt:       formatWatchedAt(watchedAt),
 		DurationSeconds: duration,
-		Completed:       duration > 0 && position/duration > userstore.WatchedFraction(thresholds.WatchedPct),
+		Completed:       userstore.IsWatchedPosition(position, duration, thresholds),
 		Source:          userstore.WatchHistorySourcePlayback,
 	}
 	s.applyStableIdentity(ctx, &entry)
@@ -318,7 +318,7 @@ func (s *Service) RecordPlaybackStopOnce(
 		MediaItemID:     targetID,
 		WatchedAt:       formatWatchedAt(watchedAt),
 		DurationSeconds: duration,
-		Completed:       duration > 0 && position/duration > userstore.WatchedFraction(thresholds.WatchedPct),
+		Completed:       userstore.IsWatchedPosition(position, duration, thresholds),
 		Source:          userstore.WatchHistorySourcePlayback,
 	}
 	s.applyStableIdentity(ctx, &entry)

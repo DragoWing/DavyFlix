@@ -5,6 +5,20 @@ package userstore
 type ProgressThresholds struct {
 	WatchedPct   int // mark completed above this % (default 90)
 	MinResumePct int // discard progress below this % (default 5)
+	// CreditsStartSeconds is where the played file's credits begin, when a
+	// credits marker is known (DavyFlix). Zero means no marker.
+	CreditsStartSeconds float64
+}
+
+// WithCredits returns t carrying the played file's credits marker. A nil or
+// non-positive start leaves the thresholds without one.
+func (t ProgressThresholds) WithCredits(start *float64) ProgressThresholds {
+	if start != nil && *start > 0 {
+		t.CreditsStartSeconds = *start
+	} else {
+		t.CreditsStartSeconds = 0
+	}
+	return t
 }
 
 // WatchedFraction converts a watched-threshold percentage (e.g. 90) to a
@@ -43,7 +57,7 @@ func ResolveProgressState(position, duration float64, t ProgressThresholds) (pos
 	if duration > 0 && position > 0 && position/duration < MinResumeFraction(t.MinResumePct) {
 		return position, false, true
 	}
-	completed = duration > 0 && position/duration > WatchedFraction(t.WatchedPct)
+	completed = IsWatchedPosition(position, duration, t)
 	if completed {
 		position = 0
 	}
