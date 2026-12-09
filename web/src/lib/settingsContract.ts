@@ -317,6 +317,8 @@ export const SETTING_KEYS = {
   UI_CUSTOM_THEME_VARS: "ui.custom_theme_vars",
   /** Date format */
   UI_DATE_FORMAT: "ui.date_format",
+  /** Theme */
+  UI_DAVYFLIX_THEME: "ui.davyflix_theme",
   /** Hidden libraries */
   UI_DISABLED_LIBRARY_IDS: "ui.disabled_library_ids",
   /** High contrast */
@@ -1541,6 +1543,29 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
       { value: "DD/MM/YYYY", label: "", introducedIn: 1 },
       { value: "MM/DD/YYYY", label: "", introducedIn: 1 },
       { value: "YYYY-MM-DD", label: "", introducedIn: 1 },
+    ],
+  },
+  "ui.davyflix_theme": {
+    key: "ui.davyflix_theme",
+    type: "enum",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 30,
+    scopes: ["profile"],
+    scopeIntroducedIn: [30],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: "emerald",
+    label: "Theme",
+    description: "Colour theme for the DavyFlix apps and web interface.",
+    category: "appearance",
+    control: "select",
+    platforms: ["web", "android", "android_tv"],
+    values: [
+      { value: "emerald", label: "DavyFlix Emerald", introducedIn: 30 },
+      { value: "midnight-blue", label: "Midnight Blue", introducedIn: 30 },
+      { value: "crimson-cinema", label: "Crimson Cinema", introducedIn: 30 },
+      { value: "royal-amethyst", label: "Royal Amethyst", introducedIn: 30 },
+      { value: "amber-gold", label: "Amber Gold", introducedIn: 30 },
     ],
   },
   "ui.disabled_library_ids": {

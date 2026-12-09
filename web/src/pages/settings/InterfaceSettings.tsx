@@ -33,6 +33,8 @@ import { CardOverlaySettings } from "./CardOverlaySettings";
 import { ChoiceButtons } from "@/components/settings/ChoiceButtons";
 import { PosterCardPreview } from "./PosterCardPreview";
 import { ResetButton } from "./ResetButton";
+// DavyFlix: per-profile theme picker.
+import { ThemePicker } from "@/davyflix/theme/ThemePicker";
 
 const CLIENT_SCOPE = { scope: "profile_client" } as const;
 const DEVICE_SCOPE = { scope: "profile_device" } as const;
@@ -108,6 +110,8 @@ export default function InterfaceSettings() {
           </div>
         </aside>
         <div className="min-w-0">
+          {/* DavyFlix: theme picker. */}
+          <ThemePicker />
           <PosterSettings />
           <CardOverlaySettings onShortcutsPicked={flashShortcuts} />
           <MenuSettings />

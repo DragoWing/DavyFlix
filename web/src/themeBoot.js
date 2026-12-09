@@ -41,6 +41,19 @@
     "data-text-weight",
     cached("silo-ui-text-weight") === "strong" ? "strong" : "default",
   );
+  // DavyFlix: the profile's colour theme (davyflix/theme/DavyFlixThemeProvider.tsx).
+  const davyflixThemes = [
+    "emerald",
+    "midnight-blue",
+    "crimson-cinema",
+    "royal-amethyst",
+    "amber-gold",
+  ];
+  const davyflixTheme = cached("davyflix-ui-theme");
+  root.setAttribute(
+    "data-davyflix-theme",
+    davyflixThemes.includes(davyflixTheme) ? davyflixTheme : "emerald",
+  );
   // A stored choice wins; with none, follow the system's increased-contrast
   // setting, as parseHighContrast does.
   const highContrast = cached("silo-ui-high-contrast");

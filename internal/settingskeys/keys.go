@@ -137,6 +137,8 @@ const (
 	UiCustomThemeVars = "ui.custom_theme_vars"
 	// Date format
 	UiDateFormat = "ui.date_format"
+	// Theme
+	UiDavyflixTheme = "ui.davyflix_theme"
 	// Hidden libraries
 	UiDisabledLibraryIds = "ui.disabled_library_ids"
 	// High contrast
@@ -227,6 +229,7 @@ var Remote = []string{
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiDateFormat,
+	UiDavyflixTheme,
 	UiDisabledLibraryIds,
 	UiHighContrast,
 	UiLibraryOrder,

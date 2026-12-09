@@ -1018,6 +1018,30 @@
       "notes": "Deprecated in revision 12: the web client has one theme, Cinema Dark, which only the admin customizes (accent color plus the ui.admin_theme_vars and ui.admin_custom_css server settings), and it no longer reads or writes this key. Web-only (platforms: web). Stored values were deleted by migration 20260926233851_retire_profile_themes (SQLite user store schema v29). The definition stays published so a stale cached web bundle's write is accepted rather than failing; nothing reads what it stores. Renamed from the unregistered legacy key \"ui_theme\" at the settings cutover."
     },
     {
+      "key": "ui.davyflix_theme",
+      "introduced_in": 30,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": {
+        "type": "enum",
+        "values": [
+          { "value": "emerald", "label": "DavyFlix Emerald" },
+          { "value": "midnight-blue", "label": "Midnight Blue" },
+          { "value": "crimson-cinema", "label": "Crimson Cinema" },
+          { "value": "royal-amethyst", "label": "Royal Amethyst" },
+          { "value": "amber-gold", "label": "Amber Gold" }
+        ]
+      },
+      "default_value": "emerald",
+      "platforms": ["web", "android", "android_tv"],
+      "category": "appearance",
+      "label": "Theme",
+      "description": "Colour theme for the DavyFlix apps and web interface.",
+      "recommended_control": "select",
+      "notes": "DavyFlix fork addition, not in upstream Silo. One dark colour theme per profile, shared by the web client and the DavyFlix Android phone and TV apps: each theme sets the page surfaces and the accent used for primary buttons, the active tab, progress bars and focus rings. The video player stays black in every theme. Introduced without a revision bump so an upstream revision change merges cleanly."
+    },
+    {
       "key": "ui.text_scale",
       "introduced_in": 1,
       "persistence": "remote",

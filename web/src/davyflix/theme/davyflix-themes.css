@@ -1,0 +1,331 @@
+/*
+ * DavyFlix fork: per-profile colour themes and the cinema layout refinements.
+ *
+ * Five dark themes, chosen per profile (`ui.davyflix_theme`, see
+ * DavyFlixThemeProvider.tsx). Each one sets Cinema Dark's semantic tokens
+ * (app.css § 3), so every component that already paints with --primary,
+ * --background, --ring and friends follows the theme without a change of its
+ * own: the Play button, the active sidebar item, progress bars, focus rings.
+ *
+ * These rules are unlayered and match `html[data-davyflix-theme=…]`, so they win
+ * over the theme's layered tokens and over the admin accent (an unlayered
+ * `:root` rule from BrandingProvider): the profile's own choice comes first.
+ * The `-base` tokens stay the literal values, so high contrast still mixes
+ * them toward its boost; the block at the end restores the high-contrast
+ * values these rules would otherwise shadow.
+ *
+ * The video player paints itself black (`bg-black`) and is left alone.
+ * Keep the colours in step with the Android apps
+ * (davyflix/kotlin/eu/dragowing/davyflix/theme/DavyFlixThemes.kt in DragoWing/DavyFlix-Android).
+ */
+
+/* DavyFlix Emerald */
+html[data-davyflix-theme="emerald"] {
+  --background: #0a0f0d;
+  --foreground: #e8eeeb;
+  --card: #111815;
+  --card-foreground: #e8eeeb;
+  --popover: #0f1512;
+  --popover-foreground: #e8eeeb;
+  --secondary: #18211d;
+  --secondary-foreground: #ccd6d1;
+  --muted: #111815;
+  --muted-foreground-base: #a3b0aa;
+  --accent-base: #18211d;
+  --accent-foreground: #e8eeeb;
+  --border-base: #22302a;
+  --input-base: #5e7268;
+  --surface-base: #111815;
+  --surface-hover-base: #18211d;
+  --surface-raised-base: #1e2924;
+  --sidebar: #070b09;
+  --sidebar-foreground: #e8eeeb;
+  --sidebar-border: #16201b;
+  --sidebar-section-divider: #22302a;
+  --primary: #10b981;
+  --primary-foreground: #04110b;
+  --primary-hover: #34d399;
+  --primary-text: #34d399;
+  --primary-text-high-contrast: #6ee7b7;
+  --ring: #10b981;
+  --sidebar-primary: #10b981;
+  --sidebar-primary-foreground: #04110b;
+  --sidebar-ring: #10b981;
+  --accent-on-dark: #10b981;
+  --accent-on-dark-foreground: #04110b;
+  --ambient: #10b981;
+}
+
+/* Midnight Blue */
+html[data-davyflix-theme="midnight-blue"] {
+  --background: #0b1019;
+  --foreground: #e6ecf5;
+  --card: #111827;
+  --card-foreground: #e6ecf5;
+  --popover: #0f1522;
+  --popover-foreground: #e6ecf5;
+  --secondary: #182234;
+  --secondary-foreground: #cbd3e1;
+  --muted: #111827;
+  --muted-foreground-base: #a3aec2;
+  --accent-base: #182234;
+  --accent-foreground: #e6ecf5;
+  --border-base: #243147;
+  --input-base: #5f6e86;
+  --surface-base: #111827;
+  --surface-hover-base: #182234;
+  --surface-raised-base: #1e293b;
+  --sidebar: #070b13;
+  --sidebar-foreground: #e6ecf5;
+  --sidebar-border: #161f2f;
+  --sidebar-section-divider: #243147;
+  --primary: #4c9aff;
+  --primary-foreground: #06101f;
+  --primary-hover: #74b1ff;
+  --primary-text: #7cb6ff;
+  --primary-text-high-contrast: #a9ceff;
+  --ring: #4c9aff;
+  --sidebar-primary: #4c9aff;
+  --sidebar-primary-foreground: #06101f;
+  --sidebar-ring: #4c9aff;
+  --accent-on-dark: #4c9aff;
+  --accent-on-dark-foreground: #06101f;
+  --ambient: #4c9aff;
+}
+
+/* Crimson Cinema */
+html[data-davyflix-theme="crimson-cinema"] {
+  --background: #0a0a0b;
+  --foreground: #eee8e9;
+  --card: #141213;
+  --card-foreground: #eee8e9;
+  --popover: #110f10;
+  --popover-foreground: #eee8e9;
+  --secondary: #1c191a;
+  --secondary-foreground: #d6cdcf;
+  --muted: #141213;
+  --muted-foreground-base: #ada4a6;
+  --accent-base: #1c191a;
+  --accent-foreground: #eee8e9;
+  --border-base: #2c2527;
+  --input-base: #6e6466;
+  --surface-base: #141213;
+  --surface-hover-base: #1c191a;
+  --surface-raised-base: #241f21;
+  --sidebar: #060606;
+  --sidebar-foreground: #eee8e9;
+  --sidebar-border: #1a1617;
+  --sidebar-section-divider: #2c2527;
+  --primary: #e11d2e;
+  --primary-foreground: #ffffff;
+  --primary-hover: #c81526;
+  --primary-text: #ff6b76;
+  --primary-text-high-contrast: #ff9aa2;
+  --ring: #f2404f;
+  --sidebar-primary: #e11d2e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #f2404f;
+  --accent-on-dark: #e11d2e;
+  --accent-on-dark-foreground: #ffffff;
+  --ambient: #e11d2e;
+}
+
+/* Royal Amethyst */
+html[data-davyflix-theme="royal-amethyst"] {
+  --background: #0d0b14;
+  --foreground: #ece8f5;
+  --card: #15121f;
+  --card-foreground: #ece8f5;
+  --popover: #120f1b;
+  --popover-foreground: #ece8f5;
+  --secondary: #1d1929;
+  --secondary-foreground: #d2cce2;
+  --muted: #15121f;
+  --muted-foreground-base: #aba6bc;
+  --accent-base: #1d1929;
+  --accent-foreground: #ece8f5;
+  --border-base: #2b2440;
+  --input-base: #6b6382;
+  --surface-base: #15121f;
+  --surface-hover-base: #1d1929;
+  --surface-raised-base: #251f33;
+  --sidebar: #08070d;
+  --sidebar-foreground: #ece8f5;
+  --sidebar-border: #1a1626;
+  --sidebar-section-divider: #2b2440;
+  --primary: #a78bfa;
+  --primary-foreground: #120b24;
+  --primary-hover: #c4b5fd;
+  --primary-text: #b9a4ff;
+  --primary-text-high-contrast: #d7cbff;
+  --ring: #a78bfa;
+  --sidebar-primary: #a78bfa;
+  --sidebar-primary-foreground: #120b24;
+  --sidebar-ring: #a78bfa;
+  --accent-on-dark: #a78bfa;
+  --accent-on-dark-foreground: #120b24;
+  --ambient: #a78bfa;
+}
+
+/* Amber Gold */
+html[data-davyflix-theme="amber-gold"] {
+  --background: #0e0c08;
+  --foreground: #f2ede4;
+  --card: #17140e;
+  --card-foreground: #f2ede4;
+  --popover: #131109;
+  --popover-foreground: #f2ede4;
+  --secondary: #1f1b13;
+  --secondary-foreground: #dad3c6;
+  --muted: #17140e;
+  --muted-foreground-base: #b3ac9e;
+  --accent-base: #1f1b13;
+  --accent-foreground: #f2ede4;
+  --border-base: #302a1e;
+  --input-base: #736a58;
+  --surface-base: #17140e;
+  --surface-hover-base: #1f1b13;
+  --surface-raised-base: #272219;
+  --sidebar: #090805;
+  --sidebar-foreground: #f2ede4;
+  --sidebar-border: #1c1810;
+  --sidebar-section-divider: #302a1e;
+  --primary: #f5a524;
+  --primary-foreground: #1a1203;
+  --primary-hover: #fbbf4a;
+  --primary-text: #fbbf24;
+  --primary-text-high-contrast: #fcd472;
+  --ring: #f5a524;
+  --sidebar-primary: #f5a524;
+  --sidebar-primary-foreground: #1a1203;
+  --sidebar-ring: #f5a524;
+  --accent-on-dark: #f5a524;
+  --accent-on-dark-foreground: #1a1203;
+  --ambient: #f5a524;
+}
+
+/* Tinted chrome shared by every theme: the active and hovered sidebar item
+   and the ambient glow take a little of the accent. */
+html[data-davyflix-theme] {
+  --sidebar-accent: color-mix(in srgb, var(--primary) 16%, var(--sidebar));
+  --sidebar-accent-foreground: var(--foreground);
+  --ambient-glow-opacity: 0.1;
+  --davyflix-glow: color-mix(in srgb, var(--primary) 38%, transparent);
+}
+
+/* High contrast keeps its boosted text and focus ring over any theme. */
+html[data-davyflix-theme][data-high-contrast="true"] {
+  --foreground: var(--contrast-boost);
+  --ring: var(--contrast-boost);
+  --primary-text: var(--primary-text-high-contrast);
+  --sidebar-accent-foreground: var(--contrast-boost);
+}
+
+/* The layout refinements sit in the components layer, after app.css's own
+   rules there, so Tailwind utilities on an element still win over them. */
+@layer components {
+  /* ── Page canvas ─────────────────────────────────────────────
+     A faint accent light from the top corner, so the page reads as a lit
+     room rather than flat black. Fixed, so it does not scroll or repaint. */
+  html[data-davyflix-theme] body {
+    background-color: var(--background);
+    background-image: radial-gradient(
+      120% 60% at 85% -10%,
+      color-mix(in srgb, var(--primary) 7%, transparent) 0%,
+      transparent 60%
+    );
+    background-attachment: fixed;
+  }
+
+  /* ── Hero ────────────────────────────────────────────────────
+     A smoother, taller fade under the featured title, with a soft accent
+     light where the copy sits. */
+  html[data-davyflix-theme] .hero-gradient-strong {
+    background: linear-gradient(
+      to top,
+      var(--background) 0%,
+      var(--background) 8%,
+      color-mix(in srgb, var(--background) 92%, transparent) 18%,
+      color-mix(in srgb, var(--background) 72%, transparent) 32%,
+      color-mix(in srgb, var(--background) 42%, transparent) 50%,
+      color-mix(in srgb, var(--background) 16%, transparent) 68%,
+      transparent 86%
+    );
+  }
+  html[data-davyflix-theme] .hero-gradient-left {
+    background:
+      radial-gradient(
+        70% 60% at 0% 100%,
+        color-mix(in srgb, var(--primary) 10%, transparent) 0%,
+        transparent 70%
+      ),
+      linear-gradient(
+        calc(90deg * var(--dir-sign)),
+        color-mix(in srgb, var(--background) 90%, transparent) 0%,
+        color-mix(in srgb, var(--background) 64%, transparent) 18%,
+        color-mix(in srgb, var(--background) 26%, transparent) 38%,
+        transparent 56%
+      );
+  }
+
+  /* ── Buttons ─────────────────────────────────────────────────
+     The primary action (Play) carries a soft glow in the accent. */
+  html[data-davyflix-theme] .pill-primary {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 60%, transparent),
+      0 14px 34px -14px var(--davyflix-glow);
+  }
+  html[data-davyflix-theme] .pill-primary:hover,
+  html[data-davyflix-theme] .pill-primary:focus-visible {
+    box-shadow:
+      0 0 0 1px var(--primary),
+      0 16px 40px -12px var(--davyflix-glow);
+  }
+  html[data-davyflix-theme] .pill-glass {
+    background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    border-color: color-mix(in srgb, var(--foreground) 16%, transparent);
+  }
+
+  /* ── Cards ───────────────────────────────────────────────────
+     Rounded artwork with a hairline edge; on hover or keyboard focus the edge
+     lights up in the accent with a subtle glow. */
+  html[data-davyflix-theme] .media-card-image {
+    border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+    transition:
+      border-color var(--duration-fast) var(--ease-default),
+      box-shadow var(--duration-normal) var(--ease-gentle);
+  }
+  :where(html[data-davyflix-theme][data-fine-pointer="true"]) .media-card:hover .media-card-image,
+  html[data-davyflix-theme] .media-card:focus-within .media-card-image,
+  html[data-davyflix-theme] .group\/media:focus-within .media-card-image {
+    border-color: color-mix(in srgb, var(--primary) 70%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent),
+      0 18px 44px -20px var(--davyflix-glow),
+      inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  /* ── Glass ───────────────────────────────────────────────────
+     Panels and pop-overs keep their blur, with a lighter top edge and a
+     faint accent tint so they sit in the theme. */
+  html[data-davyflix-theme] .glass,
+  html[data-davyflix-theme] .surface-panel {
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    border-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      0 24px 60px -32px rgb(0 0 0 / 0.8);
+  }
+
+  /* ── Progress ────────────────────────────────────────────────
+     Continue Watching bars glow faintly in the accent. */
+  html[data-davyflix-theme] [data-slot="watch-progress"] > div {
+    box-shadow: 0 0 6px var(--davyflix-glow);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    html[data-davyflix-theme] body {
+      background-image: none;
+    }
+  }
+}
