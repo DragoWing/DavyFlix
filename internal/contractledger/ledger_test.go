@@ -893,6 +893,9 @@ var mutationWithoutLegacyRow = map[string]string{
 	"deleteIPTVFavorite": "DavyFlix-only IPTV favorite removal (no v1 equivalent): removing an absent favorite deletes nothing, so a replay converges.",
 	"addIPTVRecent":      "DavyFlix-only IPTV watch history (no v1 equivalent): recording a channel again only moves it to the front, so a replay converges.",
 	"clearIPTVRecents":   "DavyFlix-only IPTV watch history removal (no v1 equivalent): clearing an empty list deletes nothing, so a replay converges.",
+	// DavyFlix: live online and browsing status (fork-only).
+	"reportDavyFlixPresence": "DavyFlix-only presence heartbeat (no v1 equivalent): it overwrites the device's latest status, so a replay converges.",
+	"leaveDavyFlixPresence":  "DavyFlix-only presence sign-off (no v1 equivalent): marking a device offline again changes nothing, so a replay converges.",
 	// DavyFlix: light transcode node keys (docs/architecture/transcode-nodes.md).
 	"issueAdminNodeKey":                        "DavyFlix-only node key issue (no v1 equivalent): every call rotates the key, so it is non-retryable and a client issues again instead of replaying.",
 	"reportPlaybackBandwidthProbe":             "V2-only connection speed observation; no v1 equivalent.",
