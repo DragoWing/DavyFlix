@@ -52,14 +52,14 @@ it("stops polling and reports the session gone when progress answers 404", async
   renderHook(() => useWatchProgress("session", videoRef, undefined, onSessionLost), { wrapper });
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(3_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(1);
   expect(onSessionLost).toHaveBeenCalledTimes(1);
 
   // A dead session must not keep sampling every interval.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(18_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(1);
   expect(onSessionLost).toHaveBeenCalledTimes(1);
@@ -72,7 +72,7 @@ it("keeps polling through a transient progress failure", async () => {
   renderHook(() => useWatchProgress("session", videoRef, undefined, onSessionLost), { wrapper });
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(9_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(3);
   expect(onSessionLost).not.toHaveBeenCalled();
@@ -96,7 +96,7 @@ it("ignores a gone answer from a session the effect has left", async () => {
   );
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(3_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(1);
 
@@ -126,13 +126,13 @@ it("leaves no interval armed once progress answers the session is gone", async (
   renderHook(() => useWatchProgress("session", videoRef, undefined, onSessionLost), { wrapper });
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(3_000);
   });
   expect(onSessionLost).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(18_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(1);
   expect(onSessionLost).toHaveBeenCalledTimes(1);
@@ -149,7 +149,7 @@ it("keeps polling when a progress 404 is a proxy page with no problem code", asy
   renderHook(() => useWatchProgress("session", videoRef, undefined, onSessionLost), { wrapper });
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(9_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(3);
   expect(onSessionLost).not.toHaveBeenCalled();
@@ -174,7 +174,7 @@ it("reports a gone session once when several queued samples reject", async () =>
 
   // Serialized samples queue past the poll interval: three are outstanding.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(9_000);
   });
   expect(rejections).toHaveLength(3);
 
@@ -205,7 +205,7 @@ it("does not send a final keepalive to a session that is gone", async () => {
   );
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(3_000);
   });
   expect(onSessionLost).toHaveBeenCalledTimes(1);
   expect(mocks.send).toHaveBeenCalledTimes(1);
@@ -228,7 +228,7 @@ it("reports a second gone session after a recovery under the same id", async () 
   );
 
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(3_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(1);
   expect(onSessionLost).toHaveBeenCalledTimes(1);
@@ -237,7 +237,7 @@ it("reports a second gone session after a recovery under the same id", async () 
   // sampler must re-arm rather than stay silent for the rest of the session.
   rerender({ revision: 1 });
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(3_000);
   });
   expect(mocks.send).toHaveBeenCalledTimes(2);
   expect(onSessionLost).toHaveBeenCalledTimes(2);
@@ -253,32 +253,32 @@ it("does not restart a healthy interval when the recovery revision changes", asy
     { wrapper, initialProps: { revision: 0 } },
   );
 
-  // First sample fires on the original cadence at t=10s.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
-  });
-  expect(mocks.send).toHaveBeenCalledTimes(1);
-
-  // Bump the revision off-phase at t=13s. A restarted interval would next tick
-  // at t=23s, while the original one keeps its next tick at t=20s, so advancing
-  // past t=20s can tell the two apart: a restart sends nothing here.
+  // First sample fires on the original cadence at t=3s (DavyFlix: 3 s interval).
   await act(async () => {
     await vi.advanceTimersByTimeAsync(3_000);
   });
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+
+  // Bump the revision off-phase at t=3.9s. A restarted interval would next tick
+  // at t=6.9s, while the original one keeps its next tick at t=6s, so advancing
+  // past t=6s can tell the two apart: a restart sends nothing here.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(900);
+  });
   rerender({ revision: 1 });
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(7_500);
+    await vi.advanceTimersByTimeAsync(2_250);
   });
   expect(mocks.send).toHaveBeenCalledTimes(2);
 
   // The rest of the cadence still sits on the original phase: no send until
-  // t=30s, then one. A restart at t=13s would have ticked at t=23s and t=33s.
+  // t=9s, then one. A restart at t=3.9s would have ticked at t=6.9s and t=9.9s.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(9_000);
+    await vi.advanceTimersByTimeAsync(2_700);
   });
   expect(mocks.send).toHaveBeenCalledTimes(2);
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(300);
   });
   expect(mocks.send).toHaveBeenCalledTimes(3);
   expect(onSessionLost).not.toHaveBeenCalled();

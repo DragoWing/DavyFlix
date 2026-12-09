@@ -9,8 +9,8 @@ fail=0
 pass() { echo "ok   - $1"; }
 reject() { echo "FAIL - $1"; fail=1; }
 
-# 1. Web client identifies as Vio Web.
-grep -q '"X-Vio-Client": "Vio Web"' web/src/api/v2/request.ts \
+# 1. Web client identifies itself in the Vio header pair (as "DavyFlix Web").
+grep -q '"X-Vio-Client": "DavyFlix Web"' web/src/api/v2/request.ts \
   && pass "Vio client headers" \
   || reject "Vio client headers missing from web/src/api/v2/request.ts"
 grep -q '"vio web"' internal/apiv2/observe.go \

@@ -11,9 +11,24 @@ function numericID(raw: string) {
     throw new Error("Unsupported session identifier.");
   return id;
 }
+/**
+ * DavyFlix: /admin/sessions names an episode's show `series_name` and the
+ * episode `episode_name`, and its `media_title` is the catalog item, which for
+ * an episode file is the show. The admin views read `series_title` and expect
+ * `media_title` to be the episode, so without this an episode showed only the
+ * show ("American Horror Story") instead of "S01E03 · Murder House".
+ */
+function episodeFields(row: Session): Pick<AdminSession, "series_title" | "media_title"> {
+  const series = row.series_name?.trim();
+  if (!series || row.season_number == null || row.episode_number == null) {
+    return { media_title: row.media_title };
+  }
+  return { series_title: series, media_title: row.episode_name?.trim() || "" };
+}
 function sessionOf(row: Session): AdminSession {
   return {
     ...row,
+    ...episodeFields(row),
     user_id: numericID(row.user_id),
     media_file_id: numericID(row.media_file_id),
     requested_media_file_id: numericID(row.requested_media_file_id),

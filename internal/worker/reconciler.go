@@ -134,7 +134,7 @@ func NewReconciler(pool *pgxpool.Pool, nodeName string, sp SessionSyncProvider) 
 		pool:            pool,
 		nodeName:        strings.TrimSpace(nodeName),
 		sessionProvider: sp,
-		interval:        15 * time.Second,
+		interval:        davyflixReconcileInterval, // DavyFlix: was 15 s (davyflix_live_sessions.go)
 		stop:            make(chan struct{}),
 	}
 }
@@ -323,7 +323,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 			log.Printf("reconciler: failed to publish session event for node %s: %v", reportingNode, err)
 		}
 	}
-	if changed && r.EventBus != nil {
+	// DavyFlix: a position-only change invalidates the aggregates at most every 15 s.
+	if changed && r.EventBus != nil && davyflixShouldInvalidateAggregates(reportingNode, currentSessions, normalizedIncoming, time.Now()) {
 		if err := r.EventBus.Publish(ctx, cache.ChannelPlayback, cache.Event{
 			Type:    cache.EventPlaybackSessionsChanged,
 			Payload: reportingNode,

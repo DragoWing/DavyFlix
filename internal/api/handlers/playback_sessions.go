@@ -483,6 +483,11 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 		s.TargetBitrateKbps = targetBitrateKbps
 		s.SourceBitrateKbps = sourceBitrateKbps
 		s.SourceAudioChannels = sourceAudioChannels
+		// DavyFlix: first-party apps show as "DavyFlix Android TV 1.2.3", without
+		// "(sideload)" or the Silo/Vio name (davyflix_client_label.go).
+		s.ClientVersion = davyflixClientVersion(s.ClientName, s.ClientVersion)
+		s.ClientName = davyflixClientName(s.ClientName)
+		s.ClientChannel = davyflixClientChannel(s.ClientChannel)
 		s.ClientLabel = playbackClientDisplayName(s.ClientName, s.ClientVersion, s.ClientUserAgent)
 		// Only worth the bytes when it says more than the compact label — which
 		// it does not for any client without a build or a non-release channel,

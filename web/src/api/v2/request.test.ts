@@ -92,8 +92,8 @@ describe("v2 request boundary", () => {
       Accept: "application/json",
       Authorization: "Bearer tok-user",
       "X-Profile-Id": "p-owner",
-      "X-Vio-Client": "Vio Web",
-      "X-Silo-Client": "Vio Web",
+      "X-Vio-Client": "DavyFlix Web",
+      "X-Silo-Client": "DavyFlix Web",
       "X-Vio-Client-Family": "web",
       "X-Silo-Client-Family": "web",
     });

@@ -28,8 +28,10 @@ func TestApplyProgressV2SyncsSessionsOnlyOnPauseFlip(t *testing.T) {
 		}
 	}
 
+	// DavyFlix: samples follow steady playback (the test sends them at once),
+	// because a jump is a seek and syncs (davyflix_live_progress.go).
 	for i := 1; i <= positionOnlySamples; i++ {
-		send(float64(i*10), false)
+		send(float64(10+i), false)
 	}
 	t.Logf("v2: %d position-only samples -> %d syncs", positionOnlySamples, syncer.calls)
 	if syncer.calls != 0 {
@@ -39,7 +41,9 @@ func TestApplyProgressV2SyncsSessionsOnlyOnPauseFlip(t *testing.T) {
 	assertProgressSyncs(t, syncer, 1, func() { send(1010, true) })
 	assertProgressSyncs(t, syncer, 1, func() { send(1010, true) })
 	assertProgressSyncs(t, syncer, 2, func() { send(1020, false) })
-	assertProgressSyncs(t, syncer, 3, func() {
+	// DavyFlix: a seek syncs at once.
+	assertProgressSyncs(t, syncer, 3, func() { send(1500, false) })
+	assertProgressSyncs(t, syncer, 4, func() {
 		if _, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString()}); err != nil {
 			t.Fatalf("stop: %v", err)
 		}

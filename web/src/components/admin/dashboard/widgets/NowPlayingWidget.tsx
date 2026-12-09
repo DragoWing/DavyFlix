@@ -10,10 +10,12 @@ import {
   activityMethodMeta,
   classifyActivityMethod,
   formatPlaybackPosition,
+  getPlaybackProgress,
   getPlaybackSessionSubtitle,
   getSessionClientLabel,
   isEpisodeSession,
 } from "@/pages/adminActivityPresentation";
+import { useLiveAdminSessions } from "@/pages/davyflixLiveSessions";
 import type { AdminSession } from "@/api/types";
 import { formatRelativeTime } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -29,6 +31,8 @@ import { getInitial } from "@/lib/text";
  */
 const MAX_RENDERED_STREAMS = 40;
 
+const NO_SESSIONS: AdminSession[] = [];
+
 /**
  * Cards shown below the dashboard's 12-column layout, where rows size to their
  * content and there is no widget height to fit against. FIXED_ROWS_QUERY is
@@ -40,7 +44,11 @@ const FIXED_ROWS_QUERY = "(min-width: 64rem) and (min-width: 1024px)";
 export function NowPlayingWidget() {
   const t = useT();
   const sessionsQuery = useAdminSessions();
-  const sessions = sessionsQuery.data ?? [];
+  // DavyFlix: play times run live per second between syncs (davyflixLiveSessions.ts).
+  const sessions = useLiveAdminSessions(
+    sessionsQuery.data ?? NO_SESSIONS,
+    sessionsQuery.dataUpdatedAt,
+  );
   const fixedRows = useMediaQuery(FIXED_ROWS_QUERY, true);
   const rendered = sessions.slice(0, fixedRows ? MAX_RENDERED_STREAMS : STACKED_STREAM_LIMIT);
   const { setViewport, setGrid, observeCard, visibleCount } = useFittedCardCount(rendered.length);
@@ -243,6 +251,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
     justNowLabel: t("web.admin.dashboard.widgets.nowPlaying.justNow"),
   });
   const position = formatPlaybackPosition(session);
+  const progress = getPlaybackProgress(session);
   const clientLabel = getSessionClientLabel(session);
   const method = classifyActivityMethod(session);
   const methodMeta = activityMethodMeta(method);
@@ -343,6 +352,15 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             <span> · {elapsed}</span>
           </span>
         </div>
+        {/* DavyFlix: progress bar that moves with the live play time. */}
+        {progress !== null ? (
+          <div aria-hidden="true" className="bg-border/70 mt-1.5 h-1 overflow-hidden rounded-full">
+            <div
+              className={cn("h-full rounded-full", session.is_paused ? "bg-warning" : "bg-primary")}
+              style={{ width: `${progress * 100}%` }}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

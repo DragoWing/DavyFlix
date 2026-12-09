@@ -3143,7 +3143,8 @@ func (h *PlaybackHandler) HandleUpdateProgress(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to update progress")
 		return
 	}
-	h.syncSessionsOnPauseChange(r.Context(), wasPaused, req.IsPaused)
+	// DavyFlix: also sync on a seek, for the live admin overview.
+	h.davyflixSyncSessionsOnProgress(r.Context(), sessionID, req.Position, wasPaused, req.IsPaused)
 	// Bridge progress carries no sequence: its pause state is announced in
 	// arrival order (a native v2 session's row ignores it).
 	h.SessionPauseReported(r.Context(), sessionID, req.IsPaused)

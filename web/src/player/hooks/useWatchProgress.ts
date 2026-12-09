@@ -10,7 +10,15 @@ import { isPlaybackSessionEndedError } from "../player-fetch";
 import { toMediaTime } from "../utils/mediaTimeline";
 
 /**
- * Reports watch progress to the server every 10 seconds.
+ * DavyFlix: progress every 3 s instead of 10 s, and right after play, pause and
+ * seek, so the admin session overview shows each play time live.
+ */
+const DAVYFLIX_PROGRESS_INTERVAL_MS = 3_000;
+const DAVYFLIX_PROGRESS_NUDGE_MS = 300;
+const DAVYFLIX_PROGRESS_NUDGE_EVENTS = ["play", "pause", "seeked"] as const;
+
+/**
+ * Reports watch progress to the server every 3 seconds (DavyFlix; upstream 10).
  * Reads currentTime and paused state from the video element.
  * An optional streamOriginRef maps player-local time back onto the original
  * media timeline for restarted HLS sessions.
@@ -135,38 +143,55 @@ export function useWatchProgress(
     // so latch the terminal state to hand the player exactly one report. The
     // latch lives in a ref because a recovery under the same session id re-arms
     // it without re-running this effect.
+    const tick = () => {
+      if (!intervalRef.current) return;
+      reportProgress().catch((error: unknown) => {
+        // Every other failure is best effort — a transient sample failure
+        // must not disrupt playback. A session that no longer exists is
+        // terminal: stop polling and hand the player its one report. A sample
+        // from a session this effect has already left belongs to the old id.
+        if (disposed || reportedLostRef.current) return;
+        if (isPlaybackSessionGoneError(error)) {
+          reportedLostRef.current = true;
+          stopPolling();
+          // The session row is gone, so the cleanup's final keepalive would
+          // only be answered 404. Skip it.
+          skipCleanupReportRef.current = true;
+          // An administrator-ended session is a session-gone answer with a
+          // specific problem code; report both the recovery hook and the
+          // ended hook so the player can leave instead of reconnecting.
+          if (isPlaybackSessionEndedError(error)) onSessionEndedRef.current?.();
+          onSessionLostRef.current?.();
+        }
+      });
+    };
     const startPolling = () => {
       stopPolling();
       reportedLostRef.current = false;
       skipCleanupReportRef.current = false;
-      intervalRef.current = setInterval(() => {
-        reportProgress().catch((error: unknown) => {
-          // Every other failure is best effort — a transient sample failure
-          // must not disrupt playback. A session that no longer exists is
-          // terminal: stop polling and hand the player its one report. A sample
-          // from a session this effect has already left belongs to the old id.
-          if (disposed || reportedLostRef.current) return;
-          if (isPlaybackSessionGoneError(error)) {
-            reportedLostRef.current = true;
-            stopPolling();
-            // The session row is gone, so the cleanup's final keepalive would
-            // only be answered 404. Skip it.
-            skipCleanupReportRef.current = true;
-            // An administrator-ended session is a session-gone answer with a
-            // specific problem code; report both the recovery hook and the
-            // ended hook so the player can leave instead of reconnecting.
-            if (isPlaybackSessionEndedError(error)) onSessionEndedRef.current?.();
-            onSessionLostRef.current?.();
-          }
-        });
-      }, 10_000);
+      intervalRef.current = setInterval(tick, DAVYFLIX_PROGRESS_INTERVAL_MS);
     };
     startPollingRef.current = startPolling;
     startPolling();
 
+    // DavyFlix: play, pause and seek report at once (shortly after, so a burst
+    // of seeks sends one sample), so the admin overview follows them live.
+    const video = videoRef.current;
+    let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
+    const nudge = () => {
+      if (nudgeTimer) clearTimeout(nudgeTimer);
+      nudgeTimer = setTimeout(() => {
+        nudgeTimer = null;
+        if (!disposed) tick();
+      }, DAVYFLIX_PROGRESS_NUDGE_MS);
+    };
+    DAVYFLIX_PROGRESS_NUDGE_EVENTS.forEach((event) => video?.addEventListener(event, nudge));
+
     return () => {
       disposed = true;
       startPollingRef.current = () => {};
+      DAVYFLIX_PROGRESS_NUDGE_EVENTS.forEach((event) => video?.removeEventListener(event, nudge));
+      if (nudgeTimer) clearTimeout(nudgeTimer);
       stopPolling();
 
       if (skipCleanupReportRef.current) return;
@@ -175,7 +200,7 @@ export function useWatchProgress(
       // position before the session is deleted (e.g. after a seek).
       reportProgress({ keepalive: true, isPaused: true }).catch(() => {});
     };
-  }, [reportProgress, sessionId]);
+  }, [reportProgress, sessionId, videoRef]);
 
   // A recovery can keep the session id: an adopted plan proves the server still
   // holds the session, so polling that stopped on a gone answer resumes. Without
