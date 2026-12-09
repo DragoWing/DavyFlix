@@ -261,7 +261,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		} else {
 			result.MediaItemID = targetID
 		}
-		result.DurationSeconds = float64(file.Duration)
+		result.DurationSeconds = h.progressDurationSeconds(ctx, file)
 		result.Completed = result.HistoryID != "" && !session.DisableProgressPersistence &&
 			userstore.IsWatchedPosition(session.Position, result.DurationSeconds, h.playbackThresholds(ctx).WithCredits(file.CreditsStart))
 	}

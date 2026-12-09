@@ -239,6 +239,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   bij de aftitelingsmarker van het bestand (TheIntroDB, hoofdstukken, eigen detectie; alleen een marker in de
   tweede helft telt), of zonder marker als er minder dan de eindstaart over is: 15% van de duur, minstens 2 en
   hoogstens 10 minuten (22 min: 3,3 min; 45 min: 6,75 min; vanaf ~67 min: 10 min). Onder 4 minuten geen staart.
+- Heeft het bestand nog geen duur (een AIOStreams-rij die stopte vóór de probe, "of 0m"), dan meet de server
+  tegen de runtime van de aflevering of titel (`progressDurationSeconds` in
+  `internal/api/handlers/davyflix_watched_duration.go`); migratie `20261209080000_davyflix_watched_without_duration.sql`
+  vulde die duur ook aan voor bestaande plays.
 - Eén regel: `userstore.IsWatchedPosition` (`internal/userstore/davyflix_watched_rule.go`); de native
   afspeelpaden geven `CreditsStart` mee via `ProgressThresholds.WithCredits`.
 - De migratie `20261209070000_davyflix_watched_near_end.sql` paste de regel eenmalig toe op bestaande
