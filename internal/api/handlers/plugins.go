@@ -1312,11 +1312,24 @@ func (h *PluginHandler) ListUserPluginSettings(ctx context.Context) ([]PluginUse
 		if installation.IsBuiltin() {
 			continue
 		}
-		manifest, err := plugins.LoadManifestFile(plugins.InstalledManifestPath(installation.InstallPath))
+		// DavyFlix: read through the plugin cache, which keeps the files under
+		// the current cache dir; the recorded install path can name an older
+		// cache dir (/tmp/silo-plugins) that no longer exists.
+		manifest, err := h.loadInstallationManifest(ctx, installation)
+		if errors.Is(err, plugins.ErrArchiveNotFound) {
+			err = fmt.Errorf("%w: %w", os.ErrNotExist, err)
+		}
 		if errors.Is(err, plugins.ErrInvalidPluginIdentity) {
 			// A row admitted before the identity check never loads; it has
 			// no settings to offer and must not hide the other plugins.
 			slog.WarnContext(ctx, "skipping plugin with an invalid identity", "component", "api", "installation_id", installation.ID, "error", err)
+			continue
+		}
+		if errors.Is(err, plugins.ErrArchiveUnreadable) {
+			// DavyFlix: a damaged stored archive can't be read through the
+			// cache; skip it like a missing one. The message can quote the
+			// archive's contents, so mask credentials before logging it.
+			slog.WarnContext(ctx, "skipping plugin with an unreadable archive", "component", "api", "installation_id", installation.ID, "error", logredact.SanitizeText(err.Error()))
 			continue
 		}
 		if errors.Is(err, os.ErrNotExist) {

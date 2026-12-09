@@ -354,7 +354,21 @@ else
   reject "DavyFlix env/path wiring missing (internal/envutil/davyflix_aliases.go, internal/davyflixpaths)"
 fi
 
-# 23. Live online and browsing status: clients report presence and Admin →
+# 23. A title that leaves its catalog list or catalog source keeps its streams
+# (internal/catalog/davyflix_keep_departed_virtual.go); upstream deleted every
+# stream without a resume point, so a series halfway through became unplayable.
+# Plugin settings read the manifest through the plugin cache, not the recorded
+# install path, which can name an older cache dir.
+if [ -f internal/catalog/davyflix_keep_departed_virtual.go ] \
+  && [ "$(grep -c 'davyflixKeepDepartedVirtualFiles(ctx, tx, "previous_collection_virtual_files")' internal/catalog/library_collection_repo.go)" -ge 2 ] \
+  && grep -q 'davyflixKeepDepartedVirtualFiles(ctx, tx, "stale_virtual_file_claims")' internal/catalog/virtual_media.go \
+  && ! grep -q 'LoadManifestFile(plugins.InstalledManifestPath(installation.InstallPath))' <(sed -n '/func (h \*PluginHandler) ListUserPluginSettings/,/^}/p' internal/api/handlers/plugins.go); then
+  pass "departed virtual titles keep their streams"
+else
+  reject "keep-departed-virtual wiring missing (internal/catalog/davyflix_keep_departed_virtual.go)"
+fi
+
+# 24. Live online and browsing status: clients report presence and Admin →
 # Users and the dashboard show it (internal/davyflixpresence,
 # internal/apiv2/davyflix_presence.go, web/src/davyflix/presence/).
 if grep -q 'registerDavyFlixPresence(reg)' internal/apiv2/document.go \
