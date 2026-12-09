@@ -117,6 +117,7 @@ import {
 import { AI_DUTCH_AUTO_STARTED, DUTCH, startAutoDutchAiSubtitles } from "./davyflixAiSubtitles";
 import { useAutoSubtitleFetch } from "./davyflixAutoSubtitles";
 import { audioFallbackSubtitleLanguage } from "../utils/davyflixAudioFallbackSubtitle";
+import { useReportWatching } from "@/davyflix/presence/presenceStore";
 import { buildWarmTransportRouteKey } from "../utils/warmTransport";
 import {
   markerOccurrenceAtTime,
@@ -3244,6 +3245,18 @@ export function VideoPlayer({
   const goToPrevEpisode = useCallback(() => {
     if (prevEpisodeRef) handleNavigate(prevEpisodeRef.contentId, "viewer");
   }, [prevEpisodeRef, handleNavigate]);
+
+  // DavyFlix: Admin shows "Kijkt nu: <series> S01E03" while this player is open.
+  useReportWatching(
+    (seriesContext?.seriesTitle ?? title)
+      ? {
+          title: seriesContext?.seriesTitle ?? title ?? "",
+          season: seriesContext?.currentSeason,
+          episode: seriesContext?.currentEpisode,
+          itemId: contentId,
+        }
+      : null,
+  );
 
   // Title strip copy passed into the floating HUD.
   const hudTitle = seriesContext?.seriesTitle ?? title;

@@ -78,6 +78,9 @@ import {
 import { CreateUserDialogContent } from "@/components/admin/users/CreateUserForm";
 import { useAdminUserRows } from "@/components/admin/users/useAdminUserRows";
 import { useT } from "@/i18n";
+// DavyFlix: live online and browsing status per account.
+import { PRESENCE_TEXT, presenceByUser, useAdminPresence } from "@/davyflix/presence/adminPresence";
+import { UserPresenceCell } from "@/davyflix/presence/UserPresenceCell";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE_OPTIONS = ["25", "50", "100"] as const;
@@ -198,6 +201,10 @@ function AdminUsersPage() {
 
     setSearchParams(next, { replace: true });
   }
+
+  // DavyFlix: who is online now, refreshed every 5 s.
+  const presenceQuery = useAdminPresence();
+  const presence = useMemo(() => presenceByUser(presenceQuery.data), [presenceQuery.data]);
 
   const rowFor = useAdminUserRows({
     viewerId,
@@ -415,6 +422,8 @@ function AdminUsersPage() {
                     >
                       {t("web.admin.users.list.column.username")}
                     </SortableUserHead>
+                    {/* DavyFlix: live status column. */}
+                    <TableHead>{PRESENCE_TEXT.column}</TableHead>
                     <SortableUserHead
                       field="email"
                       activeField={sortField}
@@ -470,6 +479,12 @@ function AdminUsersPage() {
                           <Link to={row.detailPath} className="font-medium hover:underline">
                             {u.username}
                           </Link>
+                        </TableCell>
+                        <TableCell className="max-w-72 min-w-48">
+                          <UserPresenceCell
+                            presence={presence.get(u.id)}
+                            lastActiveAt={u.last_active_at}
+                          />
                         </TableCell>
                         <TableCell>{u.email}</TableCell>
                         <TableCell>
@@ -588,7 +603,7 @@ function AdminUsersPage() {
                 </TableBody>
               </Table>
             ) : usersQuery.isError && paginatedRows.length === 0 ? null : (
-              <AdminUserCompactList rows={paginatedRows} />
+              <AdminUserCompactList rows={paginatedRows} presence={presence} />
             )}
             {total > pageSize && (
               // Below lg: the range on its own line, then page size, Previous and Next at 44px.

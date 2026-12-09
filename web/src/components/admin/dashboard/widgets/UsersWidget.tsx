@@ -11,12 +11,19 @@ import {
 } from "@/components/ui/table";
 import type { AdminUser } from "@/api/types";
 import { accountRoleLabel } from "@/lib/accountOwner";
-import { formatRelativeTime } from "@/lib/date";
 import { emailDir } from "@/lib/direction";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { SectionError, UserSkeletonRows } from "../feedback";
 import { useT } from "@/i18n";
 import { getInitial } from "@/lib/text";
+// DavyFlix: live online and browsing status per account.
+import {
+  PRESENCE_TEXT,
+  presenceByUser,
+  useAdminPresence,
+  type UserPresence,
+} from "@/davyflix/presence/adminPresence";
+import { PresenceDot, UserPresenceCell } from "@/davyflix/presence/UserPresenceCell";
 
 // Most recently active first; users with no recorded activity sink to the
 // bottom. The list endpoint itself returns account-creation order.
@@ -29,19 +36,36 @@ function byLastActive(a: AdminUser, b: AdminUser): number {
   return a.username.localeCompare(b.username);
 }
 
-const EM_DASH = "—";
+// DavyFlix: online accounts first, then by last activity.
+function byOnlineThenLastActive(presence: Map<number, UserPresence>) {
+  return (a: AdminUser, b: AdminUser): number => {
+    const ao = presence.get(a.id)?.online ? 1 : 0;
+    const bo = presence.get(b.id)?.online ? 1 : 0;
+    if (ao !== bo) return bo - ao;
+    return byLastActive(a, b);
+  };
+}
 
 export function UsersWidget() {
   const t = useT();
   const navigate = useNavigate();
   const usersQuery = useAdminUsers();
-  const users = [...(usersQuery.data ?? [])].sort(byLastActive);
+  // DavyFlix: online accounts first, each with what it is doing right now.
+  const presenceQuery = useAdminPresence();
+  const presence = presenceByUser(presenceQuery.data);
+  const users = [...(usersQuery.data ?? [])].sort(byOnlineThenLastActive(presence));
+  const onlineCount = users.filter((u) => presence.get(u.id)?.online).length;
 
   return (
     <Card className="h-full">
       <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className="text-sm font-bold">
+        <CardTitle className="flex items-center gap-2 text-sm font-bold">
           {t("web.admin.dashboard.widgets.users.title")}
+          {/* DavyFlix: how many accounts are online now. */}
+          <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px] font-medium">
+            <PresenceDot online={onlineCount > 0} />
+            {PRESENCE_TEXT.onlineCount(onlineCount)}
+          </span>
         </CardTitle>
         <Link
           to="/admin/users"
@@ -68,9 +92,8 @@ export function UsersWidget() {
                 <TableHead className="w-full max-w-0">
                   {t("web.admin.dashboard.widgets.users.user")}
                 </TableHead>
-                <TableHead className="hidden sm:table-cell">
-                  {t("web.admin.dashboard.widgets.users.lastActive")}
-                </TableHead>
+                {/* DavyFlix: live status instead of the last-active time. */}
+                <TableHead className="hidden sm:table-cell">{PRESENCE_TEXT.now}</TableHead>
                 <TableHead>{t("web.admin.dashboard.widgets.users.status")}</TableHead>
               </TableRow>
             </TableHeader>
@@ -102,6 +125,8 @@ export function UsersWidget() {
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
+                          {/* DavyFlix: online dot, also where the status column is hidden. */}
+                          <PresenceDot online={presence.get(u.id)?.online ?? false} />
                           {/* A cut username keeps its start in either script. */}
                           <span dir="auto" className="truncate text-[13px] font-semibold">
                             {u.username}
@@ -124,11 +149,12 @@ export function UsersWidget() {
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="text-muted-foreground hidden text-xs whitespace-nowrap sm:table-cell">
-                    {formatRelativeTime(u.last_active_at ?? null, {
-                      rounding: "floor",
-                      justNowLabel: t("web.admin.dashboard.widgets.users.justNow"),
-                    }) ?? EM_DASH}
+                  <TableCell className="hidden max-w-64 min-w-40 sm:table-cell">
+                    <UserPresenceCell
+                      presence={presence.get(u.id)}
+                      lastActiveAt={u.last_active_at}
+                      compact
+                    />
                   </TableCell>
                   <TableCell>
                     <Badge variant={u.enabled ? "outline" : "destructive"}>

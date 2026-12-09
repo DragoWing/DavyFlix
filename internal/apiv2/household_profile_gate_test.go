@@ -260,7 +260,10 @@ const (
 // permission-gated operation that does not run the household profile gate,
 // with the reason it may keep account scope.
 var householdGateExemptOperations = map[string]string{
-	"createPersonalAPIKey":             exemptAccount,
+	"createPersonalAPIKey": exemptAccount,
+	// DavyFlix fork: presence heartbeats also come from the profile picker.
+	"reportDavyFlixPresence":           exemptProfiles,
+	"leaveDavyFlixPresence":            exemptProfiles,
 	"applyAdminItemMatch":              exemptAdminCuration,
 	"getAdminItemMatchHints":           exemptAdminCuration,
 	"cancelAdminMetadataTranslation":   exemptAdminCuration,

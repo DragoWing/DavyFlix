@@ -1611,6 +1611,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/davyflix/presence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List who is online and what they are doing, per device (DavyFlix). */
+    get: operations["listAdminDavyFlixPresence"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/devices": {
     parameters: {
       query?: never;
@@ -8362,6 +8379,24 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/davyflix/presence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Report that this client is open and what the viewer is doing (DavyFlix). Clients send it every 15 seconds while open and on every screen change. */
+    put: operations["reportDavyFlixPresence"];
+    post?: never;
+    /** Mark this client offline now, for example when the app goes to the background or the tab closes (DavyFlix). */
+    delete: operations["leaveDavyFlixPresence"];
     options?: never;
     head?: never;
     patch?: never;
@@ -17316,6 +17351,63 @@ export interface components {
       sync_errors_24h: number;
       /** Format: int64 */
       sync_runs_24h: number;
+    };
+    AdminDavyFlixPresence: {
+      /** @enum {string} */
+      activity:
+        | "home"
+        | "browse"
+        | "detail"
+        | "search"
+        | "watching"
+        | "live_tv"
+        | "settings"
+        | "profiles"
+        | "admin"
+        | "other";
+      /** @example DavyFlix Web */
+      client?: string;
+      client_version?: string;
+      device_id: string;
+      device_name?: string;
+      device_platform?: string;
+      item_id?: string;
+      /** @example Op het startscherm */
+      label: string;
+      /**
+       * Format: date-time
+       * @description Latest heartbeat or sign-off
+       */
+      last_seen: string;
+      /** @description A heartbeat arrived within online_window_seconds and the device did not sign off */
+      online: boolean;
+      path?: string;
+      profile_id?: string;
+      profile_name?: string;
+      /**
+       * Format: date-time
+       * @description When the device started its current activity
+       */
+      since: string;
+      title?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+    };
+    AdminDavyFlixPresenceList: {
+      items: components["schemas"]["AdminDavyFlixPresence"][];
+      /**
+       * Format: int64
+       * @example 45
+       */
+      online_window_seconds: number;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      server_time: string;
     };
     AdminDeviceCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
@@ -27783,6 +27875,69 @@ export interface components {
        * @enum {string}
        */
       mode: "auto" | "off" | "christmas" | "new-year" | "halloween";
+    };
+    DavyFlixPresenceReport: {
+      /**
+       * @description What the viewer is doing
+       * @example detail
+       * @enum {string}
+       */
+      activity:
+        | "home"
+        | "browse"
+        | "detail"
+        | "search"
+        | "watching"
+        | "live_tv"
+        | "settings"
+        | "profiles"
+        | "admin"
+        | "other";
+      /**
+       * @description App name; falls back to X-Silo-Client
+       * @example DavyFlix Android TV
+       */
+      client?: string;
+      /**
+       * @description App version; falls back to X-Silo-Client-Version
+       * @example 1.4.120
+       */
+      client_version?: string;
+      /**
+       * @description Stable device identifier; falls back to X-Silo-Device-Id, then the login session
+       * @example 8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50
+       */
+      device_id?: string;
+      /**
+       * @description Device name; falls back to X-Silo-Device-Name
+       * @example SHIELD Android TV
+       */
+      device_name?: string;
+      /**
+       * @description Platform; falls back to X-Silo-Device-Platform
+       * @example Android TV
+       */
+      device_platform?: string;
+      /**
+       * @description Content id the status is about
+       * @example tmdb-tv-1413
+       */
+      item_id?: string;
+      /**
+       * @description Readable status the client composed, shown as is in Admin
+       * @example Bekijkt details van: American Horror Story
+       */
+      label: string;
+      /**
+       * @description Client route, for diagnostics
+       * @example /item/abc
+       */
+      path?: string;
+      /**
+       * @description Title of the item, person, channel or search the status is about
+       * @example American Horror Story
+       */
+      title?: string;
     };
     DecideDeviceLoginInputBody: {
       /**
@@ -55306,6 +55461,112 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminDavyFlixPresence: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDavyFlixPresenceList"];
+        };
       };
       /** @description Bad Request */
       400: {
@@ -113100,6 +113361,248 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  reportDavyFlixPresence: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DavyFlixPresenceReport"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  leaveDavyFlixPresence: {
+    parameters: {
+      query?: {
+        /** @description Device that goes offline; falls back to X-Silo-Device-Id, then the login session */
+        device_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
         headers: {
           [name: string]: unknown;
         };
