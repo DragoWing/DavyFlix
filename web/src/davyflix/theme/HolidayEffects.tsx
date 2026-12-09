@@ -5,8 +5,9 @@ import type { DavyFlixHolidayId } from "./holidays";
 
 /**
  * DavyFlix fork: the holiday's light effect, drawn over the pages and menus:
- * six-armed snowflakes falling and turning at Christmas, twinkling gold stars and glitter at New Year,
- * slow rising embers at Halloween.
+ * six-armed snowflakes falling and turning at Christmas, four-pointed gold
+ * stars twinkling over drifting glitter at New Year, bats flapping across
+ * over rising embers at Halloween.
  *
  * Kept cheap on purpose: a few dozen small elements animated with transform
  * and opacity only (composited by the GPU, no layout or paint per frame, no
@@ -30,12 +31,42 @@ function HolidayParticles({ holiday }: { holiday: DavyFlixHolidayId }) {
   const particles = useMemo(() => buildParticles(holiday, narrow), [holiday, narrow]);
   return (
     <div className="davyflix-holiday-fx" data-holiday={holiday} aria-hidden="true">
-      {particles.map((style, index) => (
-        <span key={index} className="davyflix-holiday-particle" style={style} />
+      {particles.map(({ kind, style }, index) => (
+        <span key={index} className="davyflix-holiday-particle" data-kind={kind} style={style}>
+          {kind === "bat" ? <span className="davyflix-holiday-wings" /> : null}
+        </span>
       ))}
     </div>
   );
 }
+
+type ParticleKind = "snow" | "star" | "glitter" | "bat" | "ember";
+
+interface ParticleSpec {
+  kind: ParticleKind;
+  /** How many, and the size (px) and cycle (s) ranges. */
+  count: number;
+  size: [number, number];
+  duration: [number, number];
+}
+
+/**
+ * What each holiday draws. Christmas: six-armed snowflakes. New Year:
+ * four-pointed gold stars that twinkle and turn, with fine gold glitter
+ * drifting down. Halloween: a few bats flapping across the screen over
+ * slow rising embers.
+ */
+const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
+  christmas: [{ kind: "snow", count: 36, size: [7, 16], duration: [14, 28] }],
+  "new-year": [
+    { kind: "star", count: 18, size: [10, 20], duration: [3, 7] },
+    { kind: "glitter", count: 16, size: [2, 3.5], duration: [16, 28] },
+  ],
+  halloween: [
+    { kind: "bat", count: 6, size: [26, 42], duration: [16, 26] },
+    { kind: "ember", count: 14, size: [2, 5], duration: [16, 30] },
+  ],
+};
 
 /** A small seeded generator, so the layout is the same on every render. */
 function seeded(seed: number) {
@@ -46,35 +77,32 @@ function seeded(seed: number) {
   };
 }
 
-function buildParticles(holiday: DavyFlixHolidayId, narrow: boolean): CSSProperties[] {
+function buildParticles(
+  holiday: DavyFlixHolidayId,
+  narrow: boolean,
+): { kind: ParticleKind; style: CSSProperties }[] {
   const random = seeded(holiday.length * 7919);
-  const count = { christmas: 36, "new-year": 30, halloween: 18 }[holiday];
-  const total = narrow ? Math.round(count / 2) : count;
-  return Array.from({ length: total }, () => {
-    const size =
-      holiday === "christmas"
-        ? 7 + random() * 9
-        : holiday === "new-year"
-          ? 1.5 + random() * 2.5
-          : 2 + random() * 3;
-    const duration =
-      holiday === "christmas"
-        ? 14 + random() * 14
-        : holiday === "new-year"
-          ? 3 + random() * 5
-          : 16 + random() * 14;
-    return {
-      "--x": `${random() * 100}%`,
-      "--y": `${random() * 70}%`,
-      "--size": `${size.toFixed(1)}px`,
-      "--drift": `${((random() - 0.5) * 12).toFixed(1)}vw`,
-      "--peak": (0.35 + random() * 0.5).toFixed(2),
-      "--spin": `${Math.round((random() < 0.5 ? -1 : 1) * (90 + random() * 180))}deg`,
-      animationDuration: `${duration.toFixed(1)}s`,
-      // A negative delay starts each particle part-way, so the screen is
-      // already filled on the first frame instead of all starting together.
-      animationDelay: `-${(random() * duration).toFixed(1)}s`,
-    } as CSSProperties;
+  const between = ([low, high]: [number, number]) => low + random() * (high - low);
+  return SPECS[holiday].flatMap((spec) => {
+    const total = narrow ? Math.max(1, Math.round(spec.count / 2)) : spec.count;
+    return Array.from({ length: total }, () => {
+      const duration = between(spec.duration);
+      const style = {
+        "--x": `${random() * 100}%`,
+        "--y": `${random() * (spec.kind === "bat" ? 45 : 70)}%`,
+        "--size": `${between(spec.size).toFixed(1)}px`,
+        "--drift": `${((random() - 0.5) * 12).toFixed(1)}vw`,
+        "--peak": (0.35 + random() * 0.5).toFixed(2),
+        "--spin": `${Math.round((random() < 0.5 ? -1 : 1) * (90 + random() * 180))}deg`,
+        "--flap": `${(0.28 + random() * 0.18).toFixed(2)}s`,
+        "--dir": random() < 0.5 ? "1" : "-1",
+        animationDuration: `${duration.toFixed(1)}s`,
+        // A negative delay starts each particle part-way, so the screen is
+        // already filled on the first frame instead of all starting together.
+        animationDelay: `-${(random() * duration).toFixed(1)}s`,
+      } as CSSProperties;
+      return { kind: spec.kind, style };
+    });
   });
 }
 

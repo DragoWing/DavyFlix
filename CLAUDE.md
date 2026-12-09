@@ -359,7 +359,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   Bedrading: default en validatie in `internal/config/admin_settings.go`, backup-klasse in
   `internal/backup/restore_settings.go`, registratie in `internal/apiv2/document.go`.
 - Web: `web/src/davyflix/theme/holidays.ts`, `DavyFlixHolidaySync` (App.tsx; datum van de kijker),
-  `HolidayEffects` (sneeuw, gouden sterren, gloeiende vonkjes: alleen transform/opacity,
+  `HolidayEffects` (zesarmige sneeuwvlokjes; vierpuntige gouden sterren met glitter; vleermuisjes met gloeiende vonkjes: alleen transform/opacity,
   `pointer-events: none`, niet op `/watch`, `/live-tv`, fullscreen of bij reduced motion),
   `HolidayThemeAdminField` (in `AppearanceSettings.tsx`), kleuren in `davyflix-themes.css`
   (`data-davyflix-holiday`), warme start in `themeBoot.js`.
