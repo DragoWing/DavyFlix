@@ -29271,6 +29271,16 @@
           "accent_color": {
             "type": "string"
           },
+          "davyflix_holiday_mode": {
+            "enum": [
+              "auto",
+              "off",
+              "christmas",
+              "new-year",
+              "halloween"
+            ],
+            "type": "string"
+          },
           "favicon_url": {
             "format": "uri-reference",
             "type": "string"

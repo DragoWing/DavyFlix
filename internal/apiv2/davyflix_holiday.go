@@ -32,10 +32,16 @@ func registerDavyFlixHoliday(reg *Registry) {
 			"Read the holiday theme mode (DavyFlix)."),
 		Class: ClassPublic, ServiceBacked: true,
 	}, func(ctx context.Context, _ *struct{}) (*DavyFlixHolidayThemeOutput, error) {
-		mode := branding.DefaultHolidayMode
-		if reader, ok := reg.deps.Branding.(davyFlixHolidayModeReader); ok && reader != nil {
-			mode = reader.DavyFlixHolidayMode(ctx)
-		}
+		mode := reg.davyFlixHolidayMode(ctx)
 		return &DavyFlixHolidayThemeOutput{Body: DavyFlixHolidayTheme{Mode: mode, Active: branding.ActiveHoliday(mode, time.Now())}}, nil
 	})
+}
+
+// davyFlixHolidayMode is the administrator's holiday mode, also returned by
+// getBranding so the web client needs no extra request at boot.
+func (reg *Registry) davyFlixHolidayMode(ctx context.Context) string {
+	if reader, ok := reg.deps.Branding.(davyFlixHolidayModeReader); ok && reader != nil {
+		return reader.DavyFlixHolidayMode(ctx)
+	}
+	return branding.DefaultHolidayMode
 }

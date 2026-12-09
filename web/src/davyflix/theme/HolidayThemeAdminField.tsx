@@ -2,14 +2,10 @@ import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { SettingField } from "@/pages/admin-settings/SettingField";
+import { themeKeys } from "@/hooks/queries/keys";
 import { useAppLanguage } from "@/i18n";
 
-import {
-  DAVYFLIX_HOLIDAY_SETTING,
-  DAVYFLIX_HOLIDAYS,
-  holidayQueryKey,
-  parseHolidayMode,
-} from "./holidays";
+import { DAVYFLIX_HOLIDAY_SETTING, DAVYFLIX_HOLIDAYS, parseHolidayMode } from "./holidays";
 
 interface HolidayForm {
   getValue: (key: string) => string;
@@ -35,7 +31,7 @@ export function HolidayThemeAdminField({ form }: { form: HolidayForm }) {
   useEffect(() => {
     if (dirty || saved.current === value) return;
     saved.current = value;
-    void queryClient.invalidateQueries({ queryKey: holidayQueryKey });
+    void queryClient.invalidateQueries({ queryKey: themeKeys.branding() });
   }, [dirty, value, queryClient]);
 
   const windows = DAVYFLIX_HOLIDAYS.map(

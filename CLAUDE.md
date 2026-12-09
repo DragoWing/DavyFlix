@@ -354,7 +354,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   Vensters (inclusief): Halloween 25 okt t/m 1 nov, Kerst 6 t/m 27 dec, Oud & Nieuw 28 dec t/m 2 jan.
   Een actief feestdag-thema vervangt het profielthema van iedereen; daarna geldt weer `ui.davyflix_theme`.
 - Server: `internal/branding/davyflix_holiday.go` (modi, vensters, `ActiveHoliday`) en het publieke
-  `GET /api/v2/davyflix/holiday-theme` (`internal/apiv2/davyflix_holiday.go`, ook vóór het inloggen).
+  `GET /api/v2/davyflix/holiday-theme` (`internal/apiv2/davyflix_holiday.go`, ook vóór het inloggen) en het
+  veld `davyflix_holiday_mode` op `GET /api/v2/theme/branding` (de web-UI leest dat, geen extra verzoek bij het opstarten).
   Bedrading: default en validatie in `internal/config/admin_settings.go`, backup-klasse in
   `internal/backup/restore_settings.go`, registratie in `internal/apiv2/document.go`.
 - Web: `web/src/davyflix/theme/holidays.ts`, `DavyFlixHolidaySync` (App.tsx; datum van de kijker),

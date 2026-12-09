@@ -114,5 +114,3 @@ export function subscribeHoliday(listener: () => void): () => void {
 export function holidaySnapshot(): DavyFlixHolidayId | null {
   return current;
 }
-
-export const holidayQueryKey = ["davyflix", "holiday-theme"] as const;

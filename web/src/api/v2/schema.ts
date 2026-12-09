@@ -25597,6 +25597,8 @@ export interface components {
     };
     BrandingConfiguration: {
       accent_color?: string;
+      /** @enum {string} */
+      davyflix_holiday_mode?: "auto" | "off" | "christmas" | "new-year" | "halloween";
       /** Format: uri-reference */
       favicon_url?: string;
       /** Format: uri-reference */
