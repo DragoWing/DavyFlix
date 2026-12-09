@@ -28,6 +28,8 @@ import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useNavigationDirection } from "@/hooks/useNavigationDirection";
 import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
+// DavyFlix: per-profile colour themes.
+import { DavyFlixThemeSync } from "@/davyflix/theme/DavyFlixThemeProvider";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
 import { requestAdminMessages, useT } from "@/i18n";
@@ -965,6 +967,7 @@ function AppShell() {
                   <WatchPlaybackProvider>
                     <AudiobookPlaybackProvider>
                       <RealtimeEventsProvider>
+                        <DavyFlixThemeSync />
                         <PlaybackCapabilityPrewarmer />
                         <RouteChunkPrewarmer />
                         <BandwidthProbePrewarmer />

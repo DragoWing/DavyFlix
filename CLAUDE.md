@@ -331,6 +331,22 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   Nieuwe Silo FFmpeg-versie: werk `SILO_FFMPEG_VERSION` en beide SHA-256's bij (zelfde waarden als
   upstream).
 
+## Thema's per profiel (DavyFlix-afwijking)
+
+- Elk profiel kiest een donker kleurthema: `emerald` (DavyFlix Emerald, standaard), `midnight-blue`,
+  `crimson-cinema`, `royal-amethyst` of `amber-gold`. Opgeslagen als settings-key `ui.davyflix_theme`
+  (profielscope) in `contracts/settings/v1/manifest.json`, met de gegenereerde bindings
+  (`make settings-bindings`: `internal/settingskeys/keys.go`, `web/src/lib/settingsContract.ts`). De key
+  staat in revisie 30 zonder revisieverhoging, zodat een nieuwe upstream-revisie gewoon samenvoegt; houd de
+  definitie na een sync in het manifest en draai de bindings opnieuw.
+- Web: `web/src/davyflix/theme/` (`themes.ts`, `davyflix-themes.css` met de tokens per thema en de
+  layout-verfijning: hero-verloop, kaartrand en gloed in de accentkleur, glas, voortgangsbalk;
+  `DavyFlixThemeSync` en `useDavyFlixTheme`; `ThemePicker` bovenaan Instellingen → Interface). Bedrading:
+  één regel in `App.tsx`, de css-import in `main.tsx`, `data-davyflix-theme` in `index.html` en
+  `src/themeBoot.js` (warme start uit localStorage), en de picker in `InterfaceSettings.tsx`. Het
+  profielthema gaat voor op de accentkleur van Admin → Branding. De videospeler blijft zwart.
+- De Android-apps (DragoWing/DavyFlix-Android) lezen en schrijven dezelfde key; houd de kleuren gelijk.
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar
