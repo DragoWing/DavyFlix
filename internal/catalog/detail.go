@@ -4672,7 +4672,10 @@ func (s *DetailService) effectiveAudioSelectionWith(
 		}
 	}
 	// DavyFlix: without the preferred language, the original audio beats the file's default dub.
-	preferredLang = playback.DavyFlixLanguageOrOriginal(file.AudioTracks, preferredLang, resolveOriginalLanguage)
+	// The tracks are read with their languages backfilled from the embedded title ("GER - DTSHD-MA"),
+	// as the playback start reads them, so the detail page shows the track that plays.
+	audioTracks := playback.BackfillAudioTrackLanguages(append([]models.AudioTrack(nil), file.AudioTracks...))
+	preferredLang = playback.DavyFlixLanguageOrOriginal(audioTracks, preferredLang, resolveOriginalLanguage)
 	if seriesPref != nil {
 		// The signature/index remain the concrete selection. Language comes
 		// from canonical resolution so a stale legacy language cannot outrank a
@@ -4680,7 +4683,7 @@ func (s *DetailService) effectiveAudioSelectionWith(
 		seriesPref.AudioLanguage = preferredLang
 	}
 
-	index := playback.SelectAudioTrack(file.AudioTracks, preferredLang, seriesPref)
+	index := playback.SelectAudioTrack(audioTracks, preferredLang, seriesPref)
 	return effectiveAudioSelection{
 		Index:    index,
 		Language: resolveSelectedAudioLanguage(file, index, originalLanguage, usesOriginal),
