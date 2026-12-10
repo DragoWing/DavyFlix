@@ -182,6 +182,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Lege provider-antwoorden worden nooit gecached (resolver `storeCandidateCache` en de handler), en een
   start negeert de failure-backoff van andere listings (`davyflix_listing_failures.go`).
 - De audiotaalvoorkeur houdt de beste originele stream binnen het aantal startpogingen.
+- Een start op een gekozen rij (bijv. de standaardversie van de detailpagina) houdt die rij eerst, maar kan hij niet spelen,
+  dan probeert de server de uitwijkstreams ook eerst in de voorkeurstaal (`playback_virtual.go`, na de neutrale haak).
 - Mislukt een virtuele start toch, dan logt de server `davyflix: virtual playback start found no playable
   stream` met `cause`, `error` en de release.
 

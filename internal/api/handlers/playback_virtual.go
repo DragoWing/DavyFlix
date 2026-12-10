@@ -3344,6 +3344,13 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	// audio language first (davyflix_virtual_audio_language.go).
 	if davyFlixNeutralStart && !options.sessionBound && !options.explicitSelection && len(candidates) > 1 {
 		candidates = h.preferVirtualAudioLanguageForStart(stagingCtx, userID, profileID, requestDeviceID(r), file, candidates, maxAttempts)
+	} else if !davyFlixNeutralStart && !options.sessionBound && !options.explicitSelection && len(candidates) > 2 {
+		// DavyFlix: a start on a named row keeps that row first, but when it
+		// cannot play the fallbacks try the preferred audio language first too.
+		// Before this, a dead German stream fell over to the next release in
+		// listing order, such as an Italian-default remux.
+		rest := h.preferVirtualAudioLanguageForStart(stagingCtx, userID, profileID, requestDeviceID(r), file, candidates[1:], maxAttempts-1)
+		candidates = append([]VirtualPlaybackStream{candidates[0]}, rest...)
 	}
 	if len(candidates) > maxAttempts {
 		candidates = candidates[:maxAttempts]
