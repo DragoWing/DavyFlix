@@ -374,6 +374,8 @@ type FileVersion struct {
 	Credits        *catalogpkg.Marker                `json:"credits,omitempty"`
 	Recap          *catalogpkg.Marker                `json:"recap,omitempty"`
 	Preview        *catalogpkg.Marker                `json:"preview,omitempty"`
+	// DavyFlix: the version carries the profile's preferred audio language.
+	DavyFlixAudioLanguageMatch bool `json:"davyflix_audio_language_match,omitempty" doc:"DavyFlix: true when this version carries the profile's preferred audio language; absent when no version of the title does. Auto picks among these first"`
 }
 
 // VersionSourceMismatch carries the served-vs-declared byte sizes of a probe
@@ -1523,7 +1525,7 @@ func idOfPositive(n int) ID {
 }
 
 func fileVersionOf(v catalogpkg.FileVersion) FileVersion {
-	return FileVersion{
+	out := FileVersion{
 		FileID: IDFromInt(int64(v.FileID)), FileName: v.FileName, FilePath: v.FilePath, Resolution: v.Resolution, CodecVideo: v.CodecVideo,
 		CodecAudio: v.CodecAudio, HDR: v.HDR, Container: v.Container, FileSize: v.FileSize, Duration: v.Duration, Bitrate: v.Bitrate,
 		AddedAt: NewInstant(v.AddedAt), EditionRaw: v.EditionRaw, EditionKey: v.EditionKey, ReleaseName: v.ReleaseName, ReleaseGroup: v.ReleaseGroup,
@@ -1535,6 +1537,9 @@ func fileVersionOf(v catalogpkg.FileVersion) FileVersion {
 		VideoTracks: v.VideoTracks, AudioTracks: v.AudioTracks, SubtitleTracks: v.SubtitleTracks,
 		Chapters: v.Chapters, Intro: v.Intro, Credits: v.Credits, Recap: v.Recap, Preview: v.Preview,
 	}
+	// DavyFlix: Auto picks a version in the profile's audio language first.
+	out.DavyFlixAudioLanguageMatch = v.AudioLanguageMatch()
+	return out
 }
 
 // versionSourceMismatchOf mirrors the catalog's wrong-source verdict onto the

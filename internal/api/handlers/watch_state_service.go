@@ -48,6 +48,8 @@ func (h *ItemsHandler) WatchDetail(ctx context.Context, userID int, profileID, c
 	if detail.Type == itemTypeMovie || detail.Type == itemTypeEpisode || detail.Type == itemTypeEbook || detail.Type == itemTypeAudiobook {
 		detail.UserData = h.leafUserData(ctx, userID, profileID, detail.ContentID, detail.Type)
 		applyEffectiveEditionPreference(detail.UserData, &detail.EffectiveVersionEditionKey)
+		// DavyFlix: the profile's audio language beats the last-played version.
+		catalog.PreferAudioLanguageOverLastFile(detail.UserData, detail.Versions)
 	}
 	h.scheduleSelectedVirtualProbe(detail.ContentID, detail.Type, detail.Versions, filter)
 	return detail, nil

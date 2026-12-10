@@ -5473,7 +5473,10 @@ func (s *DetailService) buildPlaybackInfoWith(
 	recap := pick(func(v FileVersion) *Marker { return v.Recap }, firstRecap)
 	preview := pick(func(v FileVersion) *Marker { return v.Preview }, firstPreview)
 
-	return partitionPreparedVersions(versions), variants, subtitles, intro, credits, recap, preview
+	versions = partitionPreparedVersions(versions)
+	// DavyFlix: prepared rows first, but never ahead of the preferred audio language.
+	preferAudioLanguageVersionOrder(versions)
+	return versions, variants, subtitles, intro, credits, recap, preview
 }
 
 func playbackVersionExists(versions []FileVersion, selectedFileID int) bool {
