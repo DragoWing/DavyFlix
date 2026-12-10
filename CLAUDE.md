@@ -160,6 +160,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   versiemenu wint nog steeds. De versielijst houdt de taalvolgorde ook na het vooraan zetten van geprobede versies.
 - Versies in de voorkeurstaal krijgen `davyflix_audio_language_match: true`; de Android-apps kiezen bij Auto eerst daaruit
   (hun Auto sorteert verder zelf op resolutie en negeert de servervolgorde).
+- De web-UI en de Android-apps houden een laatst gespeelde versie alleen als standaard als die in de voorkeurstaal is of
+  geen versie dat is (`keepsPreferredAudioLanguage` in `versionRankingUtils.ts`; Android `PlaybackVersionSelector.kt`).
+- Heeft de gekozen versie geen spoor in de voorkeurstaal, dan kiest de server het spoor in de originele taal van de titel in
+  plaats van het standaardspoor (vaak een dub, bijv. Italiaans op een Japanse film): `playback.DavyFlixLanguageOrOriginal`,
+  haken in `effectiveAudioSelectionWith` (catalogus) en `preferredAudioTrackIndexV3` (start).
 - Geen stream in die taal: de volgorde blijft zoals hij was (beste originele release) en de webspeler zoekt
   ondertitels in de audiotaal als het profiel zelf geen ondertiteltaal heeft
   (`web/src/player/utils/davyflixAudioFallbackSubtitle.ts`, via `audioLanguagePreference` van
@@ -177,6 +182,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Lege provider-antwoorden worden nooit gecached (resolver `storeCandidateCache` en de handler), en een
   start negeert de failure-backoff van andere listings (`davyflix_listing_failures.go`).
 - De audiotaalvoorkeur houdt de beste originele stream binnen het aantal startpogingen.
+- Een start op een gekozen rij (bijv. de standaardversie van de detailpagina) houdt die rij eerst, maar kan hij niet spelen,
+  dan probeert de server de uitwijkstreams ook eerst in de voorkeurstaal (`playback_virtual.go`, na de neutrale haak).
 - Mislukt een virtuele start toch, dan logt de server `davyflix: virtual playback start found no playable
   stream` met `cause`, `error` en de release.
 
