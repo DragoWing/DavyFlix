@@ -108,6 +108,8 @@ type WatchFileVersion struct {
 	Available                *bool                `json:"available,omitempty"`
 	SourceMismatch           *WatchSourceMismatch `json:"source_mismatch,omitempty"`
 	ProbedAt                 *Instant             `json:"probed_at,omitempty"`
+	// DavyFlix: the version carries the profile's preferred audio language.
+	DavyFlixAudioLanguageMatch bool `json:"davyflix_audio_language_match,omitempty" doc:"DavyFlix: true when this version carries the profile's preferred audio language; absent when no version of the title does. Auto picks among these first"`
 }
 
 type WatchSourceMismatch struct {
@@ -609,6 +611,8 @@ func watchVersionOf(v catalogpkg.FileVersion) WatchFileVersion {
 		MarkerSegments:           markerOccurrences(v.EffectiveMarkerSegments(), v.MarkerPreviews),
 		TrickplayAvailable:       v.Trickplay != nil,
 	}
+	// DavyFlix: Auto picks a version in the profile's audio language first.
+	out.DavyFlixAudioLanguageMatch = v.AudioLanguageMatch()
 	for _, t := range v.VideoTracks {
 		out.VideoTracks = append(out.VideoTracks, watchVideoTrackOf(t))
 	}

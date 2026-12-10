@@ -29702,6 +29702,8 @@ export interface components {
       /** @example mkv */
       container: string;
       credits?: components["schemas"]["Marker"];
+      /** @description DavyFlix: true when this version carries the profile's preferred audio language; absent when no version of the title does. Auto picks among these first */
+      davyflix_audio_language_match?: boolean;
       /** @description Server-built human-readable label for this version: release or provider label, with the quality facets it does not already carry. Display-only; never use it as identity */
       display_name?: string;
       /**
@@ -38798,6 +38800,8 @@ export interface components {
       /** @example mkv */
       container: string;
       credits?: components["schemas"]["WatchMarker"];
+      /** @description DavyFlix: true when this version carries the profile's preferred audio language; absent when no version of the title does. Auto picks among these first */
+      davyflix_audio_language_match?: boolean;
       /**
        * Format: int64
        * @example 10200

@@ -406,6 +406,8 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 			detail.SeasonUserData = h.items.getLeafUserData(ctx, v, detail.ContentID, detail.Type)
 		}
 		applyEffectiveEditionPreference(detail.SeasonUserData, &detail.EffectiveVersionEditionKey)
+		// DavyFlix: the profile's audio language beats the last-played version.
+		catalog.PreferAudioLanguageOverLastFile(detail.SeasonUserData, detail.Versions)
 	}
 
 	detail.ViewerCurates = curates

@@ -105,3 +105,40 @@ func preferAudioLanguageVersionOrder(versions []FileVersion) {
 		}
 	}
 }
+
+// AudioLanguageMatch reports whether the version carries the profile's
+// preferred audio language. Ranks are only stamped when some version of the
+// title matches, so it is false for every version otherwise.
+func (v FileVersion) AudioLanguageMatch() bool {
+	return v.audioLanguageRank != nil && *v.audioLanguageRank == int(stream.AudioLanguageMatch)
+}
+
+// PreferAudioLanguageOverLastFile drops the last-played version from the
+// viewer's user data when it is not in the preferred audio language and
+// another version is. Every start records the version it played, so without
+// this a release played once (an Italian dub, or a release from before the
+// viewer changed their audio language) stays the default for good. The
+// device-local explicit pick on the web, and an explicit pick in the version
+// menu, still win on the clients.
+func PreferAudioLanguageOverLastFile(userData *SeasonUserData, versions []FileVersion) {
+	if userData == nil || userData.LastFileID == nil {
+		return
+	}
+	anyMatch := false
+	var last *FileVersion
+	for i := range versions {
+		if versions[i].AudioLanguageMatch() {
+			anyMatch = true
+		}
+		if versions[i].FileID == *userData.LastFileID {
+			last = &versions[i]
+		}
+	}
+	if !anyMatch || last == nil || last.audioLanguageRank == nil || last.AudioLanguageMatch() {
+		return
+	}
+	userData.LastFileID = nil
+	userData.LastResolution = nil
+	userData.LastHDR = nil
+	userData.LastCodecVideo = nil
+}

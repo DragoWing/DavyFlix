@@ -153,6 +153,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   neutrale start (`internal/api/handlers/davyflix_virtual_audio_language.go`, haak in
   `resolveVirtualPlaybackSource`). Een keuze van de kijker en een sessiebinding blijven staan.
 - Het audiospoor zelf kiest de bestaande `SelectAudioTrack` bij de start.
+- De voorkeurstaal gaat ook voor de laatst gespeelde versie: elke start onthoudt zijn versie (`last_file_id`), dus een
+  release die één keer speelde (bijv. Italiaans) bleef anders voorgoed de standaard. Staat er een versie in de voorkeurstaal
+  en is de laatst gespeelde dat niet, dan laat de detailpagina `last_file_id` weg
+  (`catalog.PreferAudioLanguageOverLastFile`, haken in `enrichItemDetail` en `WatchDetail`). Een expliciete keuze in het
+  versiemenu wint nog steeds. De versielijst houdt de taalvolgorde ook na het vooraan zetten van geprobede versies.
+- Versies in de voorkeurstaal krijgen `davyflix_audio_language_match: true`; de Android-apps kiezen bij Auto eerst daaruit
+  (hun Auto sorteert verder zelf op resolutie en negeert de servervolgorde).
 - Geen stream in die taal: de volgorde blijft zoals hij was (beste originele release) en de webspeler zoekt
   ondertitels in de audiotaal als het profiel zelf geen ondertiteltaal heeft
   (`web/src/player/utils/davyflixAudioFallbackSubtitle.ts`, via `audioLanguagePreference` van
