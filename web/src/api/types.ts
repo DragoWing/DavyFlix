@@ -1070,6 +1070,8 @@ export interface FileVersion {
   multi_episode_end?: number;
   effective_audio_track_index?: number;
   effective_audio_language?: string;
+  /** DavyFlix: the version carries the profile's preferred audio language. */
+  davyflix_audio_language_match?: boolean;
   video_tracks?: VersionVideoTrack[];
   audio_tracks?: VersionAudioTrack[];
   subtitle_tracks?: VersionSubtitleTrack[];

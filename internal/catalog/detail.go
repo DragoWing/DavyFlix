@@ -4671,6 +4671,8 @@ func (s *DetailService) effectiveAudioSelectionWith(
 			}
 		}
 	}
+	// DavyFlix: without the preferred language, the original audio beats the file's default dub.
+	preferredLang = playback.DavyFlixLanguageOrOriginal(file.AudioTracks, preferredLang, resolveOriginalLanguage)
 	if seriesPref != nil {
 		// The signature/index remain the concrete selection. Language comes
 		// from canonical resolution so a stale legacy language cannot outrank a

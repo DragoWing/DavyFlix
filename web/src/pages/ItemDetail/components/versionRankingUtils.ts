@@ -180,6 +180,17 @@ function bestAttributes(
  * Pick the best default version based on user watch history, quality preference,
  * and resolution ranking.
  */
+/**
+ * DavyFlix: the last-played version stays the default unless another version
+ * carries the profile's preferred audio language and it does not.
+ */
+function keepsPreferredAudioLanguage(version: FileVersion, versions: FileVersion[]): boolean {
+  return (
+    version.davyflix_audio_language_match === true ||
+    !versions.some((v) => v.davyflix_audio_language_match === true)
+  );
+}
+
 export function selectDefaultVersion(
   versions: FileVersion[],
   userData?: LeafItemUserData,
@@ -195,15 +206,18 @@ export function selectDefaultVersion(
   // be silently replaced by another row because an edition key moved.
   if (userData?.last_file_id != null) {
     const matching = versions.find((v) => v.file_id === userData.last_file_id);
-    if (matching) {
+    if (matching && keepsPreferredAudioLanguage(matching, versions)) {
       return matching;
     }
   }
 
-  const candidates =
+  const editionCandidates =
     effectiveEditionKey && versions.some((v) => v.edition_key === effectiveEditionKey)
       ? versions.filter((v) => v.edition_key === effectiveEditionKey)
       : versions;
+  // DavyFlix: Auto picks among the versions in the profile's audio language first.
+  const languageMatches = editionCandidates.filter((v) => v.davyflix_audio_language_match);
+  const candidates = languageMatches.length > 0 ? languageMatches : editionCandidates;
 
   if (candidates.length === 1) return candidates[0] ?? null;
 
@@ -421,7 +435,7 @@ export function selectDefaultPlaybackVariantVersion(
   // substitution in the page's own selection logic.
   if (userData?.last_file_id != null) {
     const matching = versions.find((version) => version.file_id === userData.last_file_id);
-    if (matching) {
+    if (matching && keepsPreferredAudioLanguage(matching, versions)) {
       return matching;
     }
   }

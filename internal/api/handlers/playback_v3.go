@@ -7173,6 +7173,12 @@ func (h *PlaybackHandler) preferredAudioTrackIndexV3(ctx context.Context, userID
 	if err != nil {
 		return 0, false, err
 	}
+	// DavyFlix: without the preferred language, the original audio beats the file's default dub.
+	preferredLang = playback.DavyFlixLanguageOrOriginal(
+		playback.BackfillAudioTrackLanguages(append([]models.AudioTrack(nil), file.AudioTracks...)),
+		preferredLang,
+		func() string { return h.resolveOriginalLanguage(ctx, file) },
+	)
 	if seriesPref != nil {
 		// The specialized row supplies concrete track identity; canonical
 		// settings own the language and its scope precedence.
