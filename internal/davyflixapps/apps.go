@@ -109,7 +109,7 @@ func (r *Resolver) Latest(ctx context.Context) (*Release, error) {
 	release, err := r.fetch(ctx)
 	if err != nil {
 		r.failedAt = now
-		slog.Warn("davyflix apps: read latest release", "repo", Repo, "error", err)
+		slog.WarnContext(ctx, "davyflix apps: read latest release", "repo", Repo, "error", err)
 		if r.release != nil {
 			return r.release, nil
 		}
@@ -154,7 +154,7 @@ func (r *Resolver) fetch(ctx context.Context) (*Release, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return nil, fmt.Errorf("GitHub answered %s", resp.Status)
