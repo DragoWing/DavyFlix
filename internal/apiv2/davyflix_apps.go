@@ -19,7 +19,7 @@ type davyFlixAppExtrasReader interface {
 type DavyFlixAppAsset struct {
 	Name string `json:"name"`
 	Size int64  `json:"size" doc:"Size in bytes."`
-	URL  string `json:"url" doc:"Direct GitHub download URL."`
+	URL  string `json:"url" format:"uri" doc:"Direct GitHub download URL."`
 }
 
 // DavyFlixApps describes the newest DavyFlix Android release. The short
@@ -29,11 +29,11 @@ type DavyFlixApps struct {
 	Available      bool              `json:"available" doc:"False while GitHub could not be read; the short routes still work."`
 	Version        string            `json:"version,omitempty"`
 	PublishedAt    *time.Time        `json:"published_at,omitempty"`
-	ReleaseURL     string            `json:"release_url,omitempty"`
+	ReleaseURL     string            `json:"release_url,omitempty" format:"uri"`
 	Phone          *DavyFlixAppAsset `json:"phone,omitempty"`
 	TV             *DavyFlixAppAsset `json:"tv,omitempty"`
 	DownloaderCode string            `json:"downloader_code,omitempty" doc:"Optional Downloader app code for the TV APK, set by the administrator."`
-	TVShortURL     string            `json:"tv_short_url,omitempty" doc:"Optional short link to the TV APK, set by the administrator."`
+	TVShortURL     string            `json:"tv_short_url,omitempty" format:"uri" doc:"Optional short link to the TV APK, set by the administrator."`
 }
 
 type DavyFlixAppsOutput struct{ Body DavyFlixApps }

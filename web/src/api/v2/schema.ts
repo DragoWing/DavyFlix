@@ -27888,7 +27888,10 @@ export interface components {
        * @description Size in bytes.
        */
       size: number;
-      /** @description Direct GitHub download URL. */
+      /**
+       * Format: uri
+       * @description Direct GitHub download URL.
+       */
       url: string;
     };
     DavyFlixApps: {
@@ -27899,9 +27902,13 @@ export interface components {
       phone?: components["schemas"]["DavyFlixAppAsset"];
       /** Format: date-time */
       published_at?: string;
+      /** Format: uri */
       release_url?: string;
       tv?: components["schemas"]["DavyFlixAppAsset"];
-      /** @description Optional short link to the TV APK, set by the administrator. */
+      /**
+       * Format: uri
+       * @description Optional short link to the TV APK, set by the administrator.
+       */
       tv_short_url?: string;
       version?: string;
     };

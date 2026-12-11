@@ -34870,6 +34870,7 @@
           },
           "url": {
             "description": "Direct GitHub download URL.",
+            "format": "uri",
             "type": "string"
           }
         },
@@ -34899,6 +34900,7 @@
             "type": "string"
           },
           "release_url": {
+            "format": "uri",
             "type": "string"
           },
           "tv": {
@@ -34906,6 +34908,7 @@
           },
           "tv_short_url": {
             "description": "Optional short link to the TV APK, set by the administrator.",
+            "format": "uri",
             "type": "string"
           },
           "version": {
