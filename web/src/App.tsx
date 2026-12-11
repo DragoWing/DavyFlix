@@ -92,6 +92,13 @@ const SignedInSessions = lazy(() => import("@/pages/settings/SignedInSessions"))
 const Login = lazy(() => import("@/pages/Login"));
 const OAuthComplete = lazy(() => import("@/pages/OAuthComplete"));
 const ActivateDevice = lazy(() => import("@/pages/ActivateDevice"));
+// DavyFlix: Android app downloads (public /download and in-app /apps).
+const PublicAppDownloadsPage = lazy(() =>
+  import("@/davyflix/apps/AppDownloadsPage").then((m) => ({ default: m.PublicAppDownloadsPage })),
+);
+const AppDownloadsPage = lazy(() =>
+  import("@/davyflix/apps/AppDownloadsPage").then((m) => ({ default: m.AppDownloadsPage })),
+);
 const SetupWizard = lazy(() => import("@/pages/SetupWizard"));
 const Profiles = lazy(() => import("@/pages/Profiles"));
 const Catalog = lazy(importCatalog);
@@ -522,6 +529,8 @@ function AppRoutes() {
       {/* Shared Watch Party links: offers the native app on phones, else forwards to /rooms. */}
       <Route path="/rooms/join" element={<WatchPartyInvite />} />
       <Route path="/household-setup" element={<HouseholdSetup />} />
+      {/* DavyFlix: public download page for the Android apps. */}
+      <Route path="/download" element={<PublicAppDownloadsPage />} />
       <Route
         path="/*"
         element={
@@ -715,6 +724,8 @@ function AppRoutes() {
                             }
                           />
                           <Route path="/catalog" element={<Catalog />} />
+                          {/* DavyFlix: Apps downloaden (user menu). */}
+                          <Route path="/apps" element={<AppDownloadsPage />} />
                           <Route path="/library/:libraryId" element={<LibraryPage />} />
                           <Route path="/search" element={<LegacySearchRedirect />} />
                           <Route path="/browse" element={<LegacyBrowseRedirect />} />

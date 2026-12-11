@@ -34857,6 +34857,66 @@
         },
         "type": "object"
       },
+      "DavyFlixAppAsset": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "description": "Size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "description": "Direct GitHub download URL.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "url"
+        ],
+        "type": "object"
+      },
+      "DavyFlixApps": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "False while GitHub could not be read; the short routes still work.",
+            "type": "boolean"
+          },
+          "downloader_code": {
+            "description": "Optional Downloader app code for the TV APK, set by the administrator.",
+            "type": "string"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/DavyFlixAppAsset"
+          },
+          "published_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "release_url": {
+            "type": "string"
+          },
+          "tv": {
+            "$ref": "#/components/schemas/DavyFlixAppAsset"
+          },
+          "tv_short_url": {
+            "description": "Optional short link to the TV APK, set by the administrator.",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "type": "object"
+      },
       "DavyFlixHolidayTheme": {
         "additionalProperties": false,
         "properties": {
@@ -172764,6 +172824,79 @@
           "compat"
         ],
         "x-silo-class": "authenticated",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/davyflix/apps": {
+      "get": {
+        "operationId": "getDavyFlixApps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DavyFlixApps"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Read the newest DavyFlix Android apps (DavyFlix).",
+        "tags": [
+          "branding"
+        ],
+        "x-silo-class": "public",
         "x-silo-service-backed": true
       }
     },

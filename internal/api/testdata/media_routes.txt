@@ -665,6 +665,7 @@ PUT /api/v2/collections/{id}/items/{item_id}	non-media
 PUT /api/v2/collections/{id}/poster	non-media
 POST /api/v2/collections/{id}/sync	non-media
 GET /api/v2/compat/connect-info	non-media
+GET /api/v2/davyflix/apps	non-media
 GET /api/v2/davyflix/holiday-theme	non-media
 DELETE /api/v2/davyflix/presence	non-media
 PUT /api/v2/davyflix/presence	non-media
@@ -1769,6 +1770,7 @@ PUT /api/v2/collections/{id}/items/{item_id}	non-media
 PUT /api/v2/collections/{id}/poster	non-media
 POST /api/v2/collections/{id}/sync	non-media
 GET /api/v2/compat/connect-info	non-media
+GET /api/v2/davyflix/apps	non-media
 GET /api/v2/davyflix/holiday-theme	non-media
 DELETE /api/v2/davyflix/presence	non-media
 PUT /api/v2/davyflix/presence	non-media

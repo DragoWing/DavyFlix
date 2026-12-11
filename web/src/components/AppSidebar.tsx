@@ -73,11 +73,13 @@ import {
   Puzzle,
   Send,
   Bell,
+  Download,
 } from "lucide-react";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { menuItemKey } from "@/lib/uiCustomization";
 import { Direction } from "radix-ui";
 import { getInitial } from "@/lib/text";
+import { APPS_PAGE_ROUTE, useAppDownloadText } from "@/davyflix/apps/appDownloads"; // DavyFlix
 
 // Same icons the admin library-type picker shows; Library only for a type the
 // picker does not know.
@@ -218,6 +220,7 @@ interface ResolvedPrimaryMenuLink {
 
 export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppSidebarProps) {
   const t = useT();
+  const appDownloadText = useAppDownloadText(); // DavyFlix
   const pinLabelIdBase = useId();
   const dir = Direction.useDirection();
   const entrance = useSidebarEntrance(swap);
@@ -1186,6 +1189,17 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
               >
                 <Settings className="h-[18px] w-[18px]" />
                 {t("web.shell.sidebar.settings")}
+              </DropdownMenuItem>
+              {/* DavyFlix: Apps downloaden (Android TV and phone APKs). */}
+              <DropdownMenuItem
+                onClick={() => {
+                  navigate(APPS_PAGE_ROUTE);
+                  onNavigate?.();
+                }}
+                className="gap-2.5 rounded-lg px-2.5 py-2 text-[0.8125rem]"
+              >
+                <Download className="h-[18px] w-[18px]" />
+                {appDownloadText.menuLabel}
               </DropdownMenuItem>
 
               <DropdownMenuSeparator />

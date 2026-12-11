@@ -23,6 +23,7 @@ import { Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { invalidEmailMessage, isValidEmail } from "@/lib/email";
 import { useT } from "@/i18n";
+import { AppDownloadCards } from "@/davyflix/apps/AppDownloadCards"; // DavyFlix
 
 export default function InviteClaim() {
   const { token = "" } = useParams();
@@ -285,6 +286,8 @@ function ClaimForm({ token }: { token: string }) {
               <Button asChild className="w-full">
                 <Link to="/login">{t("web.auth.signIn")}</Link>
               </Button>
+              {/* DavyFlix: the Android apps, right after the account is created. */}
+              <AppDownloadCards compact />
             </div>
           ) : (
             <>

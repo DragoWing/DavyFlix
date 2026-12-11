@@ -94,6 +94,10 @@ var settingRulesByPage = []struct {
 		"server.lan_discovery":     SettingPortable,
 		branding.KeyServerName:     SettingPortable,
 		"branding.login_subtitle":  SettingPortable,
+
+		// DavyFlix: app downloads (Downloader code and short link for the TV card).
+		"branding.davyflix_downloader_code": SettingPortable,
+		"branding.davyflix_tv_short_url":    SettingPortable,
 	}},
 	{pageAppearance, map[string]SettingClass{
 		"theme.catalog_url":               SettingExternalService,
