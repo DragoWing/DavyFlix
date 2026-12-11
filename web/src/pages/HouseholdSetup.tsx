@@ -16,6 +16,8 @@ import { isHouseholdSetupDone, setHouseholdSetupDone } from "@/lib/onboarding";
 import { canAddProfile } from "@/lib/profile-management";
 import { useT } from "@/i18n";
 import { getInitial } from "@/lib/text";
+import { AppDownloadCards } from "@/davyflix/apps/AppDownloadCards"; // DavyFlix
+import { useAppDownloadText } from "@/davyflix/apps/appDownloads"; // DavyFlix
 
 /**
  * The "Who's watching?" onboarding step, shown once right after an invite is
@@ -40,6 +42,7 @@ export default function HouseholdSetup() {
   const navigate = useNavigate();
 
   const t = useT();
+  const appDownloadText = useAppDownloadText(); // DavyFlix
   useDocumentTitle(t("web.onboarding.householdSetup.title"));
 
   if (loading) {
@@ -152,6 +155,15 @@ export default function HouseholdSetup() {
             {t("web.ui.continue")}
           </Button>
         </div>
+
+        {/* DavyFlix: right after the account is created, offer the Android apps. */}
+        <section className="mt-12 text-start">
+          <h2 className="mb-1 text-lg font-bold tracking-tight">{appDownloadText.pageTitle}</h2>
+          <p className="text-muted-foreground mb-4 text-sm leading-relaxed">
+            {appDownloadText.pageIntro}
+          </p>
+          <AppDownloadCards compact twoColumns />
+        </section>
       </div>
 
       <ProfileEditorDialog

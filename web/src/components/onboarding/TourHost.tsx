@@ -38,6 +38,7 @@ import type { SettingKey } from "@/lib/settingsContract";
 import { cn } from "@/lib/utils";
 import { storage } from "@/utils/storage";
 import { useT } from "@/i18n";
+import { AppDownloadCards } from "@/davyflix/apps/AppDownloadCards"; // DavyFlix
 
 /**
  * Renders the server-driven first-run tour as a modal overlay. The step
@@ -309,6 +310,12 @@ function StepBody({
           {/* One instance per step: each starts from its own field, and a late
               rollback from an earlier step can't land on this one. */}
           <SettingControl key={step.id} step={step} syncProfileField={syncProfileField} />
+        </div>
+      )}
+      {/* DavyFlix: the Android apps are DavyFlix's own APKs (TV and phone). */}
+      {step.id === "apps" && (
+        <div className="mt-5">
+          <AppDownloadCards compact />
         </div>
       )}
       {step.links && step.links.length > 0 && (

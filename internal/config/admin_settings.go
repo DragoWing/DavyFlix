@@ -573,6 +573,8 @@ var adminSettingDefaults = map[string]string{
 	"branding.server_name":                            "DavyFlix",
 	"branding.login_subtitle":                         "Sign in with an existing account.",
 	"branding.davyflix_holiday_theme":                 "auto", // DavyFlix: holiday themes
+	DavyFlixDownloaderCodeSettingKey:                  "",     // DavyFlix: app downloads
+	DavyFlixTVShortURLSettingKey:                      "",     // DavyFlix: app downloads
 	"clientip.trusted_proxies":                        "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, ::1/128",
 	"theme.catalog_url":                               DefaultThemeCatalogURL,
 	DirectConnectionsEnabledSettingKey:                "false",
@@ -987,6 +989,10 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return normalizeAdminInt(key, value, PasswordMinLengthFloor, PasswordMinLengthCeiling)
 	case BackupKeepSettingKey:
 		return normalizeAdminInt(key, value, MinBackupKeep, MaxBackupKeep)
+	case DavyFlixDownloaderCodeSettingKey: // DavyFlix: app downloads (davyflix_apps_settings.go)
+		return normalizeDavyFlixDownloaderCode(key, value)
+	case DavyFlixTVShortURLSettingKey: // DavyFlix: app downloads (davyflix_apps_settings.go)
+		return normalizeDavyFlixShortURL(key, value)
 	case "branding.davyflix_holiday_theme": // DavyFlix: holiday themes (internal/branding/davyflix_holiday.go)
 		return normalizeAdminEnum(key, value, "auto", "off", "christmas", "new-year", "halloween")
 	case BackupDestinationSettingKey:

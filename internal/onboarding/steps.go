@@ -110,11 +110,14 @@ var tourSteps = []Step{
 		ID:           StepIDApps,
 		Kind:         KindFeatureCard,
 		Title:        "Take DavyFlix with you",
-		Body:         "DavyFlix has native apps for iPhone, iPad, Apple TV, Android, and Android TV. Sign in with this same email address and your profile, Watchlist, and watch progress follow you to every screen.",
+		Body:         "DavyFlix has its own apps for Android phones and tablets and for Android TV (NVIDIA Shield, Google TV): download them below. Sign in with this same email address and your profile, Watchlist, and watch progress follow you to every screen.",
 		Illustration: StepIDApps,
+		// DavyFlix: the Android apps are DavyFlix's own APKs, not Silo's Play
+		// Store listing. The web client draws their download cards on this
+		// step (web/src/davyflix/apps/); the short routes /app and /tv on this
+		// server always serve the newest release (internal/davyflixapps).
 		Links: []StepLink{
 			{Label: "iPhone & Apple TV", URL: "https://testflight.apple.com/join/XZy8cu5q"},
-			{Label: "Android & Android TV", URL: "https://play.google.com/store/apps/details?id=org.siloserver.silo"},
 		},
 		webOnly: true,
 	},

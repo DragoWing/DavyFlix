@@ -8367,6 +8367,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/davyflix/apps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the newest DavyFlix Android apps (DavyFlix). */
+    get: operations["getDavyFlixApps"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/davyflix/holiday-theme": {
     parameters: {
       query?: never;
@@ -27863,6 +27880,30 @@ export interface components {
       poster_url?: string;
       /** @description Stored episode title-card reference; absent when the item has no title card; not validated as a URI */
       still_url?: string;
+    };
+    DavyFlixAppAsset: {
+      name: string;
+      /**
+       * Format: int64
+       * @description Size in bytes.
+       */
+      size: number;
+      /** @description Direct GitHub download URL. */
+      url: string;
+    };
+    DavyFlixApps: {
+      /** @description False while GitHub could not be read; the short routes still work. */
+      available: boolean;
+      /** @description Optional Downloader app code for the TV APK, set by the administrator. */
+      downloader_code?: string;
+      phone?: components["schemas"]["DavyFlixAppAsset"];
+      /** Format: date-time */
+      published_at?: string;
+      release_url?: string;
+      tv?: components["schemas"]["DavyFlixAppAsset"];
+      /** @description Optional short link to the TV APK, set by the administrator. */
+      tv_short_url?: string;
+      version?: string;
     };
     DavyFlixHolidayTheme: {
       /**
@@ -113300,6 +113341,71 @@ export interface operations {
       };
       /** @description Too Many Requests */
       429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getDavyFlixApps: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DavyFlixApps"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown;
         };

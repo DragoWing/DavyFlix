@@ -411,6 +411,23 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`data-davyflix-holiday`), warme start in `themeBoot.js`.
 - De Android-apps lezen hetzelfde endpoint; houd vensters en kleuren gelijk.
 
+## Android-apps downloaden (DavyFlix-afwijking)
+
+- De webapp verwijst niet naar Silo in de Google Play Store maar naar de eigen APK's uit de GitHub-releases van
+  DragoWing/DavyFlix-Android. `internal/davyflixapps` leest `releases/latest` (10 minuten cache, bij een fout het
+  laatste goede antwoord) en kiest per app `DavyFlix-<phone|tv>-<versie>.apk`, anders `DavyFlix-<phone|tv>.apk`.
+- Korte routes op de hoofdlistener (`cmd/silo/root_handler.go`): `/app` en `/download/phone` (telefoon), `/tv` en
+  `/download/tv` (Android TV). Ze sturen met een 302 naar de nieuwste APK, dus `<server>/tv` werkt ook in de
+  Downloader-app. Kan GitHub niet gelezen worden, dan gaan ze naar `releases/latest/download/DavyFlix-<app>.apk`.
+  Geen serveradres in de code: de web-UI toont de routes op de host waarop hij geopend is.
+- `GET /api/v2/davyflix/apps` (publiek, `internal/apiv2/davyflix_apps.go`): versie, grootte en de optionele
+  Downloader-code en korte link uit Admin → Algemeen → DavyFlix-apps (`branding.davyflix_downloader_code`,
+  `branding.davyflix_tv_short_url`, `internal/config/davyflix_apps_settings.go`).
+- Web: `web/src/davyflix/apps/` (twee downloadkaarten met Downloader-instructie en QR-code). Plekken: de tourstap
+  "apps" (`TourHost`), `HouseholdSetup` en het account-aangemaakt-scherm van `InviteClaim`, de pagina `/apps` via
+  "Apps downloaden" in het gebruikersmenu (`AppSidebar`) en de publieke pagina `/download`. Gemarkeerd met
+  `// DavyFlix`. De tourstap in `internal/onboarding/steps.go` heeft geen Play Store-link meer.
+
 ## Upstream bijhouden
 
 - Open nooit een pull request naar kipsilabs/vio (of Silo-Server); push en PR alleen naar

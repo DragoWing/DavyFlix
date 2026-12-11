@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/davyflixapps"
 	"github.com/Silo-Server/silo-server/internal/server"
 )
 
@@ -45,6 +46,15 @@ func newRootMux(apiRouter http.Handler) *http.ServeMux {
 	// fall through to the SPA shell and look like a successful scrape.
 	mux.Handle("/metrics", http.NotFoundHandler())
 	mux.Handle("/api/", apiRouter)
+	// DavyFlix: short download routes for the Android apps
+	// (internal/davyflixapps). They redirect to the newest APK on GitHub,
+	// so <server>/tv works in the Downloader app on Android TV.
+	phone := davyflixapps.Default.RedirectHandler(davyflixapps.KindPhone)
+	tv := davyflixapps.Default.RedirectHandler(davyflixapps.KindTV)
+	mux.Handle("/app", phone)
+	mux.Handle("/download/phone", phone)
+	mux.Handle("/tv", tv)
+	mux.Handle("/download/tv", tv)
 	mux.Handle("/", server.FrontendHandler())
 	return mux
 }
