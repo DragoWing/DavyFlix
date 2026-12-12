@@ -266,7 +266,7 @@ var restoredFlagColumns = map[string]string{
 	"issue_settings.id":                                       whyKey,
 	"issue_tracker_connections.last_check_ok":                 "the last connection test's result",
 	"issue_tracker_connections.relays_messages":               "what the tracker's plugin last declared",
-	"media_issues.tracker_generation_rebase":                  "whether status changes wait for the tracker's newer ones",
+	"media_issues.tracker_generation_rebase":                  "set by a restore so status changes wait for the tracker's newer ones",
 	"media_issues.filing_held":                                "whether the tracker held the last create for an administrator's check",
 	"media_issues.tracker_create_attempted":                   "whether a tracker may hold a copy, which keeps the issue from being dropped",
 	"series_root_match_queue.lease_forced_rerun":              whyQueue,

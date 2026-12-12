@@ -11813,6 +11813,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "ratings_imported": {
+            "description": "Movie and show ratings the run added; a title the profile had already rated keeps its rating",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "skipped": {
             "examples": [
               0
@@ -11898,6 +11906,7 @@
           "history_created",
           "watchlist_added",
           "favorites_imported",
+          "ratings_imported",
           "skipped",
           "warnings",
           "unmatched_samples",
@@ -11909,7 +11918,7 @@
         "additionalProperties": false,
         "properties": {
           "lookback_hours": {
-            "description": "Import only items last played within this many hours before the run is queued. Resume positions and favorites are still read in full. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import.",
+            "description": "Import only items last played within this many hours before the run is queued. Resume positions, favorites, and liked items (rated 6.5 or more) are still read in full, and every item read brings its rating. Only the read that finds the other movies and shows rated below 6.5 is skipped; a full import brings those in. Silo keeps movie and show ratings only. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import.",
             "examples": [
               72
             ],
@@ -40166,6 +40175,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "ratings_imported": {
+            "description": "Movie and show ratings the run added; a title the profile had already rated keeps its rating",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "skipped": {
             "examples": [
               0
@@ -40251,6 +40268,7 @@
           "history_created",
           "watchlist_added",
           "favorites_imported",
+          "ratings_imported",
           "skipped",
           "warnings",
           "unmatched_samples",
@@ -259840,8 +259858,19 @@
           "source_video_codec": {
             "type": "string"
           },
+          "source_video_height": {
+            "format": "int64",
+            "type": "integer"
+          },
           "source_video_profile": {
             "type": "string"
+          },
+          "source_video_progressive": {
+            "type": "boolean"
+          },
+          "source_video_width": {
+            "format": "int64",
+            "type": "integer"
           },
           "start_segment_number": {
             "format": "int64",

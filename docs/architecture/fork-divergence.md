@@ -56,14 +56,19 @@ that before it ships.
 
 ### Upstream work deliberately not adopted
 
+These were parked when a merge-time decision had to be made. The adoption
+program above brings them back in scope: the candidate planner and the
+copy-group rework are E4 and E8, signed node sources and per-node keys are E5,
+the UDP direct-connections path is E8, and the start-ready pipeline and TrueHD
+remux are E4. The notes below record why the fork did not take them in a merge,
+not a permanent refusal.
+
 - The candidate-list V3 planner rework (#3946/#3948) is not carried: the fork keeps
   `internal/playback/plan_v3.go`. Files it introduced (`candidate_planner_v3.go`,
   `candidate_routes_v3.go`, `candidate_video_v3.go`, `plan_refusal_v3.go`) are not
   in the tree. Portable pieces that were kept: the remux range-refusal helper and
   transport feature, the HLS copied-AAC (`aac_adtstoasc`) path, and the detached
   terminal-scrobble helpers.
-- The Jellyfin compat admin-end hook (#3969) is deferred: stopping a native
-  session does not yet end the Jellyfin play attached to it.
 - Upstream-added tests whose subject the fork does not implement were dropped;
   tests for surfaces upstream retired with `/api/v1` were removed with them.
 - Signed node source grants, per-node keys and light transcode nodes are
@@ -113,6 +118,43 @@ that before it ships.
   client, so seasons whose artwork is an absolute provider URL render without
   it. Carrying the field through needs a contract addition, not a local mapper
   edit.
+
+## Upstream adoption program (:edge)
+
+Upstream work is no longer parked: everything upstream ships is adopted, either
+wired into the fork's shape or synced into the fork's version of a file when the
+two conflict. Vio stays virtual-library-first and keeps working traditional
+libraries, so a port is only done when both paths work on the adopted code.
+
+The integration lane is the `edge` branch: grouped ports merge there, CI runs on
+every push, and the image workflow publishes `:edge` alongside the commit SHA.
+`main` keeps `:dev`, `:latest` and `build-N`, and only receives what a matrix
+run has validated. Promotion is a merge of `edge` into `main`, never a direct
+push of an unvalidated group.
+
+Each group is one or more pull requests against `edge`, gated by CI and by the
+playback matrix before it merges. The group boundaries exist so a failure can
+be attributed and reverted; they are not a licence to defer.
+
+| Group | Surface | Upstream work it carries | Fork assets the port must keep |
+| --- | --- | --- | --- |
+| E1 | Lane | `edge` branch, `:edge` image, CI trigger, invariant pin, promotion checklist | `:dev`/`:latest`/`build-N` stay on `main` |
+| E2 | API and web generation | `internal/api/handlers`, `internal/apiv2`, `contracts/`, `web/`, catalog reads, jellycompat parity | The 321-file virtual-library surface, `season_source` requests, collections defaults, Vio client identity headers, jellycompat virtual playback wiring |
+| E3 | Artwork and avatars | `#5928` artwork link lifetime, `#6026` Jellyfin image cache, `#6031` versioned avatars, storage sweep | Fork artwork sweep fix (`#5916`), local-art rule, per-slot locks |
+| E4 | Playback engine | Session rework (`#5269` and the 15 stacked PRs), admin insights and history, start-ready pipeline, TrueHD remux (`#5502`), copy groups (`#1770`/`#4400`/`#4434`/`#2515`) | Vio ladder/HEVC/output-check planner, virtual playback dispatch and relay, MULTi audio selection, subtitle font extraction, copy seek anchors |
+| E5 | Node runtime | Thin nodes and admission (`#5446`/`#4504`), signed node sources and loopback relay (`#4337`/`#4338`), per-node worker keys | `CatalogPathAuthorizer`, `virtual://` dispatch, shared-secret fallback until keys exist on every node |
+| E6 | Audiobookshelf | ABS 2.38 (`#5802`), socket.io v3 from `#6025`, `#6033` test removal | The fork's single-process `abssocket` until the endpoint is ported |
+| E7 | Scanner and ingest | Scanner probe and subtitle-disposition changes, downloads progressive fields, episode order and custom seasons backend wiring | Virtual sources, ingest classification, probe bounds |
+| E8 | Feature surfaces | Media issues routes, episode-order and custom-seasons admin API, MDBList browser, collection episode cards, per-dynamic-range subtitle brightness (`#5994`), ChatGPT listing (`#6032`), UDP direct-connections client (`#5469`), candidate-list planner (`#3946`/`#3948`) | Virtual library settings and collection defaults |
+
+E2 comes first because E3, E4's HTTP surface, E7's endpoints and every E8
+feature are wired through the handler and v2 generation it replaces. E4 and E5
+can start on the engine side while E2 is in review, and E6 is independent
+enough to run in parallel. Group status is tracked in the pull requests against
+`edge`; this table records the boundary, not a schedule.
+
+The per-sync sections below stay as the historical record of what each merge
+window kept. Their deferral notes now name the group that adopts the work.
 
 ## Merge procedure
 
@@ -167,7 +209,8 @@ that before it ships.
 
 The 2026-11-27 sync merges upstream's non-playback work and keeps the fork's
 playback engine. Upstream's playback/session rework is **not adopted at this
-base**; it is deferred as a project, not dropped by accident.
+base**; it is deferred as a project, not dropped by accident. The adoption
+program above now owns it (E4, E5 and E8).
 
 Deferred upstream projects:
 
@@ -260,8 +303,12 @@ generation:
   `EpisodeProviderNumberSQL`, `SpanningFilesSQL`, `EpisodeNamedByFileSQL`.
 - `internal/catalog/episode_lookup_upstream.go`: `RefreshSeriesAirDates`,
   `GetBySeriesAndFileNumber`, `GetBySeriesAndProviderNumber`.
-- `internal/catalog/reattribute/move_pairs.go`, and
-  `CreateFolderInput.EpisodeOrderProvider` in `folder_repo.go`.
+- `CreateFolderInput.EpisodeOrderProvider` in `folder_repo.go`. The
+  `MovePairs` helper was ported into `internal/catalog/reattribute/move_pairs.go`
+  and stays there; the 2026-12-09 second window brings only upstream's
+  `HasUserStateSQL` into `reattribute.go`, because the ported `MovePairs` is
+  behavior-identical and keeping it avoids deleting a Go file on a
+  metadata-only branch, which forces the lint job into whole-tree analysis.
 - The fork's MDBList client is kept; upstream rewrote it for the
   personal-collections stack. `mdblist.AccountList` and
   `collectionutil.MDBListMaxEntries` are ported so the adopted watch-sync code
@@ -417,34 +464,22 @@ behaviour:
   `-filter_threads` and the #5949 tonemapx chain) but kept the code that
   produces the arguments without them.
 
-## Silo FFmpeg (upstream #5972, ported onto the fork's engine)
+## Silo FFmpeg (upstream #5972, kipsilabs/vio's port)
 
 The image ships Silo FFmpeg (`github.com/Silo-Server/silo-ffmpeg`, pinned release
 tarball with SHA-256) under `/opt/silo-ffmpeg` instead of the `jellyfin-ffmpeg8`
-package, exactly as upstream's `Dockerfile` does. Upstream's playback changes sit
-on its deferred engine, so the port re-derives them on the fork's code:
+package. DavyFlix first ported upstream #5972 itself; kipsilabs/vio then ported it
+onto the same engine (`1dede122f`, `ac56a70dc`), and the 2026-12-12 sync adopted
+vio's version of `internal/tonemap`, `internal/mediasample` and the playback
+executor (`transcode.go`, `gpudetect.go`, `prepare_file.go`, `remux.go`) so later
+syncs stay clean. The DavyFlix-only `silo_ffmpeg.go` and `probe_candidates.go` are
+gone. What DavyFlix still adds:
 
-- `internal/tonemap`: Silo filters (`silo_tonemap`, `silo_tonemap_opencl`,
-  `silo_tonemap_cuda`, `silo_tonemap_vt`) are probed first and the Jellyfin/stock
-  filters stay as fallbacks (`softwareFilterCandidates`,
-  `hardwareFilterCandidates`, `betterProbeCandidate`). Silo stages always carry an
-  explicit `apply_dovi` (1 only for `SourceDolbyVision`), which keeps the fork's
-  Dolby Vision rule. A height fuses the downscale into the tone-map pass.
-- `internal/playback`: with a Silo filter the tone map and downscale run in one
-  step on QSV/VAAPI (OpenCL), NVENC (CUDA), VideoToolbox and CPU. The legacy
-  filters keep the fork's graphs, including the QSV `vpp_qsv` tail and the opt-in
-  VPP tone map. Text subtitle burn-in composites on the GPU with
-  `silo_subtitles_cuda`/`silo_subtitles_vt` after a one-frame probe
-  (`silo_ffmpeg.go`); Intel keeps CPU libass, because Silo FFmpeg has no
-  OpenCL/VAAPI subtitle filter. Upstream's per-generation `gpuCompositeFailed`
-  retry is not ported; the automatic pipeline's mixed stage (CPU decode) is never
-  GPU-subtitle eligible, so a failed start lands on CPU subtitles. Upstream's
-  VideoToolbox GPU subtitles for progressive 8-bit SDR sources are left out
-  because the fork does not track progressive scan.
-- `internal/mediasample`: images prefer the Silo filters (upstream's change).
-- FFmpeg discovery prefers `/opt/silo-ffmpeg/bin/ffmpeg`; the image also links
-  `/usr/lib/jellyfin-ffmpeg/ffmpeg` and `ffprobe` to Silo FFmpeg, so a server or
-  transcode node with the old path stored in `playback.ffmpeg_path` keeps working.
+- The image links `/usr/lib/jellyfin-ffmpeg/ffmpeg` and `ffprobe` to Silo FFmpeg,
+  so a server or transcode node with the old path stored in `playback.ffmpeg_path`
+  keeps working (`Dockerfile`).
+- The light-node start request carries `PlaybackSessionID` and `MediaFileID` next
+  to vio's source fields (`prepareRemote` in `internal/api/handlers/playback_v3.go`).
 
 ## DavyFlix: departed virtual titles keep their streams
 
@@ -457,3 +492,72 @@ Upstream tests in `internal/catalog` run with the keep switched off; the
 DavyFlix test switches it on. Plugin settings read manifests through the
 plugin archive cache rather than the recorded install path.
 
+
+## 2026-12-09 sync: adopted and deferred
+
+Upstream `76be4b251` (7 commits after `b121178c`) is merged selectively.
+
+Adopted:
+
+- `#5916`: the artwork storage sweep keeps artwork that is being re-cached.
+- `#6025`: the shunpike v0.2.0 engine, peerhttp3 transport and direct-connection
+  tests. `cmd/silo/main.go` now registers an API replica presence and uses a
+  deadline Redis client for the engine lease; the fork's virtual-library wiring
+  in the same file is kept.
+
+Kept on the fork, therefore deferred with their surfaces:
+
+- `#6025`'s socket.io v3 migration and `#6033`'s abssocket test removal: the fork
+  keeps its custom single-process `internal/audiobooks/abssocket` on socket.io
+  v2, which is part of the deferred Audiobookshelf 2.38 rework (`#5802`). The
+  `internal/compat/zishang520-webtransport-go` module and the v2 dependency
+  stay until that endpoint is ported.
+- `#5994` (per-dynamic-range subtitle brightness): the settings contract, key
+  and web surface move with the deferred web layer.
+- `#5928` (artwork link lifetime and long cache headers) and `#6026` (Jellyfin
+  image caching): the handler, apiv2, jellycompat and artwork-serve surface is
+  deferred.
+- `#6032` (ChatGPT provider listing): the web surface is deferred.
+
+The merge commit records upstream as its second parent, so these commits are
+ancestors but their changes are not in the tree. Re-adopting one means porting
+it on top of the fork handler/web layer, not merging upstream again. The
+focused verification for this window: `go build ./...` in the vips image, the
+`internal/directconn`, `internal/metadata` and `internal/audiobooks/abssocket`
+suites, and `scripts/check-fork-invariants.sh`.
+
+### 2026-12-09 second window
+
+Upstream `82d2a3b42` (5 commits after `76be4b251`) is merged selectively.
+
+Adopted:
+
+- `#6038`: an Identify that corrects a match starts its merge and artwork pass
+  from the stored item without the previous match's unlocked provider artwork,
+  and clears the previous title's localized text and artwork inside the
+  identity transaction.
+- `#6040`: an Identify prepares the request again before each later language
+  pass, so a pass reads the corrected provider IDs instead of writing the
+  previous match's IDs back.
+- `#6041`: a correction that re-anchors a series deletes the previous show's
+  unlinked episodes and prunes the seasons they empty, and clears the previous
+  show's text, IDs, ratings, numbering, provider artwork and localizations
+  inside the identity transaction. This also brings upstream's
+  `HasUserStateSQL` into `internal/catalog/reattribute`; `MovePairs` stays in
+  the fork's ported `move_pairs.go` (see the 2026-11-30 section).
+- `#6044`: the `8.1.3-silo4` FFmpeg tarball pin in both Dockerfiles.
+
+Deferred:
+
+- `#6031` (versioned avatar uploads and long cache headers): the avatar
+  handlers, profile settings sync, router, `/api/v2` contract and artwork cache
+  sit on the deferred handler/apiv2/web surface, alongside the long cache
+  headers deferred with `#5928` and `#6026`.
+
+The metadata fixes build on the artwork slot-lock refactor adopted on
+2026-12-03 and applied without changing the fork's local-art rule. Verification
+for this window: `go build ./...` in the vips image, the `internal/metadata`,
+`internal/catalog` and `internal/catalog/reattribute` suites, and
+`scripts/check-fork-invariants.sh` (its whole-tree gofmt gate still reports the
+pre-existing `internal/playback/session.go`, which main already ships and CI's
+lint accepts).

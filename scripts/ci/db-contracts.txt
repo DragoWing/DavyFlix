@@ -86,6 +86,8 @@
 ./internal/catalogseed TestSeedCarriesSeasonEpisodeLocksDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
 ./internal/metadata TestIdentify_SeasonEpisodeLocksClearOnEveryCorrectionPath
+./internal/metadata TestIdentify_DifferentShowDropsThePreviousShowsChildren
+./internal/metadata TestIdentify_DifferentShowKeepsChildArtworkUnderTheImagesLock
 ./internal/metadata TestResetToProvider_SeasonAndEpisodeRows
 ./internal/metadata TestResetToProvider_ItemRowClearsStoredLocks
 ./internal/metadata TestResetToProvider_DoesNotFollowARebind
@@ -109,6 +111,7 @@
 # re-anchors only inside their libraries.
 ./internal/catalog TestCuratedProviderIDEditsStayInCurationScopeDB
 ./internal/metadata TestCuratorRefreshReanchorStaysInScopePostgres
+./internal/metadata TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres
 
 # A corrected match empties an item's localized text, keeping locks and manual translations.
 ./internal/catalog TestClearMatchTextDB
@@ -566,6 +569,9 @@
 ./internal/metadata TestArtworkRevisionGCDormantSweep
 ./internal/metadata TestArtworkRevisionGCDormantSweepCycles
 ./internal/metadata TestArtworkRevisionGCDormantCycleEndsWhileRowsArrive
+# The artwork storage sweep holds revision rows while it deletes, so a re-cache
+# of the same artwork waits and uploads it again instead of reusing doomed objects.
+./internal/metadata TestArtworkSweepDeletionSerializesWithRecachingDB
 
 # Persisted notification, request, marker and preview contracts.
 ./internal/markers TestPopulationSyncResumesAfterQuotaAcrossRuns
@@ -1148,6 +1154,11 @@
 ./internal/historyimport TestStaleSweepRequeuesOnlyRunsThatCanContinue
 ./internal/historyimport TestOnlyOneLargeImportSlot
 
+# A history import adds the source's movie and series ratings only where the
+# profile has none, persists their count on the run, and reports episode
+# ratings in one warning.
+./internal/historyimport TestImportedRatingsKeepSiloRatingsPostgres
+
 # Buffering quality: a learned limit expires after seven days, a reset keeps the
 # probe and plan summary, rows go with the device's last registration (in either
 # user store, also when two deletions race) and after 30 days without an
@@ -1384,6 +1395,7 @@
 ./internal/backup TestCustomPoliciesComeFromTheLiveServerDB
 ./internal/backup TestCarryMatchesAProfileWithinItsAccountDB
 ./internal/backup TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB
+./internal/backup TestServerCollectionAuthorityDB
 ./internal/backup TestFullRestoreKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreOfAnotherDeploymentKeepsItsAccountIDSequenceDB

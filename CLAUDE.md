@@ -373,7 +373,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De probe kiest eerst de Silo-filters (`silo_tonemap`, `_opencl`, `_cuda`, `_vt`): HDR tone mapping
   en verkleinen in één stap; de Jellyfin-filters blijven de terugval. Tekstondertitels worden op
   NVIDIA en Apple op de GPU ingebrand (`silo_subtitles_cuda`/`_vt`); Intel QSV/VAAPI houdt libass.
-- Details en wat niet is overgenomen: "Silo FFmpeg" in `docs/architecture/fork-divergence.md`.
+- De code is sinds de sync van 12 december 2026 de port van kipsilabs/vio (`internal/tonemap`,
+  `internal/mediasample`, `internal/playback/transcode.go`/`gpudetect.go`); onze eigen eerdere port is
+  vervangen. Eigen toevoegingen: de jellyfin-ffmpeg-links in `Dockerfile` en `PlaybackSessionID`/`MediaFileID`
+  in de node-startaanvraag. Details: "Silo FFmpeg" in `docs/architecture/fork-divergence.md`.
   Nieuwe Silo FFmpeg-versie: werk `SILO_FFMPEG_VERSION` en beide SHA-256's bij (zelfde waarden als
   upstream).
 
