@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useLocation } from "react-router";
 
+import { useHolidayMotion } from "./holidayMotion";
 import type { DavyFlixHolidayId } from "./holidays";
 
 /**
@@ -15,22 +16,36 @@ import type { DavyFlixHolidayId } from "./holidays";
  * focus, and `aria-hidden`. It is not drawn while video plays (the player and
  * Live TV routes, or anything in fullscreen), for reduced motion, or for a
  * hidden tab.
+ *
+ * How much is drawn follows the per-device "Feestdag-animaties" choice
+ * (holidayMotion.ts): full keeps moving while scrolling; light draws 12 plain
+ * dots without glow that pause while the page scrolls or keys are pressed,
+ * and while a dialog is open; off draws nothing.
  */
 export function HolidayEffects({ holiday }: { holiday: DavyFlixHolidayId | null }) {
   const { pathname } = useLocation();
   const fullscreen = useFullscreen();
   const reducedMotion = useReducedMotion();
+  const motion = useHolidayMotion();
   const videoRoute = pathname.startsWith("/watch") || pathname.startsWith("/live-tv");
 
-  if (!holiday || videoRoute || fullscreen || reducedMotion) return null;
-  return <HolidayParticles holiday={holiday} />;
+  if (!holiday || videoRoute || fullscreen || reducedMotion || motion === "off") return null;
+  return <HolidayParticles holiday={holiday} light={motion === "light"} />;
 }
 
-function HolidayParticles({ holiday }: { holiday: DavyFlixHolidayId }) {
+function HolidayParticles({ holiday, light }: { holiday: DavyFlixHolidayId; light: boolean }) {
   const narrow = typeof window !== "undefined" && window.innerWidth < 768;
-  const particles = useMemo(() => buildParticles(holiday, narrow), [holiday, narrow]);
+  const particles = useMemo(() => buildParticles(holiday, narrow, light), [holiday, narrow, light]);
+  const layer = useRef<HTMLDivElement>(null);
+  usePauseWhileInput(layer, light);
   return (
-    <div className="davyflix-holiday-fx" data-holiday={holiday} aria-hidden="true">
+    <div
+      ref={layer}
+      className="davyflix-holiday-fx"
+      data-holiday={holiday}
+      data-motion={light ? "light" : "full"}
+      aria-hidden="true"
+    >
       {particles.map(({ kind, style }, index) => (
         <span key={index} className="davyflix-holiday-particle" data-kind={kind} style={style}>
           {kind === "bat" ? <span className="davyflix-holiday-wings" /> : null}
@@ -40,7 +55,7 @@ function HolidayParticles({ holiday }: { holiday: DavyFlixHolidayId }) {
   );
 }
 
-type ParticleKind = "snow" | "star" | "glitter" | "bat" | "ember";
+type ParticleKind = "snow" | "star" | "glitter" | "bat" | "ember" | "dot";
 
 interface ParticleSpec {
   kind: ParticleKind;
@@ -68,6 +83,13 @@ const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   ],
 };
 
+/** The light mode: 12 plain dots without glow (falling, or rising at Halloween). */
+const LIGHT_SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
+  christmas: [{ kind: "dot", count: 12, size: [3, 6], duration: [16, 28] }],
+  "new-year": [{ kind: "dot", count: 12, size: [2.5, 4.5], duration: [16, 28] }],
+  halloween: [{ kind: "ember", count: 12, size: [2.5, 4.5], duration: [16, 30] }],
+};
+
 /** A small seeded generator, so the layout is the same on every render. */
 function seeded(seed: number) {
   let value = seed;
@@ -80,10 +102,11 @@ function seeded(seed: number) {
 function buildParticles(
   holiday: DavyFlixHolidayId,
   narrow: boolean,
+  light: boolean,
 ): { kind: ParticleKind; style: CSSProperties }[] {
   const random = seeded(holiday.length * 7919);
   const between = ([low, high]: [number, number]) => low + random() * (high - low);
-  return SPECS[holiday].flatMap((spec) => {
+  return (light ? LIGHT_SPECS : SPECS)[holiday].flatMap((spec) => {
     const total = narrow ? Math.max(1, Math.round(spec.count / 2)) : spec.count;
     return Array.from({ length: total }, () => {
       const duration = between(spec.duration);
@@ -104,6 +127,34 @@ function buildParticles(
       return { kind: spec.kind, style };
     });
   });
+}
+
+const RESUME_AFTER_INPUT_MS = 900;
+
+/**
+ * Light mode: pauses the CSS animations while the page scrolls or keys are
+ * pressed (TV remotes send arrow keys), and resumes once input has been still
+ * for a moment. Toggles one attribute on the layer, so React never re-renders.
+ */
+function usePauseWhileInput(layer: RefObject<HTMLDivElement | null>, enabled: boolean) {
+  useEffect(() => {
+    const element = layer.current;
+    if (!enabled || !element) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onInput = () => {
+      if (!element.hasAttribute("data-paused")) element.setAttribute("data-paused", "");
+      clearTimeout(timer);
+      timer = setTimeout(() => element.removeAttribute("data-paused"), RESUME_AFTER_INPUT_MS);
+    };
+    const options = { capture: true, passive: true } as const;
+    const events = ["scroll", "wheel", "keydown", "touchmove"] as const;
+    events.forEach((name) => window.addEventListener(name, onInput, options));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, onInput, options));
+      element.removeAttribute("data-paused");
+    };
+  }, [layer, enabled]);
 }
 
 function useFullscreen(): boolean {

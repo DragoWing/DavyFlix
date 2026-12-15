@@ -412,6 +412,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `pointer-events: none`, niet op `/watch`, `/live-tv`, fullscreen of bij reduced motion),
   `HolidayThemeAdminField` (in `AppearanceSettings.tsx`), kleuren in `davyflix-themes.css`
   (`data-davyflix-holiday`), warme start in `themeBoot.js`.
+- Feestdag-animaties per apparaat (`web/src/davyflix/theme/holidayMotion.ts`, localStorage, keuze onder de
+  themakaarten in Instellingen → Interface): `full`, `light` of `off`; de kleuren blijven altijd. Standaard `light`
+  in tv-browsers en op zwakke apparaten (`deviceMemory` ≤ 2 of ≤ 2 cores), anders `full`. `full` blijft bewegen
+  tijdens het scrollen. `light`: 12 stipjes zonder gloed, gepauzeerd tijdens scrollen of toetsen (`data-paused`) en
+  zolang er een dialoog open is. Zelfde modi als de Android-apps (`DavyFlixHolidayMotion`).
 - De Android-apps lezen hetzelfde endpoint; houd vensters en kleuren gelijk.
 
 ## Android-apps downloaden (DavyFlix-afwijking)
