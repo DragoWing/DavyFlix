@@ -83,9 +83,12 @@ const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   ],
 };
 
-/** The light mode: 12 plain dots without glow (falling, or rising at Halloween). */
+/**
+ * The light mode: 12 particles without glow. Christmas keeps real snowflakes
+ * (one cached SVG texture, without turning); the other holidays use plain dots.
+ */
 const LIGHT_SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
-  christmas: [{ kind: "dot", count: 12, size: [3, 6], duration: [16, 28] }],
+  christmas: [{ kind: "snow", count: 12, size: [8, 14], duration: [16, 28] }],
   "new-year": [{ kind: "dot", count: 12, size: [2.5, 4.5], duration: [16, 28] }],
   halloween: [{ kind: "ember", count: 12, size: [2.5, 4.5], duration: [16, 30] }],
 };
@@ -116,7 +119,9 @@ function buildParticles(
         "--size": `${between(spec.size).toFixed(1)}px`,
         "--drift": `${((random() - 0.5) * 12).toFixed(1)}vw`,
         "--peak": (0.35 + random() * 0.5).toFixed(2),
-        "--spin": `${Math.round((random() < 0.5 ? -1 : 1) * (90 + random() * 180))}deg`,
+        "--spin": light
+          ? "0deg"
+          : `${Math.round((random() < 0.5 ? -1 : 1) * (90 + random() * 180))}deg`,
         "--flap": `${(0.28 + random() * 0.18).toFixed(2)}s`,
         "--dir": random() < 0.5 ? "1" : "-1",
         animationDuration: `${duration.toFixed(1)}s`,
