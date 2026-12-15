@@ -624,6 +624,27 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   }
 }
 
+/* Light mode (TVs, low-end devices): plain dots, no glow, paused while
+   scrolling, pressing keys (data-paused) or while a dialog is open. */
+.davyflix-holiday-particle[data-kind="dot"] {
+  background: #fff;
+  animation-name: davyflix-snow;
+  --spin: 0deg;
+}
+.davyflix-holiday-fx[data-holiday="new-year"] .davyflix-holiday-particle[data-kind="dot"] {
+  background: #f3d58a;
+}
+.davyflix-holiday-fx[data-motion="light"] .davyflix-holiday-particle {
+  box-shadow: none;
+  will-change: auto;
+}
+.davyflix-holiday-fx[data-motion="light"][data-paused] .davyflix-holiday-particle,
+body:has([role="dialog"], [role="alertdialog"])
+  .davyflix-holiday-fx[data-motion="light"]
+  .davyflix-holiday-particle {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .davyflix-holiday-fx {
     display: none;

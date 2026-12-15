@@ -4,6 +4,12 @@ import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { useAppLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import {
+  HOLIDAY_MOTIONS,
+  recommendedHolidayMotion,
+  setHolidayMotion,
+  useHolidayMotion,
+} from "./holidayMotion";
 import { DAVYFLIX_HOLIDAYS } from "./holidays";
 import { useActiveHoliday } from "./useActiveHoliday";
 import { useDavyFlixTheme } from "./useDavyFlixTheme";
@@ -107,7 +113,61 @@ export function ThemePicker() {
           );
         })}
       </div>
+      <HolidayMotionPicker dutch={dutch} />
     </SettingsGroup>
+  );
+}
+
+/**
+ * "Feestdag-animaties" for this device: full, light or off. The holiday
+ * colours stay in every mode (see holidayMotion.ts).
+ */
+function HolidayMotionPicker({ dutch }: { dutch: boolean }) {
+  const motion = useHolidayMotion();
+  const recommended = HOLIDAY_MOTIONS.find((option) => option.id === recommendedHolidayMotion());
+  return (
+    <div className="mt-6">
+      <h4 className="text-foreground text-sm font-semibold">
+        {dutch ? "Feestdag-animaties" : "Holiday animations"}
+      </h4>
+      <p className="text-muted-foreground mb-3 text-[13px] leading-relaxed">
+        {dutch
+          ? `Sneeuw, sterretjes en vleermuisjes tijdens de feestdagen. Geldt alleen voor dit apparaat; aanbevolen hier: ${recommended?.label.nl}.`
+          : `Snow, stars and bats during the holidays. Applies to this device only; recommended here: ${recommended?.label.en}.`}
+      </p>
+      <div
+        role="radiogroup"
+        aria-label={dutch ? "Feestdag-animaties" : "Holiday animations"}
+        className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+      >
+        {HOLIDAY_MOTIONS.map((option) => {
+          const selected = option.id === motion;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => setHolidayMotion(option.id)}
+              className={cn(
+                "rounded-xl border px-3.5 py-2.5 text-start transition-colors",
+                "focus-visible:ring-ring focus-visible:ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                selected
+                  ? "border-primary bg-primary/10"
+                  : "border-border hover:border-foreground/25",
+              )}
+            >
+              <span className="text-foreground block text-sm font-medium">
+                {dutch ? option.label.nl : option.label.en}
+              </span>
+              <span className="text-muted-foreground block text-[12px] leading-snug">
+                {dutch ? option.description.nl : option.description.en}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
