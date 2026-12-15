@@ -48,6 +48,7 @@
     "crimson-cinema",
     "royal-amethyst",
     "amber-gold",
+    "rose-pink",
   ];
   const davyflixTheme = cached("davyflix-ui-theme");
   root.setAttribute(

@@ -10,6 +10,7 @@ export const DAVYFLIX_THEME_IDS = [
   "crimson-cinema",
   "royal-amethyst",
   "amber-gold",
+  "rose-pink",
 ] as const;
 
 export type DavyFlixThemeId = (typeof DAVYFLIX_THEME_IDS)[number];
@@ -87,6 +88,17 @@ export const DAVYFLIX_THEMES: readonly DavyFlixThemeInfo[] = [
     background: "#0E0C08",
     surface: "#17140E",
     accent: "#F5A524",
+  },
+  {
+    id: "rose-pink",
+    name: "Rose Pink",
+    description: {
+      nl: "Donker pruim met zachtroze accenten.",
+      en: "Dark plum with soft pink accents.",
+    },
+    background: "#120A0F",
+    surface: "#1B1017",
+    accent: "#EC4899",
   },
 ];
 
