@@ -1030,7 +1030,8 @@
           { "value": "midnight-blue", "label": "Midnight Blue" },
           { "value": "crimson-cinema", "label": "Crimson Cinema" },
           { "value": "royal-amethyst", "label": "Royal Amethyst" },
-          { "value": "amber-gold", "label": "Amber Gold" }
+          { "value": "amber-gold", "label": "Amber Gold" },
+          { "value": "rose-pink", "label": "Rose Pink" }
         ]
       },
       "default_value": "emerald",

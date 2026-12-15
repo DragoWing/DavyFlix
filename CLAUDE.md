@@ -383,7 +383,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 ## Thema's per profiel (DavyFlix-afwijking)
 
 - Elk profiel kiest een donker kleurthema: `emerald` (DavyFlix Emerald, standaard), `midnight-blue`,
-  `crimson-cinema`, `royal-amethyst` of `amber-gold`. Opgeslagen als settings-key `ui.davyflix_theme`
+  `crimson-cinema`, `royal-amethyst`, `amber-gold` of `rose-pink`. Opgeslagen als settings-key `ui.davyflix_theme`
   (profielscope) in `contracts/settings/v1/manifest.json`, met de gegenereerde bindings
   (`make settings-bindings`: `internal/settingskeys/keys.go`, `web/src/lib/settingsContract.ts`). De key
   staat in revisie 30 zonder revisieverhoging, zodat een nieuwe upstream-revisie gewoon samenvoegt; houd de

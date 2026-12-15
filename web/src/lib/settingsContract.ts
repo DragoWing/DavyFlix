@@ -1566,6 +1566,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
       { value: "crimson-cinema", label: "Crimson Cinema", introducedIn: 30 },
       { value: "royal-amethyst", label: "Royal Amethyst", introducedIn: 30 },
       { value: "amber-gold", label: "Amber Gold", introducedIn: 30 },
+      { value: "rose-pink", label: "Rose Pink", introducedIn: 30 },
     ],
   },
   "ui.disabled_library_ids": {
