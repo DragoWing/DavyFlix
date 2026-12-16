@@ -4961,6 +4961,11 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 			transportErr = &transportErrorV3{reason: "route_preparation_failed", message: "The selected proxy could not establish playback authority.", retryable: true}
 			proxyAuthorityFailed = true
 		}
+		// DavyFlix: a node that refuses a session otherwise falls back to the
+		// next route without a trace; say which node and why.
+		slog.WarnContext(r.Context(), "protocol v3 transcode node route failed; trying the next route",
+			"component", "noderouting", "node", logredact.SanitizeURL(nodeURL), "shape", decision.Shape.ID,
+			"session", session.ID, "reason", transportErr.reason, "message", transportErr.message, "error", transportErr.cause)
 		if releaser, ok := h.NodePlanner.(sessionReservationReleaserV3); ok {
 			releaser.ReleaseSession(session.ID)
 		}
