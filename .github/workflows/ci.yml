@@ -42,6 +42,7 @@ jobs:
     permissions:
       actions: write
       contents: read
+    # DavyFlix: upstream dropped the self_hosted input on 2026-12-16; passing
+    # an input the called workflow no longer declares fails every run at
+    # startup. GitHub-hosted runners are its default.
     uses: Silo-Server/silo-server/.github/workflows/trusted-linux-ci.yml@main
-    with:
-      self_hosted: false
