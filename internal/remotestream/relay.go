@@ -639,6 +639,9 @@ type Relay struct {
 	insecureClient *http.Client
 	sealKey        [32]byte
 	rangeCache     *relayRangeCache
+	// redirects remembers where a provider source redirected to (DavyFlix,
+	// davyflix_provider_redirects.go).
+	redirects davyflixRedirectCache
 	// readAhead bounds the aggregate read-ahead bytes queued across every
 	// active stream on this relay. See relayReadAheadBudgetBytes.
 	readAhead *readAheadBudget
@@ -866,6 +869,10 @@ func (r *Relay) register(ctx context.Context, source string, insecure bool, head
 	}
 	if err != nil {
 		return "", nil, err
+	}
+	if !reuse {
+		// DavyFlix: a fresh registration asks the provider again.
+		r.redirects.drop(sourceURL.String())
 	}
 	r.mu.Lock()
 	closed := r.closed
@@ -1180,6 +1187,7 @@ func (r *Relay) handle(w http.ResponseWriter, request *http.Request) {
 			http.NotFound(w, request)
 			return
 		}
+		request = request.WithContext(davyflixWithRelayReference(request.Context()))
 	default:
 		http.NotFound(w, request)
 		return
@@ -1407,6 +1415,10 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	}
 	var response *http.Response
 	requestSentAt := r.rangeCache.clock()
+	// DavyFlix: send the request straight to the download link this source
+	// redirected to before, instead of asking the provider (and its debrid
+	// service) again. A failure there forgets the link and asks the provider.
+	cachedTarget, useCachedTarget := r.redirects.get(source, time.Now())
 	for attempt := 0; ; attempt++ {
 		// Clone per iteration: client.Do (via redirect handling) may mutate
 		// the request URL, so retrying with the same *http.Request could
@@ -1415,7 +1427,26 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		// retried entry's age excludes the backoff sleep.
 		requestSentAt = r.rangeCache.clock()
 		attemptUpstream := upstream.Clone(request.Context())
+		viaCachedTarget := false
+		if useCachedTarget {
+			useCachedTarget = false
+			if cached, parseErr := url.Parse(cachedTarget); parseErr == nil {
+				attemptUpstream.URL = cached
+				attemptUpstream.Host = ""
+				viaCachedTarget = true
+			}
+		}
 		response, err = client.Do(attemptUpstream)
+		if viaCachedTarget && (err != nil ||
+			(response.StatusCode >= 400 && response.StatusCode != http.StatusRequestedRangeNotSatisfiable && response.StatusCode != http.StatusPreconditionFailed) ||
+			davyflixIsProviderErrorVideo(request.Context(), source, response)) {
+			if err == nil {
+				_ = response.Body.Close()
+			}
+			r.redirects.drop(source)
+			attempt--
+			continue
+		}
 		if err != nil {
 			if attempt == 0 && sleepRelayUpstreamRetry(request.Context()) {
 				continue
@@ -1487,6 +1518,15 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		}
 		return fmt.Errorf("remote stream returned HTTP %d", response.StatusCode)
 	}
+	if davyflixIsProviderErrorVideo(request.Context(), source, response) {
+		r.redirects.drop(source)
+		slog.WarnContext(request.Context(), "davyflix: relay refused a provider error video",
+			"component", "remotestream",
+			"content_key", contentKey,
+			"error_video", davyflixErrorVideoName(response))
+		return errProviderErrorVideo
+	}
+	r.davyflixRememberRedirect(source, response)
 	if isDASHManifestResponse(response, nil) {
 		return errors.New("remote DASH manifests are not supported")
 	}
