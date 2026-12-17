@@ -1,0 +1,76 @@
+package remotestream
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+// A provider playback URL asks the debrid service for a link on every GET.
+// The relay must ask once per source and reuse the link, and it must refuse a
+// provider error video instead of serving it as the film.
+func TestDavyFlixRelayProviderRedirects(t *testing.T) {
+	const source = "http://192.168.1.50:3000/api/v1/debrid/playback/abc/movie.mkv"
+	const media = "0123456789"
+
+	tests := []struct {
+		name         string
+		cdnPath      string
+		cdnStatus    int
+		contentRange string
+		wantStatus   int
+		wantProvider int32
+	}{
+		{name: "download link is reused", cdnPath: "/dl/movie.mkv", cdnStatus: http.StatusPartialContent,
+			contentRange: "bytes 0-9/4000000000", wantStatus: http.StatusPartialContent, wantProvider: 1},
+		{name: "named error video is refused", cdnPath: "/static/429.mp4", cdnStatus: http.StatusPartialContent,
+			contentRange: "bytes 0-9/20125", wantStatus: http.StatusBadGateway, wantProvider: 3},
+		{name: "tiny video is refused", cdnPath: "/v/slow_down.mp4", cdnStatus: http.StatusPartialContent,
+			contentRange: "bytes 0-9/350000", wantStatus: http.StatusBadGateway, wantProvider: 3},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var providerHits atomic.Int32
+			relay := NewRelay()
+			relay.insecureClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+				if strings.Contains(request.URL.Path, "/debrid/playback/") {
+					providerHits.Add(1)
+					return &http.Response{
+						StatusCode: http.StatusTemporaryRedirect,
+						Header:     http.Header{"Location": []string{"http://192.168.1.60:8080" + tc.cdnPath}},
+						Body:       io.NopCloser(strings.NewReader("")),
+						Request:    request,
+					}, nil
+				}
+				return &http.Response{
+					StatusCode: tc.cdnStatus,
+					Header: http.Header{
+						"Content-Type":   []string{"video/mp4"},
+						"Content-Range":  []string{tc.contentRange},
+						"Content-Length": []string{"10"},
+					},
+					Body:    io.NopCloser(strings.NewReader(media)),
+					Request: request,
+				}, nil
+			})}
+			relayURL, release, err := relay.RegisterInsecure(context.Background(), source)
+			if err != nil {
+				t.Fatalf("RegisterInsecure: %v", err)
+			}
+			defer release()
+			path := strings.TrimPrefix(relayURL, relay.baseURL)
+			for i, byteRange := range []string{"bytes=0-9", "bytes=10-19", "bytes=20-29"} {
+				got := fetchRelay(t, relay, path, http.MethodGet, byteRange)
+				if got.status != tc.wantStatus {
+					t.Fatalf("request %d: status %d, want %d (body %q)", i, got.status, tc.wantStatus, got.body)
+				}
+			}
+			if hits := providerHits.Load(); hits != tc.wantProvider {
+				t.Fatalf("provider asked %d times, want %d", hits, tc.wantProvider)
+			}
+		})
+	}
+}

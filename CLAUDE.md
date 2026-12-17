@@ -189,6 +189,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   dan probeert de server de uitwijkstreams ook eerst in de voorkeurstaal (`playback_virtual.go`, na de neutrale haak).
 - Mislukt een virtuele start toch, dan logt de server `davyflix: virtual playback start found no playable
   stream` met `cause`, `error` en de release.
+- Een AIOStreams-afspeel-URL vraagt bij elke GET de debrid-dienst om een link. De stream-relay onthoudt waar een bron
+  naartoe stuurde (20 minuten) en stuurt volgende verzoeken (ffprobe, seeks, ondertitels, AI) daar direct heen; anders
+  haalde één klik de limiet van Real-Debrid en speelde de speler de foutvideo "Too many requests". Een foutvideo van de
+  provider (`/static/429.mp4` enz., of een video onder 8 MB na een redirect) weigert de relay, zodat de start een andere
+  stream probeert (`internal/remotestream/davyflix_provider_redirects.go`, haken in `proxyWithClient`, `handle` en `register`).
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
