@@ -110,6 +110,7 @@ import { isFirefoxUserAgent } from "../utils/browser";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
 import {
   playingReleaseName,
+  namedLanguagePick,
   preferredSubtitleUpgrade,
   refinePreferredMatch,
   subtitleLanguageCode,
@@ -6442,16 +6443,20 @@ export function VideoPlayer({
       resolveVersionAudioLanguage(selectedVersion, activeAudioIndex);
 
     // DavyFlix: among equivalent tracks, prefer the one timed for this release.
+    // DavyFlix: and never an unnamed track (Subtitle 2, und).
     const match = refinePreferredMatch(
-      resolveSubtitleAutoSelect({
-        mode: effectiveMode,
-        tracks: effectiveSubtitleTracks,
-        preferredLanguage: preferredSubtitleLanguage ?? null,
-        preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
-        audioLanguage: audioLang,
-        profileLanguage: profileLanguage ?? null,
-        showForcedSubtitles: showForcedSubtitles ?? true,
-      }),
+      namedLanguagePick(
+        resolveSubtitleAutoSelect({
+          mode: effectiveMode,
+          tracks: effectiveSubtitleTracks,
+          preferredLanguage: preferredSubtitleLanguage ?? null,
+          preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
+          audioLanguage: audioLang,
+          profileLanguage: profileLanguage ?? null,
+          showForcedSubtitles: showForcedSubtitles ?? true,
+        }),
+        effectiveSubtitleTracks,
+      ),
       effectiveSubtitleTracks,
       playingReleaseName(selectedVersion),
     );
