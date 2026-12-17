@@ -37,6 +37,8 @@ const (
 	// davyflixErrorVideoMaxBytes: a provider error video is a few hundred
 	// kilobytes at most, while a film or episode is hundreds of megabytes.
 	davyflixErrorVideoMaxBytes = 8 << 20
+
+	davyflixMP4Ext = ".mp4"
 )
 
 // errProviderErrorVideo reports that the provider answered with one of its
@@ -150,7 +152,7 @@ func davyflixIsProviderErrorVideo(ctx context.Context, source string, response *
 	}
 	finalPath := response.Request.URL.Path
 	base := strings.ToLower(path.Base(finalPath))
-	if ext := path.Ext(base); ext == ".mp4" && strings.Contains(strings.ToLower(finalPath), "/static/") &&
+	if ext := path.Ext(base); ext == davyflixMP4Ext && strings.Contains(strings.ToLower(finalPath), "/static/") &&
 		davyflixProviderErrorVideos[strings.TrimSuffix(base, ext)] {
 		return true
 	}
@@ -167,7 +169,7 @@ func davyflixLooksLikeVideo(response *http.Response, base string) bool {
 		return true
 	}
 	switch path.Ext(base) {
-	case ".mp4", ".mkv", ".webm", ".avi", ".m4v", ".mov":
+	case davyflixMP4Ext, ".mkv", ".webm", ".avi", ".m4v", ".mov":
 		return true
 	}
 	return false
