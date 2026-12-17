@@ -147,6 +147,8 @@ func selectPreferredSubtitleV3(
 	prefs playbackSubtitlePreferenceV3,
 	signature *userstore.SubtitleTrackSignature,
 ) (playback.SubtitleInventoryItemV3, bool) {
+	// DavyFlix: never pick an unnamed track ("Subtitle 2", und) automatically.
+	inventory = davyflixNamedLanguageSubtitles(inventory)
 	if signature != nil && !signature.IsZero() {
 		if item, ok := matchSubtitleSignatureV3(inventory, signature); ok {
 			return item, true

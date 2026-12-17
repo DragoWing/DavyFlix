@@ -98,6 +98,22 @@ function betterTrack(
 }
 
 /**
+ * Drops an automatic pick that has no real language (an unnamed "Subtitle 2",
+ * `und`, no tag): the player never switches such a track on by itself, not
+ * even from a remembered series choice. Subtitles stay off until a track in
+ * the profile's language is there; the viewer can still pick any track.
+ */
+export function namedLanguagePick(
+  match: number | null,
+  tracks: PlayerSubtitleInfo[],
+): number | null {
+  if (match === null) return null;
+  const picked = tracks.find((track) => track.index === match);
+  if (!picked) return match;
+  return subtitleLanguageCode(picked.language) ? match : null;
+}
+
+/**
  * Refines the player's automatic pick among equivalent tracks: when several
  * full tracks share the picked track's language, source and priority (two
  * OpenSubtitles files, say), the one whose name matches the playing release

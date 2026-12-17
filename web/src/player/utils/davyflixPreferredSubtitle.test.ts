@@ -3,6 +3,7 @@ import type { SubtitleResult } from "@/api/types";
 import type { PlayerSubtitleInfo } from "../types";
 import { hasFullTrackIn, pickBestSubtitleResult } from "../components/davyflixAutoSubtitles";
 import {
+  namedLanguagePick,
   preferredSubtitleUpgrade,
   refinePreferredMatch,
   releaseMatchScore,
@@ -177,5 +178,18 @@ describe("release matching", () => {
     expect(
       preferredSubtitleUpgrade({ ...base, tracks, activeIndex: 0, playingRelease: playing }),
     ).toBe(2);
+  });
+});
+
+describe("namedLanguagePick", () => {
+  const named = (index: number, language: string | null) =>
+    ({ index, language, label: `Subtitle ${index}` }) as unknown as PlayerSubtitleInfo;
+
+  it("drops an automatic pick without a real language", () => {
+    const tracks = [named(1, "und"), named(2, null), named(3, "en")];
+    expect(namedLanguagePick(1, tracks)).toBeNull();
+    expect(namedLanguagePick(2, tracks)).toBeNull();
+    expect(namedLanguagePick(3, tracks)).toBe(3);
+    expect(namedLanguagePick(null, tracks)).toBeNull();
   });
 });
