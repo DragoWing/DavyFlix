@@ -34,9 +34,12 @@ const (
 	davyflixRedirectTTL = 20 * time.Minute
 	// davyflixRedirectMax caps the remembered sources.
 	davyflixRedirectMax = 512
-	// davyflixErrorVideoMaxBytes: a provider error video is a few hundred
-	// kilobytes at most, while a film or episode is hundreds of megabytes.
-	davyflixErrorVideoMaxBytes = 8 << 20
+	// davyflixErrorVideoMaxBytes: a provider error video is at most a few
+	// megabytes (a short animated card), while a film or episode is hundreds of
+	// megabytes. davyflixErrorVideoMinBytes keeps byte-sized test fixtures and
+	// empty bodies out of the rule.
+	davyflixErrorVideoMaxBytes = 40 << 20
+	davyflixErrorVideoMinBytes = 4 << 10
 
 	davyflixMP4Ext = ".mp4"
 )
@@ -141,9 +144,11 @@ func davyflixIsRelayReference(ctx context.Context) bool {
 
 // davyflixIsProviderErrorVideo reports whether a successful upstream response
 // is a provider error video rather than the requested media: a known error
-// video name, or a tiny video reached through a redirect (providers serve their
-// error videos by redirecting the playback URL to them).
-func davyflixIsProviderErrorVideo(ctx context.Context, source string, response *http.Response) bool {
+// video name, or a video far too small to be a film or episode. The relay
+// only carries virtual films and episodes, so a small top-level video is
+// always a provider's error card, whether it was redirected to or streamed
+// straight from the playback URL.
+func davyflixIsProviderErrorVideo(ctx context.Context, _ string, response *http.Response) bool {
 	if response == nil || response.Request == nil || response.Request.URL == nil {
 		return false
 	}
@@ -156,12 +161,11 @@ func davyflixIsProviderErrorVideo(ctx context.Context, source string, response *
 		davyflixProviderErrorVideos[strings.TrimSuffix(base, ext)] {
 		return true
 	}
-	if response.Request.URL.String() == source || davyflixIsRelayReference(ctx) ||
-		isHLSPlaylistResponse(response) || !davyflixLooksLikeVideo(response, base) {
+	if davyflixIsRelayReference(ctx) || isHLSPlaylistResponse(response) || !davyflixLooksLikeVideo(response, base) {
 		return false
 	}
 	total := davyflixResponseTotalSize(response)
-	return total > 0 && total < davyflixErrorVideoMaxBytes
+	return total >= davyflixErrorVideoMinBytes && total < davyflixErrorVideoMaxBytes
 }
 
 func davyflixLooksLikeVideo(response *http.Response, base string) bool {
