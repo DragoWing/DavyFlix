@@ -28,8 +28,8 @@ func TestDavyFlixRelayProviderRedirects(t *testing.T) {
 			contentRange: "bytes 0-9/4000000000", wantStatus: http.StatusPartialContent, wantProvider: 1},
 		{name: "named error video is refused", cdnPath: "/static/429.mp4", cdnStatus: http.StatusPartialContent,
 			contentRange: "bytes 0-9/20125", wantStatus: http.StatusBadGateway, wantProvider: 3},
-		{name: "tiny video is refused", cdnPath: "/v/slow_down.mp4", cdnStatus: http.StatusPartialContent,
-			contentRange: "bytes 0-9/350000", wantStatus: http.StatusBadGateway, wantProvider: 3},
+		{name: "small video is refused", cdnPath: "/v/slow_down.mp4", cdnStatus: http.StatusPartialContent,
+			contentRange: "bytes 0-9/18000000", wantStatus: http.StatusBadGateway, wantProvider: 3},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
