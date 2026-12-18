@@ -1738,3 +1738,8 @@
 # appears, not when the addon lists it before it airs.
 ./internal/notifications TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB
 ./internal/catalog TestDavyFlixDepartedVirtualTitlesKeepTheirStreamsDB
+
+# DavyFlix: virtual collection templates. These ran only in upstream's PG17
+# integration group, which no longer has pgvector to apply this fork's schema.
+./internal/api/handlers TestQueueAdminCollectionTemplatePersistsResolvedVirtualPlayback
+./internal/api/handlers TestQueuedTemplateBundleApplyLegacyPayloadStaysOff
