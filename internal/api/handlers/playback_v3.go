@@ -8318,6 +8318,13 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 		req.ToneMapDVRPUPresent = sourceMetadata.ToneMapDVRPUPresent
 	}
 	cleanupOnFailure := func() {}
+	// DavyFlix: a virtual stream reaches a light node through the relay.
+	if input, release, virtualErr := h.davyflixRemoteVirtualInputV3(r.Context(), session, file, node.URL); virtualErr != nil {
+		return preparedTransportV3{}, virtualErr
+	} else if input != "" {
+		req.InputPath = input
+		cleanupOnFailure = release
+	}
 	remoteStartAt := time.Now()
 	nodeResp, status, err := h.startRemotePlaybackTransport(r.Context(), node.URL, req)
 	recordTransportPhaseV3(r.Context(), "transport_remote_ready", remoteStartAt)
