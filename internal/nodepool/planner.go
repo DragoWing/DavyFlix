@@ -428,6 +428,11 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 		plan.ProxyNode = p.pickProxy(proxies, groupHealthy, nil, request.EstimatedBitrateKbps, now)
 	}
 
+	// A proxy-egress attempt that finds no proxy is normal when the API
+	// relays instead; only the transcode-only attempt is worth explaining.
+	if request.NeedsTranscode && !request.NeedsProxy && plan.TranscodeNode == nil && len(pooledTranscodes) > 0 {
+		p.logNoTranscodeNode(request, pooledTranscodes, transcodes, now)
+	}
 	if plan.TranscodeNode != nil || plan.ProxyNode != nil {
 		res := &reservation{createdAt: now}
 		if plan.TranscodeNode != nil {
@@ -1071,4 +1076,34 @@ func (p *Planner) pruneReservations(now time.Time) {
 		}
 	}
 	p.pruneAtCapacity(now)
+}
+
+// logNoTranscodeNode says why no pooled transcode node took a route that
+// needed one. DavyFlix: the resolver then moves on to an API-executed shape
+// without a trace, so a healthy node looked idle for no visible reason.
+// Caller holds p.mu.
+func (p *Planner) logNoTranscodeNode(request RouteRequest, pooled, candidates []*Node, now time.Time) {
+	candidate := make(map[string]bool, len(candidates))
+	for _, n := range candidates {
+		candidate[n.URL] = true
+	}
+	for _, n := range pooled {
+		reason := "its group is unhealthy"
+		switch {
+		case !n.Enabled:
+			reason = "disabled"
+		case !n.Healthy:
+			reason = "unhealthy"
+		case !p.transcodes.HasKey(n):
+			reason = "no node key"
+		case !candidate[n.URL]:
+			reason = "unreachable or not capable of this recipe"
+		case p.transcodes.suppressedAt(n.URL, now):
+			reason = "cooling down after a failed start"
+		case !p.underCap(n, now):
+			reason = "at its job limit"
+		}
+		slog.Info("transcode node skipped for playback route", "component", "nodepool",
+			"session", request.SessionID, "node", n.URL, "node_id", n.ID, "reason", reason)
+	}
 }

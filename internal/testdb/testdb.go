@@ -57,6 +57,23 @@ func SetupPackage(m *testing.M, tag string) (code int) {
 			return 1
 		}
 	}
+	// DavyFlix: upstream's CI now runs its PG17 integration group on a plain
+	// PostgreSQL without pgvector and without the silo_test sibling. The
+	// schema cannot apply there, so run the package as if no database were
+	// configured: its database tests skip, and the PG18 and DB-pin jobs,
+	// which have pgvector, run them.
+	if !vectorAvailable(ctx, baseCfg) {
+		log.Print("testdb: pgvector is not available on SILO_TEST_DATABASE_URL; database tests in this package skip")
+		if err := os.Unsetenv("SILO_TEST_DATABASE_URL"); err != nil {
+			return 1
+		}
+		defer func() {
+			if err := os.Setenv("SILO_TEST_DATABASE_URL", baseDSN); err != nil {
+				code = 1
+			}
+		}()
+		return m.Run()
+	}
 	if !isDisposableBaseName(baseCfg.ConnConfig.Database) {
 		log.Print("testdb: refusing to clone non-test database")
 		return 1
@@ -218,4 +235,22 @@ func rewriteDSN(dsn, name string) (string, error) {
 		return "", errors.New("disposable DSN target verification failed")
 	}
 	return rewritten, nil
+}
+
+// vectorAvailable reports whether the server behind cfg can create the vector
+// extension the schema needs. A failed check counts as available, so the
+// migration reports the real error.
+func vectorAvailable(ctx context.Context, cfg *pgxpool.Config) bool {
+	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	pool, err := pgxpool.NewWithConfig(checkCtx, cfg.Copy())
+	if err != nil {
+		return true
+	}
+	defer pool.Close()
+	var available bool
+	if err := pool.QueryRow(checkCtx, `SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector')`).Scan(&available); err != nil {
+		return true
+	}
+	return available
 }
