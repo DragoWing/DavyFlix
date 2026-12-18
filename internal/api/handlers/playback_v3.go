@@ -2015,7 +2015,9 @@ func (h *PlaybackHandler) pooledNodeCapabilitiesV3(ctx context.Context, nodeURLs
 			defer wg.Done()
 			entry, err := h.lookupRemoteCapabilitiesV3(lookupCtx, nodeURL, true)
 			if err != nil {
-				slog.DebugContext(ctx, "protocol v3 node capability unavailable for planning", "component", "api", "node", logredact.SanitizeURL(nodeURL), "error", err)
+				// DavyFlix: Warn, not Debug. A node whose capabilities cannot be
+				// read is silently left out of every transcode route.
+				slog.WarnContext(ctx, "protocol v3 node capability unavailable for planning", "component", "api", "node", logredact.SanitizeURL(nodeURL), "error", err)
 				return
 			}
 			results[i] = entry
@@ -2165,18 +2167,30 @@ func (h *PlaybackHandler) transcodeEligibilityV3(ctx context.Context, result pla
 		(planRequiresServerTransformationsV3(result.Plan) || requiresProgressiveRemux || result.SubtitleRendition) {
 		capable := make(map[string]struct{})
 		for nodeURL, entry := range h.pooledNodeCapabilitiesV3(ctx, transcodeNodeURLsForNewPlanV3(enumerator)) {
+			// DavyFlix: say why a reachable node cannot run this plan; the
+			// planner only sees "not capable" and the route moves to the API.
+			notCapable := func(reason string, err error) {
+				slog.InfoContext(ctx, "transcode node not capable of this plan", "component", "api",
+					"node", logredact.SanitizeURL(nodeURL), "reason", reason, "error", err)
+			}
 			if requiresProgressiveRemux && !slices.Contains(entry.transportFeatures, playback.TransportFeatureProgressiveRemuxExecutionV1) {
+				notCapable("no progressive remux execution", nil)
 				continue
 			}
 			if result.SubtitleRendition && !transportFeaturesPresentV3(entry.transportFeatures, playback.HLSSubtitleRenditionTransportFeaturesV3(result)) {
+				notCapable("no HLS subtitle rendition support", nil)
 				continue
 			}
 			// A rehomed rendition whose plan record is gone has no plan to
 			// check transformations against, as at that session's own start.
-			if result.Plan != nil && validateAdvertisedTransformationsV3(result.Plan, entry.transformations) != nil {
-				continue
+			if result.Plan != nil {
+				if err := validateAdvertisedTransformationsV3(result.Plan, entry.transformations); err != nil {
+					notCapable("transformation not advertised", err)
+					continue
+				}
 			}
 			if err := validateToneMapExecutorV3(result, entry.toneMapCapabilities); err != nil {
+				notCapable("tone mapping not supported", err)
 				continue
 			}
 			capable[nodeURL] = struct{}{}
