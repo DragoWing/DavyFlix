@@ -1078,6 +1078,11 @@ func (p *Planner) pruneReservations(now time.Time) {
 	p.pruneAtCapacity(now)
 }
 
+func isUnreachable(set map[string]struct{}, nodeURL string) bool {
+	_, down := set[nodeURL]
+	return down
+}
+
 // logNoTranscodeNode says why no pooled transcode node took a route that
 // needed one. DavyFlix: the resolver then moves on to an API-executed shape
 // without a trace, so a healthy node looked idle for no visible reason.
@@ -1096,8 +1101,10 @@ func (p *Planner) logNoTranscodeNode(request RouteRequest, pooled, candidates []
 			reason = "unhealthy"
 		case !p.transcodes.HasKey(n):
 			reason = "no node key"
+		case !candidate[n.URL] && isUnreachable(request.Unreachable, n.URL):
+			reason = "reported unreachable"
 		case !candidate[n.URL]:
-			reason = "unreachable or not capable of this recipe"
+			reason = "not capable of this recipe (see the capability log line)"
 		case p.transcodes.suppressedAt(n.URL, now):
 			reason = "cooling down after a failed start"
 		case !p.underCap(n, now):
