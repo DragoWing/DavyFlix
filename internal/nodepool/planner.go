@@ -1101,6 +1101,10 @@ func (p *Planner) logNoTranscodeNode(request RouteRequest, pooled, candidates []
 			reason = "unhealthy"
 		case !p.transcodes.HasKey(n):
 			reason = "no node key"
+		case n.DrainRequested:
+			reason = "draining: an administrator asked to drain it"
+		case n.Draining():
+			reason = "draining: the node reports " + string(n.DrainState)
 		case !candidate[n.URL] && isUnreachable(request.Unreachable, n.URL):
 			reason = "reported unreachable"
 		case !candidate[n.URL]:
