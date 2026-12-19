@@ -42,6 +42,13 @@ const (
 	davyflixErrorVideoMinBytes = 4 << 10
 
 	davyflixMP4Ext = ".mp4"
+
+	// davyflixCachedTargetFirstByteTimeout bounds the wait for the first media
+	// byte from a remembered download link. A healthy debrid link answers in a
+	// second or two; one that stopped serving (after many seeks the debrid
+	// service can stop answering on that link) must be forgotten well before the
+	// player's own 30 s read timeout, so its retry asks the provider again.
+	davyflixCachedTargetFirstByteTimeout = 12 * time.Second
 )
 
 // errProviderErrorVideo reports that the provider answered with one of its
@@ -209,4 +216,17 @@ func davyflixErrorVideoName(response *http.Response) string {
 	}
 	u := response.Request.URL
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/" + path.Base(u.Path)}).String()
+}
+
+// davyflixForgetStalledRedirect forgets a remembered download link that
+// stopped delivering media: no first byte in time, a stall mid-stream, or a
+// read error. Without this the relay kept sending every request (each seek,
+// and every new start of the same title) to the dead link for 20 minutes, and
+// the player kept loading. A client that hung up (a seek, closing the player)
+// says nothing about the link, so it keeps the link.
+func (r *Relay) davyflixForgetStalledRedirect(ctx context.Context, source string) {
+	if r == nil || ctx.Err() != nil {
+		return
+	}
+	r.redirects.drop(source)
 }

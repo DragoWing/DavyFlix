@@ -1419,6 +1419,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	// redirected to before, instead of asking the provider (and its debrid
 	// service) again. A failure there forgets the link and asks the provider.
 	cachedTarget, useCachedTarget := r.redirects.get(source, time.Now())
+	servedViaCachedTarget := false
 	for attempt := 0; ; attempt++ {
 		// Clone per iteration: client.Do (via redirect handling) may mutate
 		// the request URL, so retrying with the same *http.Request could
@@ -1447,6 +1448,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 			attempt--
 			continue
 		}
+		servedViaCachedTarget = viaCachedTarget
 		if err != nil {
 			if attempt == 0 && sleepRelayUpstreamRetry(request.Context()) {
 				continue
@@ -1547,8 +1549,15 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	pumpCtx, cancelPump := context.WithCancel(request.Context())
 	defer cancelPump()
 	bodyChunks := pumpRemoteBody(pumpCtx, response.Body, r.readAhead)
-	first, err := nextRemoteBodyChunk(request.Context(), bodyChunks, remoteFirstByteTimeout)
+	firstByteTimeout := remoteFirstByteTimeout
+	if servedViaCachedTarget {
+		firstByteTimeout = davyflixCachedTargetFirstByteTimeout
+	}
+	first, err := nextRemoteBodyChunk(request.Context(), bodyChunks, firstByteTimeout)
 	firstByteAt := r.rangeCache.clock()
+	if err != nil && servedViaCachedTarget {
+		r.davyflixForgetStalledRedirect(request.Context(), source)
+	}
 	openMs := responseReceivedAt.Sub(requestSentAt).Milliseconds()
 	if err != nil {
 		// The upstream accepted the open but never produced a media byte before
@@ -1641,6 +1650,9 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	for first.err == nil {
 		first, err = nextRemoteBodyChunk(request.Context(), bodyChunks, remoteBodyIdleTimeout)
 		if err != nil {
+			if servedViaCachedTarget {
+				r.davyflixForgetStalledRedirect(request.Context(), source)
+			}
 			return err
 		}
 		if len(first.data) > 0 {
@@ -1672,6 +1684,9 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 			})
 		}
 		return nil
+	}
+	if servedViaCachedTarget {
+		r.davyflixForgetStalledRedirect(request.Context(), source)
 	}
 	return errors.New("read remote media stream")
 }

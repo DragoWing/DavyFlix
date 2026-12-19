@@ -194,6 +194,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   haalde één klik de limiet van Real-Debrid en speelde de speler de foutvideo "Too many requests". Een foutvideo van de
   provider (`/static/429.mp4` enz., of een film/aflevering van 4 kB tot 40 MB, ook zonder redirect) weigert de relay, zodat de start een andere
   stream probeert (`internal/remotestream/davyflix_provider_redirects.go`, haken in `proxyWithClient`, `handle` en `register`).
+  Een onthouden link die geen eerste byte geeft binnen 12 s, halverwege stilvalt of een leesfout geeft, vergeet de relay
+  (`davyflixForgetStalledRedirect`), zodat de volgende poging (na veel terugspoelen, of een nieuwe start) de provider
+  opnieuw vraagt in plaats van 20 minuten op een dode link te blijven laden. Een kijker die ophangt (seek, speler dicht)
+  laat de link staan.
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 

@@ -2,6 +2,7 @@ package remotestream
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -72,5 +73,72 @@ func TestDavyFlixRelayProviderRedirects(t *testing.T) {
 				t.Fatalf("provider asked %d times, want %d", hits, tc.wantProvider)
 			}
 		})
+	}
+}
+
+type davyflixBrokenBody struct{ sent bool }
+
+func (b *davyflixBrokenBody) Read(p []byte) (int, error) {
+	if b.sent {
+		return 0, errors.New("connection reset by peer")
+	}
+	b.sent = true
+	return copy(p, "01234"), nil
+}
+
+func (b *davyflixBrokenBody) Close() error { return nil }
+
+// A remembered download link that stops delivering media is forgotten, so the
+// next request (the player's retry, a new start) asks the provider again
+// instead of hanging on the dead link for 20 minutes.
+func TestDavyFlixRelayForgetsBrokenRedirect(t *testing.T) {
+	const source = "http://192.168.1.50:3000/api/v1/debrid/playback/abc/movie.mkv"
+	var providerHits, cdnHits atomic.Int32
+	relay := NewRelay()
+	relay.insecureClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if strings.Contains(request.URL.Path, "/debrid/playback/") {
+			providerHits.Add(1)
+			return &http.Response{
+				StatusCode: http.StatusTemporaryRedirect,
+				Header:     http.Header{"Location": []string{"http://192.168.1.60:8080/dl/movie.mkv"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    request,
+			}, nil
+		}
+		var body io.ReadCloser = io.NopCloser(strings.NewReader("0123456789"))
+		if cdnHits.Add(1) == 2 {
+			body = &davyflixBrokenBody{}
+		}
+		return &http.Response{
+			StatusCode: http.StatusPartialContent,
+			Header: http.Header{
+				"Content-Type":   []string{"video/x-matroska"},
+				"Content-Range":  []string{"bytes 0-9/4000000000"},
+				"Content-Length": []string{"10"},
+			},
+			Body:    body,
+			Request: request,
+		}, nil
+	})}
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), source)
+	if err != nil {
+		t.Fatalf("RegisterInsecure: %v", err)
+	}
+	defer release()
+	path := strings.TrimPrefix(relayURL, relay.baseURL)
+	for _, byteRange := range []string{"bytes=0-9", "bytes=10-19", "bytes=20-29"} {
+		func() {
+			// A failure after the first byte aborts the handler (the client
+			// sees a cut connection), like the real server.
+			defer func() {
+				if recovered := recover(); recovered != nil && recovered != http.ErrAbortHandler {
+					panic(recovered)
+				}
+			}()
+			fetchRelay(t, relay, path, http.MethodGet, byteRange)
+		}()
+	}
+	if hits := providerHits.Load(); hits != 2 {
+		t.Fatalf("provider asked %d times, want 2 (once at start, once after the link broke)", hits)
 	}
 }
