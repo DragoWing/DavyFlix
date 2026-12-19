@@ -562,6 +562,12 @@ func TestPlanSpeech(t *testing.T) {
 	if _, err := planSpeech(&models.MediaFile{}, "en"); err == nil {
 		t.Fatal("no duration accepted")
 	}
+	// DavyFlix: a virtual episode is sampled too, never read whole.
+	file.FilePath, file.Duration = "virtual://series/tt1/1/1", 1800
+	plan, _ = planSpeech(file, "en")
+	if !plan.Virtual || len(plan.Windows) != virtualSampledWindows || plan.Windows[0].DurationSeconds != virtualWindowSeconds {
+		t.Fatalf("virtual plan %+v", plan.Windows)
+	}
 }
 
 // A track FFmpeg cannot decode (ffprobe names no codec for AVS3 audio) is

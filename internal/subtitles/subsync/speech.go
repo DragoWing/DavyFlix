@@ -24,6 +24,14 @@ const (
 	sampleFromSeconds = 45 * 60
 	// windowTimeoutSeconds bounds one window's decode.
 	windowTimeoutSeconds = 300
+
+	// DavyFlix: a virtual (debrid/Usenet) stream counts every byte read
+	// against the provider's data allowance (Premiumize fair use), and ffmpeg
+	// reads a window's whole interleaved stretch of a 60 GB remux, not just the
+	// audio. Virtual rows always sample, with fewer and shorter windows: 8 x 60 s
+	// instead of 12 x 120 s (or the whole file under 45 minutes).
+	virtualWindowSeconds  = 60
+	virtualSampledWindows = 8
 )
 
 // Artifact cache of speech levels, one row per file and audio plan.
@@ -40,6 +48,8 @@ type speechPlan struct {
 	CenterChannel bool
 	Windows       []mediasample.Window
 	Runtime       float64
+	// Virtual marks the reduced DavyFlix plan for a virtual row.
+	Virtual bool
 }
 
 // planSpeech picks the audio stream and windows for a file. The stream is
@@ -54,6 +64,20 @@ func planSpeech(file *models.MediaFile, subtitleLanguage string) (speechPlan, er
 	plan := speechPlan{AudioStream: stream, Runtime: runtime}
 	if stream < len(file.AudioTracks) {
 		plan.CenterChannel = hasCenterChannel(file.AudioTracks[stream])
+	}
+	if isVirtualMediaFile(file) {
+		plan.Virtual = true
+		if runtime <= virtualWindowSeconds*virtualSampledWindows {
+			for start := 0.0; start < runtime; start += virtualWindowSeconds {
+				plan.Windows = append(plan.Windows, mediasample.Window{StartSeconds: start, DurationSeconds: min(virtualWindowSeconds, runtime-start)})
+			}
+			return plan, nil
+		}
+		for i := range virtualSampledWindows {
+			start := (runtime - virtualWindowSeconds) * (float64(i) + 0.5) / virtualSampledWindows
+			plan.Windows = append(plan.Windows, mediasample.Window{StartSeconds: math.Round(start), DurationSeconds: virtualWindowSeconds})
+		}
+		return plan, nil
 	}
 	if runtime < sampleFromSeconds {
 		for start := 0.0; start < runtime; start += windowSeconds {
@@ -119,6 +143,10 @@ func (p speechPlan) requests(input string, background bool) []mediasample.Reques
 func (p speechPlan) key() mediaartifact.Key {
 	params := fmt.Sprintf("stream=%d;center=%t;windows=%d;length=%d;from=%d",
 		p.AudioStream, p.CenterChannel, sampledWindows, windowSeconds, sampleFromSeconds)
+	if p.Virtual {
+		params = fmt.Sprintf("stream=%d;center=%t;virtual_windows=%d;length=%d",
+			p.AudioStream, p.CenterChannel, virtualSampledWindows, virtualWindowSeconds)
+	}
 	return mediaartifact.Key{Kind: speechArtifactKind, AlgorithmVersion: speechAlgorithm, ConfigHash: mediaartifact.ConfigHash(speechArtifactKind, params)}
 }
 

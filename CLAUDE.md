@@ -107,6 +107,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Automatische synchronisatie (`subtitles.auto_sync`) werkt ook voor AIOStreams-rijen: `subsync` leest
   `virtual://` via de stream-relay (`Deps.VirtualInput`, bedraad in `internal/api/router.go`), altijd op de
   hoofdserver. Zo lopen OpenSubtitles-downloads voor zulke streams synchroon met het geluid.
+  Elk gelezen byte telt mee voor de datalimiet van de provider (Premiumize fair use), en ffmpeg leest per venster het
+  hele stuk van het bestand, niet alleen het geluid. Een virtuele rij gebruikt daarom altijd 8 vensters van 60 s
+  (upstream 12 x 120 s, of het hele bestand onder 45 minuten): `virtualSampledWindows` in `internal/subtitles/subsync/speech.go`.
 - Live regels voor de apps: een live job bewaart zijn regels in het geheugen van de node (`live_cues.go`);
   `GET /api/v2/subtitles/ai/jobs/{id}?cues_since=N` geeft ze terug (`live_cues`, `live_cue_next`), ook zonder
   realtime-kanaal. De Android-apps tonen ze tot het complete spoor klaar is. Het complete spoor wordt opgeslagen
