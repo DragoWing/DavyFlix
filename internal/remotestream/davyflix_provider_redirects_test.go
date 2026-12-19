@@ -105,7 +105,7 @@ func TestDavyFlixRelayForgetsBrokenRedirect(t *testing.T) {
 				Request:    request,
 			}, nil
 		}
-		var body io.ReadCloser = io.NopCloser(strings.NewReader("0123456789"))
+		body := io.NopCloser(strings.NewReader("0123456789"))
 		if cdnHits.Add(1) == 2 {
 			body = &davyflixBrokenBody{}
 		}
@@ -131,8 +131,10 @@ func TestDavyFlixRelayForgetsBrokenRedirect(t *testing.T) {
 			// A failure after the first byte aborts the handler (the client
 			// sees a cut connection), like the real server.
 			defer func() {
-				if recovered := recover(); recovered != nil && recovered != http.ErrAbortHandler {
-					panic(recovered)
+				if recovered := recover(); recovered != nil {
+					if err, ok := recovered.(error); !ok || !errors.Is(err, http.ErrAbortHandler) {
+						panic(recovered)
+					}
 				}
 			}()
 			fetchRelay(t, relay, path, http.MethodGet, byteRange)

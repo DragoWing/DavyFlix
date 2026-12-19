@@ -1419,7 +1419,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	// redirected to before, instead of asking the provider (and its debrid
 	// service) again. A failure there forgets the link and asks the provider.
 	cachedTarget, useCachedTarget := r.redirects.get(source, time.Now())
-	servedViaCachedTarget := false
+	var servedViaCachedTarget bool
 	for attempt := 0; ; attempt++ {
 		// Clone per iteration: client.Do (via redirect handling) may mutate
 		// the request URL, so retrying with the same *http.Request could
