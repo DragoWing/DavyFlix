@@ -19,7 +19,7 @@ import (
 // still changes nothing (ReplaceVirtualCandidates returns early).
 func (r *FileRepository) SetDavyFlixCurrentListingOnly(enabled bool) *FileRepository {
 	if r == nil {
-		return r
+		return nil
 	}
 	r.davyflixCurrentListingOnly = enabled
 	return r

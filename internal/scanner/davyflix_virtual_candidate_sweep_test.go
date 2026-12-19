@@ -35,35 +35,7 @@ func TestDavyFlixRelistKeepsOnlyCurrentCandidatesDB(t *testing.T) {
 	unplayedPath := basePath + "?result=unplayed"
 	currentPath := basePath + "?result=current"
 
-	var folderID, userID int
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO media_folders(type,name,enabled)
-		VALUES('movies',$1,true) RETURNING id`, fmt.Sprintf("DavyFlix Current Listing %d", suffix)).Scan(&folderID); err != nil {
-		t.Fatalf("seed folder: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO users(username, role) VALUES($1,'user') RETURNING id`,
-		fmt.Sprintf("davyflix-current-listing-%d", suffix)).Scan(&userID); err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM user_watch_progress WHERE user_id=$1`, userID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE content_id=$1`, contentID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id=$1`, contentID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id=$1`, contentID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id=$1`, folderID)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, userID)
-	})
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO media_items(content_id,type,title,status,genres)
-		VALUES($1,'movie','DavyFlix Current Listing','matched','{}'::text[])`, contentID); err != nil {
-		t.Fatalf("seed item: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO media_item_libraries(content_id,media_folder_id)
-		VALUES($1,$2)`, contentID, folderID); err != nil {
-		t.Fatalf("seed item library: %v", err)
-	}
+	folderID, userID := davyflixSeedCurrentListingItem(ctx, t, pool, contentID, suffix)
 	seed := func(path string, delivered bool) int {
 		var deliveredAt *time.Time
 		if delivered {
@@ -117,19 +89,43 @@ func TestDavyFlixRelistKeepsOnlyCurrentCandidatesDB(t *testing.T) {
 		t.Fatalf("replace virtual candidates: %v", err)
 	}
 	var paths []string
-	rows, err := pool.Query(ctx, `SELECT file_path FROM media_files WHERE content_id=$1`, contentID)
-	if err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(array_agg(file_path), '{}') FROM media_files WHERE content_id=$1`, contentID).Scan(&paths); err != nil {
 		t.Fatalf("list candidates: %v", err)
 	}
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
-			t.Fatalf("scan candidate: %v", err)
-		}
-		paths = append(paths, p)
-	}
-	rows.Close()
 	if len(paths) != 1 || paths[0] != currentPath {
 		t.Fatalf("rows after re-list = %v, want only %q", paths, currentPath)
 	}
+}
+
+func davyflixSeedCurrentListingItem(ctx context.Context, t *testing.T, pool *pgxpool.Pool, contentID string, suffix int64) (folderID, userID int) {
+	t.Helper()
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO media_folders(type,name,enabled)
+		VALUES('movies',$1,true) RETURNING id`, fmt.Sprintf("DavyFlix Current Listing %d", suffix)).Scan(&folderID); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users(username, role) VALUES($1,'user') RETURNING id`,
+		fmt.Sprintf("davyflix-current-listing-%d", suffix)).Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM user_watch_progress WHERE user_id=$1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE content_id=$1`, contentID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id=$1`, contentID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id=$1`, contentID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id=$1`, folderID)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, userID)
+	})
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items(content_id,type,title,status,genres)
+		VALUES($1,'movie','DavyFlix Current Listing','matched','{}'::text[])`, contentID); err != nil {
+		t.Fatalf("seed item: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_item_libraries(content_id,media_folder_id)
+		VALUES($1,$2)`, contentID, folderID); err != nil {
+		t.Fatalf("seed item library: %v", err)
+	}
+	return folderID, userID
 }
