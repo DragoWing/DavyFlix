@@ -1743,3 +1743,4 @@
 # integration group, which no longer has pgvector to apply this fork's schema.
 ./internal/api/handlers TestQueueAdminCollectionTemplatePersistsResolvedVirtualPlayback
 ./internal/api/handlers TestQueuedTemplateBundleApplyLegacyPayloadStaysOff
+./internal/scanner TestDavyFlixRelistKeepsOnlyCurrentCandidatesDB

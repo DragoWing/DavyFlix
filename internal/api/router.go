@@ -1902,6 +1902,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.VirtualCandidateTrustWindow = virtualCandidateStoreWindow
 			if deps.FileRepo != nil {
 				deps.FileRepo.SetVirtualCandidateStoreWindow(virtualCandidateStoreWindow)
+				// DavyFlix: the version list holds only what the provider offers now.
+				deps.FileRepo.SetDavyFlixCurrentListingOnly(true)
 			}
 		}
 		playbackHandler.AllowInsecureVirtual = func(installationID int) bool {

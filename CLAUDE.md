@@ -187,6 +187,12 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `internal/api/handlers/davyflix_virtual_start_fallback.go`).
 - Lege provider-antwoorden worden nooit gecached (resolver `storeCandidateCache` en de handler), en een
   start negeert de failure-backoff van andere listings (`davyflix_listing_failures.go`).
+- De versielijst toont alleen wat de provider nu aanbiedt: een geslaagde (niet-lege) listing verwijdert elke opgeslagen
+  versie die er niet meer in staat, ook een die eerder speelde, bytes leverde of binnen `candidate_store_hours` valt
+  (upstream hield die, waardoor oude Premiumize-REMUX'en na een groottefilter in AIOStreams bleven staan en de standaard
+  bleven). Alleen een rij van een lopende afspeelpoging of open ABS-sessie blijft. Code:
+  `internal/scanner/davyflix_virtual_candidate_sweep.go`, haak in `ReplaceVirtualCandidates`, aangezet in
+  `internal/api/router.go` (`SetDavyFlixCurrentListingOnly`); de upstream-tests draaien zonder.
 - De audiotaalvoorkeur houdt de beste originele stream binnen het aantal startpogingen.
 - Een start op een gekozen rij (bijv. de standaardversie van de detailpagina) houdt die rij eerst, maar kan hij niet spelen,
   dan probeert de server de uitwijkstreams ook eerst in de voorkeurstaal (`playback_virtual.go`, na de neutrale haak).
