@@ -192,8 +192,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een AIOStreams-afspeel-URL vraagt bij elke GET de debrid-dienst om een link. De stream-relay onthoudt waar een bron
   naartoe stuurde (20 minuten) en stuurt volgende verzoeken (ffprobe, seeks, ondertitels, AI) daar direct heen; anders
   haalde één klik de limiet van Real-Debrid en speelde de speler de foutvideo "Too many requests". Een foutvideo van de
-  provider (`/static/429.mp4` enz., of een film/aflevering van 4 kB tot 40 MB, ook zonder redirect) weigert de relay, zodat de start een andere
+  provider (`/static/429.mp4` enz., of een video van 4 kB tot 40 MB, ook zonder redirect; nooit een `.mkv`/`.avi`/`.ts`-release, want foutkaarten zijn altijd `.mp4` en via een StremThru-proxy (Usenet, Premiumize) werd zo de echte film geweigerd) weigert de relay, zodat de start een andere
   stream probeert (`internal/remotestream/davyflix_provider_redirects.go`, haken in `proxyWithClient`, `handle` en `register`).
+  Een onthouden link die geen eerste byte geeft binnen 12 s, halverwege stilvalt of een leesfout geeft, vergeet de relay
+  (`davyflixForgetStalledRedirect`), zodat de volgende poging (na veel terugspoelen, of een nieuwe start) de provider
+  opnieuw vraagt in plaats van 20 minuten op een dode link te blijven laden. Ook een client die ophangt na langer dan 3 s
+  wachten op bytes van die link telt (de seek-positieprobe van een hervatting geeft na een paar seconden op: "failed to
+  resolve remux seek position"); een kijker die een lopende stream sluit (seek, speler dicht) laat de link staan.
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 

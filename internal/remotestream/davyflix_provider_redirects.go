@@ -42,6 +42,16 @@ const (
 	davyflixErrorVideoMinBytes = 4 << 10
 
 	davyflixMP4Ext = ".mp4"
+
+	// davyflixCachedTargetFirstByteTimeout bounds the wait for the first media
+	// byte from a remembered download link. A healthy debrid link answers in a
+	// second or two; one that stopped serving (after many seeks the debrid
+	// service can stop answering on that link) must be forgotten well before the
+	// player's own 30 s read timeout, so its retry asks the provider again.
+	davyflixCachedTargetFirstByteTimeout = 12 * time.Second
+	// davyflixCachedTargetSlowWait: a remembered link that kept a client
+	// waiting this long for bytes before it hung up counts as stalled.
+	davyflixCachedTargetSlowWait = 3 * time.Second
 )
 
 // errProviderErrorVideo reports that the provider answered with one of its
@@ -56,6 +66,12 @@ var davyflixProviderErrorVideos = map[string]bool{
 	"download_failed": true, "downloading": true, "no_matching_file": true,
 	"payment_required": true, "store_limit_exceeded": true,
 	"content_proxy_limit_reached": true, "unavailable_for_legal_reasons": true,
+}
+
+// davyflixReleaseContainerExt are film and episode containers that no
+// provider error card uses.
+var davyflixReleaseContainerExt = map[string]bool{
+	".mkv": true, ".avi": true, ".ts": true, ".m2ts": true, ".wmv": true,
 }
 
 type davyflixRedirect struct {
@@ -164,6 +180,13 @@ func davyflixIsProviderErrorVideo(ctx context.Context, _ string, response *http.
 	if davyflixIsRelayReference(ctx) || isHLSPlaylistResponse(response) || !davyflixLooksLikeVideo(response, base) {
 		return false
 	}
+	// Provider error cards are always short .mp4 clips. A file named as a
+	// release container (.mkv, .avi, ...) is the film itself: through a
+	// StremThru content proxy (Usenet, Premiumize) the relay refused every
+	// range of a real .mkv this way and the player kept loading.
+	if davyflixReleaseContainerExt[path.Ext(base)] {
+		return false
+	}
 	total := davyflixResponseTotalSize(response)
 	return total >= davyflixErrorVideoMinBytes && total < davyflixErrorVideoMaxBytes
 }
@@ -209,4 +232,27 @@ func davyflixErrorVideoName(response *http.Response) string {
 	}
 	u := response.Request.URL
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/" + path.Base(u.Path)}).String()
+}
+
+// davyflixForgetStalledRedirect forgets a remembered download link that
+// stopped delivering media: no first byte in time, a stall mid-stream, or a
+// read error. Without this the relay kept sending every request (each seek,
+// the seek-position probe of a resume, and every new start of the same title)
+// to the dead link, and the player kept loading.
+//
+// A client that hung up says nothing about the link when the relay was not
+// waiting on it (a seek closes a flowing stream). A client that hung up after
+// waiting longer than davyflixCachedTargetSlowWait for the link's next bytes
+// does: the seek-position probe gives up after a few seconds, well before the
+// relay's own timeouts, and that was the only request a resume sent.
+// waitedSince is when the relay started waiting on the link; zero means the
+// link itself failed.
+func (r *Relay) davyflixForgetStalledRedirect(ctx context.Context, source string, waitedSince time.Time) {
+	if r == nil {
+		return
+	}
+	if ctx.Err() != nil && (waitedSince.IsZero() || time.Since(waitedSince) < davyflixCachedTargetSlowWait) {
+		return
+	}
+	r.redirects.drop(source)
 }

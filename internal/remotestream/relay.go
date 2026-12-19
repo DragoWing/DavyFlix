@@ -1419,6 +1419,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	// redirected to before, instead of asking the provider (and its debrid
 	// service) again. A failure there forgets the link and asks the provider.
 	cachedTarget, useCachedTarget := r.redirects.get(source, time.Now())
+	var servedViaCachedTarget bool
 	for attempt := 0; ; attempt++ {
 		// Clone per iteration: client.Do (via redirect handling) may mutate
 		// the request URL, so retrying with the same *http.Request could
@@ -1447,6 +1448,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 			attempt--
 			continue
 		}
+		servedViaCachedTarget = viaCachedTarget
 		if err != nil {
 			if attempt == 0 && sleepRelayUpstreamRetry(request.Context()) {
 				continue
@@ -1523,7 +1525,11 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		slog.WarnContext(request.Context(), "davyflix: relay refused a provider error video",
 			"component", "remotestream",
 			"content_key", contentKey,
-			"error_video", davyflixErrorVideoName(response))
+			"error_video", davyflixErrorVideoName(response),
+			"status", response.StatusCode,
+			"content_type", response.Header.Get(headerContentType),
+			"total_bytes", davyflixResponseTotalSize(response),
+			"range", upstream.Header.Get("Range"))
 		return errProviderErrorVideo
 	}
 	r.davyflixRememberRedirect(source, response)
@@ -1547,8 +1553,16 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	pumpCtx, cancelPump := context.WithCancel(request.Context())
 	defer cancelPump()
 	bodyChunks := pumpRemoteBody(pumpCtx, response.Body, r.readAhead)
-	first, err := nextRemoteBodyChunk(request.Context(), bodyChunks, remoteFirstByteTimeout)
+	firstByteTimeout := remoteFirstByteTimeout
+	if servedViaCachedTarget {
+		firstByteTimeout = davyflixCachedTargetFirstByteTimeout
+	}
+	firstByteWaitStart := time.Now()
+	first, err := nextRemoteBodyChunk(request.Context(), bodyChunks, firstByteTimeout)
 	firstByteAt := r.rangeCache.clock()
+	if err != nil && servedViaCachedTarget {
+		r.davyflixForgetStalledRedirect(request.Context(), source, firstByteWaitStart)
+	}
 	openMs := responseReceivedAt.Sub(requestSentAt).Milliseconds()
 	if err != nil {
 		// The upstream accepted the open but never produced a media byte before
@@ -1639,8 +1653,12 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		flusher.Flush()
 	}
 	for first.err == nil {
+		chunkWaitStart := time.Now()
 		first, err = nextRemoteBodyChunk(request.Context(), bodyChunks, remoteBodyIdleTimeout)
 		if err != nil {
+			if servedViaCachedTarget {
+				r.davyflixForgetStalledRedirect(request.Context(), source, chunkWaitStart)
+			}
 			return err
 		}
 		if len(first.data) > 0 {
@@ -1672,6 +1690,9 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 			})
 		}
 		return nil
+	}
+	if servedViaCachedTarget {
+		r.davyflixForgetStalledRedirect(request.Context(), source, time.Time{})
 	}
 	return errors.New("read remote media stream")
 }
