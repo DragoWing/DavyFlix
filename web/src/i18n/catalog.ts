@@ -2,6 +2,7 @@ import type { MessageFormatElement } from "react-intl";
 
 import type { MessageKey } from "@/locales/keys";
 
+import { applyDavyFlixRequestWording } from "./davyflixRequestWording";
 import { rebrandMessages } from "./rebrand";
 
 /** A generated catalog: message id → precompiled ICU AST. */
@@ -23,12 +24,16 @@ type Loaders = Record<string, () => Promise<Messages>>;
 // English is the source and every message's fallback, so its app part ships in
 // the main bundle. The admin part of every catalog, English included, and each
 // other language are lazy chunks.
-const english = rebrandMessages(
-  import.meta.glob<Messages>("../locales/en.json", {
-    eager: true,
-    query: "?part=app",
-    import: "default",
-  })["../locales/en.json"]!,
+// DavyFlix: plus the request wording (no downloads), see davyflixRequestWording.ts.
+const english = applyDavyFlixRequestWording(
+  "en",
+  rebrandMessages(
+    import.meta.glob<Messages>("../locales/en.json", {
+      eager: true,
+      query: "?part=app",
+      import: "default",
+    })["../locales/en.json"]!,
+  ),
 );
 const englishAdmin = import.meta.glob<Messages>("../locales/en.json", {
   query: "?part=admin",
@@ -135,7 +140,10 @@ function loadPart(tag: string, part: "app" | "admin"): Promise<Messages> {
   if (tag === "en") return Promise.resolve({});
   const path = `../locales/${tag}.json`;
   const load = translations[part][path] ?? pseudoTranslations[part][path];
-  return load ? load().then(rebrandMessages) : Promise.resolve({});
+  // DavyFlix: request wording, see davyflixRequestWording.ts.
+  return load
+    ? load().then((messages) => applyDavyFlixRequestWording(tag, rebrandMessages(messages)))
+    : Promise.resolve({});
 }
 
 /**
