@@ -50,6 +50,9 @@ type FileRepository struct {
 	// window. Zero (or nil) keeps the pre-window sweep behavior. Wired lazily
 	// from the settings store so an admin change applies without a restart.
 	virtualCandidateStoreWindow func() time.Duration
+	// davyflixCurrentListingOnly makes a successful re-list sweep every row the
+	// provider no longer offers (DavyFlix, see davyflix_virtual_candidate_sweep.go).
+	davyflixCurrentListingOnly bool
 }
 
 type fileQueryer interface {
@@ -1698,7 +1701,12 @@ func (r *FileRepository) ReplaceVirtualCandidates(ctx context.Context, source *m
 		// "once worked" is stronger evidence than "recently listed". These
 		// retained rows have no cleanup path here; a future retention TTL may
 		// prune them (not implemented).
-		if _, err := tx.Exec(ctx, `
+		// DavyFlix: the version list shows only what the provider offers now.
+		if r.davyflixCurrentListingOnly {
+			if err := davyflixSweepAbsentVirtualCandidates(ctx, tx, stale); err != nil {
+				return err
+			}
+		} else if _, err := tx.Exec(ctx, `
 			DELETE FROM media_files
 			WHERE id = ANY($1::bigint[])
 			  AND `+virtualCandidateRetentionSQL("$2"), stale, windowSeconds); err != nil {
