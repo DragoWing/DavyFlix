@@ -1525,7 +1525,11 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		slog.WarnContext(request.Context(), "davyflix: relay refused a provider error video",
 			"component", "remotestream",
 			"content_key", contentKey,
-			"error_video", davyflixErrorVideoName(response))
+			"error_video", davyflixErrorVideoName(response),
+			"status", response.StatusCode,
+			"content_type", response.Header.Get(headerContentType),
+			"total_bytes", davyflixResponseTotalSize(response),
+			"range", upstream.Header.Get("Range"))
 		return errProviderErrorVideo
 	}
 	r.davyflixRememberRedirect(source, response)
