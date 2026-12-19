@@ -68,6 +68,12 @@ var davyflixProviderErrorVideos = map[string]bool{
 	"content_proxy_limit_reached": true, "unavailable_for_legal_reasons": true,
 }
 
+// davyflixReleaseContainerExt are film and episode containers that no
+// provider error card uses.
+var davyflixReleaseContainerExt = map[string]bool{
+	".mkv": true, ".avi": true, ".ts": true, ".m2ts": true, ".wmv": true,
+}
+
 type davyflixRedirect struct {
 	target    string
 	expiresAt time.Time
@@ -172,6 +178,13 @@ func davyflixIsProviderErrorVideo(ctx context.Context, _ string, response *http.
 		return true
 	}
 	if davyflixIsRelayReference(ctx) || isHLSPlaylistResponse(response) || !davyflixLooksLikeVideo(response, base) {
+		return false
+	}
+	// Provider error cards are always short .mp4 clips. A file named as a
+	// release container (.mkv, .avi, ...) is the film itself: through a
+	// StremThru content proxy (Usenet, Premiumize) the relay refused every
+	// range of a real .mkv this way and the player kept loading.
+	if davyflixReleaseContainerExt[path.Ext(base)] {
 		return false
 	}
 	total := davyflixResponseTotalSize(response)
