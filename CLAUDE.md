@@ -196,8 +196,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   stream probeert (`internal/remotestream/davyflix_provider_redirects.go`, haken in `proxyWithClient`, `handle` en `register`).
   Een onthouden link die geen eerste byte geeft binnen 12 s, halverwege stilvalt of een leesfout geeft, vergeet de relay
   (`davyflixForgetStalledRedirect`), zodat de volgende poging (na veel terugspoelen, of een nieuwe start) de provider
-  opnieuw vraagt in plaats van 20 minuten op een dode link te blijven laden. Een kijker die ophangt (seek, speler dicht)
-  laat de link staan.
+  opnieuw vraagt in plaats van 20 minuten op een dode link te blijven laden. Ook een client die ophangt na langer dan 3 s
+  wachten op bytes van die link telt (de seek-positieprobe van een hervatting geeft na een paar seconden op: "failed to
+  resolve remux seek position"); een kijker die een lopende stream sluit (seek, speler dicht) laat de link staan.
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 

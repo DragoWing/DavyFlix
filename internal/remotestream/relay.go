@@ -1553,10 +1553,11 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	if servedViaCachedTarget {
 		firstByteTimeout = davyflixCachedTargetFirstByteTimeout
 	}
+	firstByteWaitStart := time.Now()
 	first, err := nextRemoteBodyChunk(request.Context(), bodyChunks, firstByteTimeout)
 	firstByteAt := r.rangeCache.clock()
 	if err != nil && servedViaCachedTarget {
-		r.davyflixForgetStalledRedirect(request.Context(), source)
+		r.davyflixForgetStalledRedirect(request.Context(), source, firstByteWaitStart)
 	}
 	openMs := responseReceivedAt.Sub(requestSentAt).Milliseconds()
 	if err != nil {
@@ -1648,10 +1649,11 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		flusher.Flush()
 	}
 	for first.err == nil {
+		chunkWaitStart := time.Now()
 		first, err = nextRemoteBodyChunk(request.Context(), bodyChunks, remoteBodyIdleTimeout)
 		if err != nil {
 			if servedViaCachedTarget {
-				r.davyflixForgetStalledRedirect(request.Context(), source)
+				r.davyflixForgetStalledRedirect(request.Context(), source, chunkWaitStart)
 			}
 			return err
 		}
@@ -1686,7 +1688,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return nil
 	}
 	if servedViaCachedTarget {
-		r.davyflixForgetStalledRedirect(request.Context(), source)
+		r.davyflixForgetStalledRedirect(request.Context(), source, time.Time{})
 	}
 	return errors.New("read remote media stream")
 }
