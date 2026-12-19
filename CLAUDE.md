@@ -210,6 +210,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een upstream-sync heeft dit al eens weggehaald. `scripts/check-fork-invariants.sh` (check 11)
   vangt dat nu op; houd die bedrading na elke sync intact.
 
+## Aanvraagteksten zonder download (DavyFlix-afwijking)
+
+- Aanvragen gaan naar de virtuele bibliotheek, die niets downloadt: een aanvraag in de wachtrij wacht tot de titel
+  thuis te kijken is. `web/src/i18n/davyflixRequestWording.ts` (aangeroepen in `catalog.ts`) vervangt bij het laden
+  de download-teksten van `web.requests.*` in het Engels en Nederlands ("Wacht op release", geen
+  "downloadautomatisering"). De Android-apps doen hetzelfde in `davyflix/updater-res`.
+
 ## Titels blijven staan als een lijst ze laat vallen (DavyFlix-afwijking)
 
 - Valt een virtuele titel uit een collectielijst (MDBList, trending-top-100) of uit een catalogusbron van de monitor,
