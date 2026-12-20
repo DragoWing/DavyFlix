@@ -190,7 +190,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De versielijst toont alleen wat de provider nu aanbiedt: een geslaagde (niet-lege) listing verwijdert elke opgeslagen
   versie die er niet meer in staat, ook een die eerder speelde, bytes leverde of binnen `candidate_store_hours` valt
   (upstream hield die, waardoor oude Premiumize-REMUX'en na een groottefilter in AIOStreams bleven staan en de standaard
-  bleven). Alleen een rij van een lopende afspeelpoging of open ABS-sessie blijft. Code:
+  bleven). Alleen een rij die een sessie nu speelt (gesynct in de laatste 10 minuten via `playback_sessions_sync`) of een open ABS-sessie heeft blijft; een afspeelpoging alleen telt niet, want die blijft 24 uur geldig. Code:
   `internal/scanner/davyflix_virtual_candidate_sweep.go`, haak in `ReplaceVirtualCandidates`, aangezet in
   `internal/api/router.go` (`SetDavyFlixCurrentListingOnly`); de upstream-tests draaien zonder.
 - De audiotaalvoorkeur houdt de beste originele stream binnen het aantal startpogingen.
