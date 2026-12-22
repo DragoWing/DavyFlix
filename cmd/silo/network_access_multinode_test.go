@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -25,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	"github.com/Silo-Server/silo-server/internal/plugins/residentplugintest"
 	"github.com/Silo-Server/silo-server/internal/proxy"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -97,21 +97,6 @@ func setServerSetting(t *testing.T, pool *pgxpool.Pool, key, value string) {
 	})
 }
 
-func buildResidentFixtureBinary(t *testing.T) []byte {
-	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "residentplugin")
-	build := exec.Command("go", "build", "-o", bin, "../../internal/plugins/testdata/residentplugin")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build residentplugin: %v\n%s", err, out)
-	}
-	data, err := os.ReadFile(bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
-}
-
 func waitFor(t *testing.T, what string, timeout time.Duration, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -182,7 +167,7 @@ func TestNetworkAccessProxyReportsOriginTheAPIStores(t *testing.T) {
 		_ = apiHost.Shutdown(stop)
 	})
 
-	result, err := apiService.InstallBinaryUpload(ctx, buildResidentFixtureBinary(t))
+	result, err := apiService.InstallBinaryUpload(ctx, residentplugintest.BuildBinary(t))
 	if err != nil {
 		t.Fatalf("install fixture: %v", err)
 	}

@@ -485,6 +485,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Verandert een default, werk dan ook de tests en fixtures bij die hem vastleggen
   (`make apiv2-fixtures` voor `contracts/api/v2/fixtures/`).
 
+## CI-controles (DavyFlix-afwijking)
+
+- `ci.yml` draait de workflow en regels (`go-checks.mk`) van `Silo-Server/silo-server@main`, niet onze kopie. Die regels
+  staan niet toe dat een test in `cmd/silo` zelf `go` start; de test-plugin wordt daarom gebouwd door
+  `internal/plugins/residentplugintest`. Zet dat na een sync niet terug in de test.
+- `.golangci-router-recovery.yml` heeft 30 minuten (upstream 15): zonder cache haalt de controle 15 minuten niet.
+
 ## Docker-build
 
 - `.github/workflows/docker-davyflix.yml` bouwt bij elke push op `main` (of handmatig)
