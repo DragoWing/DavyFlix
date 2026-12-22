@@ -42,6 +42,7 @@ var launchesOutsideFspath = map[string]string{
 	"internal/playback/transformations_v3.go:probeHEVCRecipeV3":                              "FFmpeg on a lavfi testsrc2 input",
 	"internal/pluginhost/host.go:Start":                                                      "a plugin binary",
 	"internal/plugins/installer.go:loadManifestFromBinary":                                   "a plugin binary's manifest command",
+	"internal/plugins/residentplugintest/build.go:BuildBinary":                               "go build of the plugin test fixture",
 }
 
 // Every process launch outside internal/fspath and internal/procgroup is one
