@@ -381,6 +381,15 @@ else
   reject "presence wiring missing (internal/apiv2/davyflix_presence.go, web/src/davyflix/presence)"
 fi
 
+# 25. Client reports: the Android apps send them only to this server, so uploads
+# are on by default (internal/diagnostics/settings.go).
+if grep -qE 'defaultUploadsEnabledStr += "true"' internal/diagnostics/settings.go \
+  && grep -qE 'DefaultUploadsEnabled += true' internal/diagnostics/settings.go; then
+  pass "client report uploads on by default"
+else
+  reject "client report uploads must default to on (internal/diagnostics/settings.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

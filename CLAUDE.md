@@ -380,6 +380,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Android en TV: `davyflix/kotlin/eu/dragowing/davyflix/presence/DavyFlixPresence.kt` in DragoWing/DavyFlix-Android.
 - `scripts/check-fork-invariants.sh` (check 24) bewaakt de bedrading na een sync.
 
+## Foutrapporten van de apps (DavyFlix-afwijking)
+
+- De Android-apps sturen foutrapporten alleen naar deze server, nooit naar Silo Diagnostics. Daarom staat
+  `diagnostics.uploads_enabled` standaard aan (upstream uit, `internal/diagnostics/settings.go`); migratie
+  `20261222183000_davyflix_enable_diagnostics_uploads.sql` zette hem één keer aan op bestaande servers. Bekijken en
+  uitzetten: Admin → Diagnostics. Opslag: private S3-bucket, anders de lokale blob-store; 30 dagen bewaard.
+- `scripts/check-fork-invariants.sh` (check 25) bewaakt dit na een sync.
+
 ## Echte seizoensnamen (DavyFlix-afwijking)
 
 - Een echte seizoensnaam (American Horror Story: "Murder House", "Asylum") wint altijd van een genummerde
