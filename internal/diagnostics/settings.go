@@ -20,7 +20,7 @@ const (
 	KeyConsentNoticeVersion   = "diagnostics.consent_notice_version"
 	KeyCleanupIntervalMinutes = "diagnostics.cleanup_interval_minutes"
 	KeyServerInstanceID       = "diagnostics.server_instance_id"
-	DefaultUploadsEnabled     = false
+	DefaultUploadsEnabled     = true // DavyFlix: the apps report only to this server.
 	DefaultMaxBundleBytes     = int64(10 * 1024 * 1024)
 	DefaultMaxUncompressed    = int64(64 * 1024 * 1024)
 	DefaultMaxReportsPerDay   = 20
@@ -35,7 +35,7 @@ const (
 	// which would wrap a huge configured value into a tiny — or negative —
 	// duration). 7 days is far longer than any sane cleanup cadence.
 	maxCleanupIntervalMinutes = 7 * 24 * 60
-	defaultUploadsEnabledStr  = "false"
+	defaultUploadsEnabledStr  = "true"
 	defaultMaxBundleStr       = "10485760"
 	defaultMaxUncompressed    = "67108864"
 	defaultMaxReportsStr      = "20"
