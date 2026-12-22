@@ -18,11 +18,11 @@ import (
 func BuildBinary(t testing.TB) []byte {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "residentplugin")
-	build := exec.Command("go", "build", "-o", bin, "github.com/Silo-Server/silo-server/internal/plugins/testdata/residentplugin")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "github.com/Silo-Server/silo-server/internal/plugins/testdata/residentplugin") //nolint:gosec // G204: the only variable is this test's own temp path
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build residentplugin: %v\n%s", err, out)
 	}
-	data, err := os.ReadFile(bin)
+	data, err := os.ReadFile(bin) //nolint:gosec // G304: the binary built above
 	if err != nil {
 		t.Fatal(err)
 	}
