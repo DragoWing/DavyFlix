@@ -1,7 +1,9 @@
 version: "2"
 
 run:
-  timeout: 15m
+  # DavyFlix: upstream uses 15m. Without a saved lint cache this whole-tree pass
+  # needs longer on a GitHub-hosted runner and fails with no findings.
+  timeout: 30m
   allow-serial-runners: true
   tests: false
   modules-download-mode: readonly
