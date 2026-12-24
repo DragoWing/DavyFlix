@@ -3225,10 +3225,14 @@ func (h *PlaybackHandler) ensureUpstreamPlayback(ctx context.Context, compatSess
 	}
 	defer finishReplaced()
 
+	startCtx := ctx
+	if replaced != nil {
+		startCtx = playback.WithReplacedSession(ctx, replaced.ID)
+	}
 	var session *playback.Session
 	var err error
 	if starter, ok := h.sessionMgr.(sessionStarterContext); ok {
-		session, err = starter.StartSessionWithContext(ctx, compatSession.StreamAppUserID, compatSession.ProfileID, source.FileID, playMethod, transcodeAudio)
+		session, err = starter.StartSessionWithContext(startCtx, compatSession.StreamAppUserID, compatSession.ProfileID, source.FileID, playMethod, transcodeAudio)
 	} else {
 		session, err = h.sessionMgr.StartSession(compatSession.StreamAppUserID, compatSession.ProfileID, source.FileID, playMethod, transcodeAudio)
 	}

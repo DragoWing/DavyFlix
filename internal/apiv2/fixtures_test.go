@@ -1783,6 +1783,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, deviceLoginBindingFixtureCases()...)
 	cases = append(cases, adminDashboardLayoutFixtureCases()...)
 	cases = append(cases, directConnectionsFixtureCases()...)
+	cases = append(cases, remotePlaybackFixtureCases()...)
 	return append(cases,
 		fixtureCase{name: "get_admin_plugin_capabilities_ok", operationID: "getAdminPluginCapabilities",
 			scenario: "An administrator discovers deployment-managed plugin settings.",
@@ -2282,6 +2283,7 @@ func fixtureDeps() Dependencies {
 	deps.SubtitleAICancel = &fakeSubtitleAICancel{}
 	deps.SubtitleAICreate = &fakeSubtitleAICreate{}
 	deps.Playback = fixturePlayback()
+	deps.PlaybackRemote = &remoteFixture{}
 	deps.RequestLifecycle = &fakeLifecycle{}
 	deps.WatchProviders = &fakeWatchLifecycle{}
 	catalog := &fakeCatalog{}

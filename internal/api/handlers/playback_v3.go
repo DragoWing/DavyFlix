@@ -39,6 +39,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -4409,9 +4410,20 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	mode := withHLSVariableSubstitutionV3(r, headerAuthenticatedMediaV3(req.ClientFeatures), req)
 	ctx := playback.WithClientInfo(r.Context(), clientInfo)
+	ctx = remote.WithAttempt(ctx, req, apimw.LoginSessionID(r.Context()))
 	session, err := h.sessionMgr.StartSessionWithFilesContext(ctx, userID, profileID, effectiveFile.ID, requestedFile.ID, result.PlayMethod, result.TranscodeAudio)
 	if err != nil {
 		return playback.DecisionResponseV3{}, sessionStartErrorV3(err)
+	}
+	// A sequence of slow route attempts can outlast a shared reservation.
+	// Bound preparation through SaveAttempt. The durable plan takes over
+	// accounting from there, so publication still uses the original request.
+	request := r
+	deadline := session.StartupDeadline()
+	if !deadline.IsZero() {
+		preparation, cancel := context.WithDeadline(r.Context(), deadline)
+		defer cancel()
+		r = r.WithContext(preparation)
 	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
 	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionOwnsResumeTimelineV3(effectiveFile) {
@@ -4511,11 +4523,21 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		abort()
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to commit the live playback session.", cause: err}
 	}
-	if err := h.PlanStoreV3.SaveAttempt(r.Context(), record); err != nil {
+	var saveErr error
+	if !deadline.IsZero() && !time.Now().Before(deadline) {
+		saveErr = context.DeadlineExceeded
+	} else {
+		saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+	}
+	r = request
+	if saveErr != nil {
 		recordTransportPhaseV3(r.Context(), transportPhasePersistV3, time.Now())
 		transport.rollback()
 		abort()
-		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, err)
+		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) {
+			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "route_preparation_failed", message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
+		}
+		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
 	}
 	recordTransportPhaseV3(r.Context(), transportPhasePersistV3, time.Now())
 	if commitErr := transport.commit(); commitErr != nil {
@@ -4705,9 +4727,13 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 			slog.WarnContext(ctx, "failed to resolve canonical episode for start scrobble", "component", "api",
 				"session", task.session.ID, "error", targetErr)
 		} else if targetID != "" {
-			event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
-			if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
-				slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
+			// A screen that joins a viewing or takes it over starts nothing new.
+			owner, ownerErr := h.playbackHistory(ctx, &task.session)
+			if ownerErr == nil && owner.Writer && (owner.ViewingID == "" || owner.ViewingID == task.session.ID) {
+				event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
+				if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
+					slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
+				}
 			}
 		}
 	}

@@ -390,6 +390,18 @@ else
   reject "client report uploads must default to on (internal/diagnostics/settings.go)"
 fi
 
+# 26. DavyFlix Control: the device directory is wired, players can be tuned from
+# a remote, and a virtual handoff may land on another release of the title.
+if grep -q 'remote\.New(' internal/api/router.go \
+  && grep -q 'registerRemotePlayback' internal/apiv2/router.go \
+  && grep -q 'tuningCommands(' internal/playback/remote/control.go \
+  && grep -q 'sameVirtualTitle(' internal/playback/remote/service.go \
+  && grep -q 'sameVirtualTitleSQL(' internal/playback/remote/capacity.go; then
+  pass "DavyFlix Control wired"
+else
+  reject "DavyFlix Control must stay wired (internal/playback/remote, internal/api/router.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
