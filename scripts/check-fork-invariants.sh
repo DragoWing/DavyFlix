@@ -394,6 +394,7 @@ fi
 # a remote, and a virtual handoff may land on another release of the title.
 if grep -q 'remote\.New(' internal/api/router.go \
   && grep -q 'registerRemotePlayback(reg)' internal/apiv2/playback.go \
+  && grep -q 'record.LoginSessionID = ' internal/api/handlers/playback_v3.go \
   && grep -q 'tuningCommands(' internal/playback/remote/control.go \
   && grep -q 'sameVirtualTitle(' internal/playback/remote/service.go \
   && grep -q 'sameVirtualTitleSQL(' internal/playback/remote/capacity.go; then

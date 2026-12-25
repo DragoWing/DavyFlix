@@ -1,8 +1,9 @@
 package remote
 
 import (
+	"bytes"
+	"encoding/json"
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -122,7 +123,10 @@ func (r *room) reportControls(d *device, controls *RemoteControls) {
 	if d.SessionID == "" {
 		controls = nil
 	}
-	if !reflect.DeepEqual(d.Controls, controls) {
+	// Compare what the room stores: an empty list reads back as none.
+	before, _ := json.Marshal(d.Controls)
+	after, _ := json.Marshal(controls)
+	if !bytes.Equal(before, after) {
 		d.Controls = controls
 		r.Revision++
 	}

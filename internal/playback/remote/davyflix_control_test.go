@@ -83,3 +83,17 @@ func TestDavyFlixHandoffAcceptsAnotherReleaseDB(t *testing.T) {
 		}
 	}
 }
+
+// A player repeats its controls with every report. Unchanged ones must not
+// wake the profile's other screens, or they all report again without end.
+func TestDavyFlixRepeatedControlsChangeNothing(t *testing.T) {
+	d := &device{ID: uuid.NewString()}
+	d.SessionID = uuid.NewString()
+	r := &room{Devices: map[string]*device{d.ID: d}}
+	volume := 40
+	r.reportControls(d, &RemoteControls{Volume: &volume})
+	r.reportControls(d, &RemoteControls{Volume: &volume, Qualities: []RemoteOption{}})
+	if r.Revision != 1 {
+		t.Fatalf("revision %d", r.Revision)
+	}
+}

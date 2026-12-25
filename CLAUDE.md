@@ -388,6 +388,28 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   uitzetten: Admin → Diagnostics. Opslag: private S3-bucket, anders de lokale blob-store; 30 dagen bewaard.
 - `scripts/check-fork-invariants.sh` (check 25) bewaakt dit na een sync.
 
+## DavyFlix Control (DavyFlix-afwijking)
+
+- Verder kijken op een ander scherm, op meer schermen tegelijk, en alles op afstand bedienen. De server is een port van
+  Silo Control (Silo-Server/silo-server #6550, #6829, #6906): `internal/playback/remote/`,
+  `internal/apiv2/playback_remote.go` en `POST /api/v2/playback/remote/{sync,operations,responses}`. Protocol voor
+  clients: `docs/playback-api.md` → "Remote devices". Elk profiel heeft zijn eigen apparatenlijst.
+- Apparaten melden zich met een long-poll (`sync`, hooguit 15 s); PostgreSQL bewaart de stand
+  (`playback_remote_profiles`), Redis pub/sub wekt wachtende verzoeken. Zonder Redis is de functie uit.
+- Eigen toevoegingen, niet in Silo: de actie `tune` met `controls` in de melding (volume, dempen, snelheid, kwaliteit,
+  audio, ondertitels van één scherm; `davyflix_tuning.go`; Silo doet dit alleen via SiloCast op het thuisnetwerk),
+  het platform `web`, en een overdracht van een `virtual://`-stream die op een andere release van dezelfde titel mag
+  starten (`davyflix_virtual.go`).
+- Een afspeelpoging moet `LoginSessionID` bewaren (`playback_v3.go`): daarmee vindt de server de speler van een
+  apparaat. Zonder die regel geeft elke `sync` tijdens het afspelen 409.
+- `controls` die gelijk blijven mogen `Revision` niet verhogen, anders wekken alle schermen elkaar eindeloos.
+- Web (Silo heeft hier geen scherm voor, dus eigen ontwerp): `web/src/davyflix/control/`. `controlClient.ts` (verbinding,
+  opdrachten uitvoeren, gelijk blijven lopen met de groep), `usePlayerControl.ts` (koppelt de speler),
+  `ControlPanel.tsx`, `RemoteScreen.tsx`, teksten NL/EN in `messages.ts`. Bedrading: `App.tsx`, knop in `Layout.tsx`
+  (telefoon) en `AppSidebar.tsx`, `VideoPlayer.tsx` (knop Apparaten, `usePlayerControl`, `askGroup` bij pauze en
+  spoelen), `WatchPage.tsx` en `usePlaybackSession.ts` (start van een ander scherm).
+- `scripts/check-fork-invariants.sh` (check 26) bewaakt de bedrading na een sync.
+
 ## Echte seizoensnamen (DavyFlix-afwijking)
 
 - Een echte seizoensnaam (American Horror Story: "Murder House", "Asylum") wint altijd van een genummerde

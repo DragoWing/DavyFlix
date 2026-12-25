@@ -6,6 +6,7 @@ import { localPlayer, offerRemoteStart, onLocalPlayer, onRemoteStartFailed } fro
 import {
   correctDrift,
   livePosition,
+  playsTogether,
   REMOTE_FEATURES,
   type RemoteCommand,
   type RemoteOperation,
@@ -19,6 +20,7 @@ import {
  * this tab is here and what it plays, and brings back what the profile's other
  * screens do plus the commands meant for this one.
  */
+const OPEN_COMMAND_MS = 500;
 const WAIT_MS = 15_000;
 const LOCK = "davyflix-control";
 const SETTLE_MS = 250;
@@ -78,12 +80,15 @@ const sleep = (ms: number, signal?: AbortSignal) =>
       signal?.removeEventListener("abort", done);
       resolve();
     };
-    const timer = setTimeout(done, ms);
+    // A browser wraps a large negative delay around to days.
+    const timer = setTimeout(done, Math.max(0, ms));
     signal?.addEventListener("abort", done);
   });
 
 class ControlClient {
   private state = EMPTY;
+  /** A player call that carries out a command, not something the viewer did. */
+  private obeying = false;
   private readonly listeners = new Set<() => void>();
   private running: AbortController | null = null;
   private wake: AbortController | null = null;
@@ -271,6 +276,8 @@ class ControlClient {
           : Math.max(this.state.offsetMs, snapshot.server_ms - Date.now());
         fresh = false;
         this.receive(snapshot, offset);
+        // The server answers at once for as long as a command is open here.
+        if (snapshot.commands.length > 0) await sleep(OPEN_COMMAND_MS, wake.signal);
       } catch (error) {
         if (signal.aborted) return true;
         if (wake.signal.aborted) {
@@ -420,8 +427,13 @@ class ControlClient {
         player.nudge(null);
         if (command.action === "seek" || Math.abs(player.position() - command.position) > 2)
           player.seek(command.position);
-        if (command.paused) player.pause();
-        else player.play();
+        this.obeying = true;
+        try {
+          if (command.paused) player.pause();
+          else player.play();
+        } finally {
+          this.obeying = false;
+        }
         return this.respond(command, { result: "applied", ...this.playerSample() });
       }
       case "tune":
@@ -495,6 +507,27 @@ class ControlClient {
 
   // ── Playing along with a group ────────────────────────────────────────
 
+  /**
+   * The viewer paused, resumed or moved this player. In a group that goes to
+   * every screen, this one included, to happen at one moment. False when this
+   * player is on its own and simply does it.
+   */
+  askGroup(action: "play" | "pause" | "seek", position: number | undefined, alone: () => void) {
+    const player = localPlayer();
+    const snapshot = this.state.snapshot;
+    const self = snapshot?.devices.find((device) => device.id === snapshot.self_id);
+    if (this.obeying || !player || !snapshot || !self?.group_id) return false;
+    if (self.session_id !== player.sessionId || playsTogether(snapshot.devices, self).length < 2)
+      return false;
+    void this.operate({
+      action,
+      source_id: self.id,
+      session_id: player.sessionId,
+      ...(position === undefined ? {} : { position }),
+    }).catch(alone);
+    return true;
+  }
+
   private follow() {
     const player = localPlayer();
     const snapshot = this.state.snapshot;
@@ -531,3 +564,5 @@ class ControlClient {
 }
 
 export const controlClient = new ControlClient();
+
+export const askGroup = controlClient.askGroup.bind(controlClient);
