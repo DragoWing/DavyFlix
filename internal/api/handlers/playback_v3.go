@@ -51,20 +51,21 @@ import (
 )
 
 const (
-	maxPlaybackV3BodyBytes        = 256 << 10
-	maxPlaybackV3EventBodyBytes   = 32 << 10
-	replanLeaseDurationV3         = 15 * time.Second
-	replanReleaseTimeoutV3        = 3 * time.Second
-	v3NodeCapabilityTTL           = time.Minute
-	playbackNodeIntegratedV3      = "integrated"
-	subtitleFormatVTTV3           = "vtt"
-	subtitleCodecPGSFFmpegV3      = "hdmv_pgs_subtitle"
-	subtitleMIMEVTTV3             = "text/vtt"
-	subtitleUnavailableReasonV3   = "subtitle_artifact_unavailable"
-	subtitleTrackKindV3           = "subtitle"
-	transcodeStartFailedReasonV3  = "transcode_start_failed"
-	trackUnavailableReasonV3      = "track_unavailable"
-	capabilityUnavailableReasonV3 = "transcode_node_capability_unavailable"
+	maxPlaybackV3BodyBytes         = 256 << 10
+	maxPlaybackV3EventBodyBytes    = 32 << 10
+	replanLeaseDurationV3          = 15 * time.Second
+	replanReleaseTimeoutV3         = 3 * time.Second
+	v3NodeCapabilityTTL            = time.Minute
+	playbackNodeIntegratedV3       = "integrated"
+	subtitleFormatVTTV3            = "vtt"
+	subtitleCodecPGSFFmpegV3       = "hdmv_pgs_subtitle"
+	subtitleMIMEVTTV3              = "text/vtt"
+	subtitleUnavailableReasonV3    = "subtitle_artifact_unavailable"
+	subtitleTrackKindV3            = "subtitle"
+	transcodeStartFailedReasonV3   = "transcode_start_failed"
+	routePreparationFailedReasonV3 = "route_preparation_failed"
+	trackUnavailableReasonV3       = "track_unavailable"
+	capabilityUnavailableReasonV3  = "transcode_node_capability_unavailable"
 	// failureSubtitleTrackChangedV3 and failureAudioTrackChangedV3 are the
 	// failure_recovery classifications of a track the client switched to on
 	// its own.
@@ -4537,7 +4538,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		transport.rollback()
 		abort()
 		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) {
-			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "route_preparation_failed", message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
+			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
 		}
 		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
 	}
@@ -5000,7 +5001,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 				return transport, nil
 			}
 			transport.rollback()
-			transportErr = &transportErrorV3{reason: "route_preparation_failed", message: "The selected proxy could not establish playback authority.", retryable: true}
+			transportErr = &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The selected proxy could not establish playback authority.", retryable: true}
 			proxyAuthorityFailed = true
 		}
 		// DavyFlix: a node that refuses a session otherwise falls back to the
@@ -5027,7 +5028,7 @@ func exhaustedRoutesErrorV3(lastErr *transportErrorV3) *transportErrorV3 {
 	if lastErr != nil && !lastErr.retryable && errors.Is(lastErr.cause, tonemap.ErrSourcePreflightRejected) {
 		return lastErr
 	}
-	return &transportErrorV3{reason: "route_preparation_failed", message: "Playback route preparation exhausted every candidate.", retryable: true, cause: lastErr}
+	return &transportErrorV3{reason: routePreparationFailedReasonV3, message: "Playback route preparation exhausted every candidate.", retryable: true, cause: lastErr}
 }
 
 func (h *PlaybackHandler) checkReplacementAdmissionV3(

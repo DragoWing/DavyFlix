@@ -124,12 +124,16 @@ func (r *room) reportControls(d *device, controls *RemoteControls) {
 		controls = nil
 	}
 	// Compare what the room stores: an empty list reads back as none.
-	before, _ := json.Marshal(d.Controls)
-	after, _ := json.Marshal(controls)
-	if !bytes.Equal(before, after) {
-		d.Controls = controls
-		r.Revision++
+	before, err := json.Marshal(d.Controls)
+	if err != nil {
+		return
 	}
+	after, err := json.Marshal(controls)
+	if err != nil || bytes.Equal(before, after) {
+		return
+	}
+	d.Controls = controls
+	r.Revision++
 }
 
 func (r *room) tune(self string, req OperationRequest, now int64) error {

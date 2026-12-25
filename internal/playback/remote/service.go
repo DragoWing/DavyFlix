@@ -672,25 +672,7 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 				}
 			}
 			if req.Result == resultStarted {
-				p, attempt, err := playbackFor(ctx, tx, a, req.SessionID, cmd.ContentID)
-				if err != nil {
-					return err
-				}
-				if attempt != cmd.PlaybackAttemptID || p.ContentID != cmd.ContentID {
-					return ErrConflict
-				}
-				if p.FileID != cmd.FileID {
-					// DavyFlix: a virtual stream that died is replaced by
-					// another release of the same title.
-					if same, err := sameVirtualTitle(ctx, tx, cmd.FileID, p.FileID); err != nil {
-						return err
-					} else if !same {
-						return ErrConflict
-					}
-					cmd.FileID = p.FileID
-					op.Commands[self] = cmd
-				}
-				if r.Devices[self].Duration, err = duration(ctx, tx, p.FileID); err != nil {
+				if err := r.confirmStart(ctx, tx, a, op, self, req); err != nil {
 					return err
 				}
 			}
@@ -711,6 +693,26 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 		}
 		return r.respond(self, req, req.SessionID, now)
 	})
+}
+
+// confirmStart checks the playback a screen says it started against what it was
+// asked for.
+func (r *room) confirmStart(ctx context.Context, tx pgx.Tx, a Actor, op *operation, self string, req ResponseRequest) error {
+	cmd := op.Commands[self]
+	p, attempt, err := playbackFor(ctx, tx, a, req.SessionID, cmd.ContentID)
+	if err != nil {
+		return err
+	}
+	if attempt != cmd.PlaybackAttemptID || p.ContentID != cmd.ContentID {
+		return ErrConflict
+	}
+	// DavyFlix: a virtual stream may start on another release.
+	if cmd.FileID, err = startedFile(ctx, tx, cmd.FileID, p.FileID); err != nil {
+		return err
+	}
+	op.Commands[self] = cmd
+	r.Devices[self].Duration, err = duration(ctx, tx, p.FileID)
+	return err
 }
 
 // versionUnsupported reports whether the planner refused a start because of

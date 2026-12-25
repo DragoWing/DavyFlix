@@ -20,3 +20,19 @@ func sameVirtualTitle(ctx context.Context, tx pgx.Tx, a, b string) (bool, error)
 	err := tx.QueryRow(ctx, `SELECT `+sameVirtualTitleSQL("$1::text::bigint", "$2::text::bigint"), a, b).Scan(&same)
 	return same, err
 }
+
+// startedFile accepts the file a screen started on: the one it was asked for,
+// or another release of the same title when a virtual stream died.
+func startedFile(ctx context.Context, tx pgx.Tx, asked, started string) (string, error) {
+	if asked == started {
+		return asked, nil
+	}
+	same, err := sameVirtualTitle(ctx, tx, asked, started)
+	if err != nil {
+		return "", err
+	}
+	if !same {
+		return "", ErrConflict
+	}
+	return started, nil
+}
