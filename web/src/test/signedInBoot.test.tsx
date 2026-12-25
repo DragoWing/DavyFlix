@@ -220,8 +220,9 @@ describe("app boot request budget", () => {
       duplicateGets: 0,
       // Includes the speed test schedule's capabilities read, which keeps the
       // connection reading current for a playback start in the first seconds,
-      // and the images capability read, which sizes artwork requests.
-      total: 14,
+      // the images capability read, which sizes artwork requests, and the
+      // playback capability read for DavyFlix Control.
+      total: 15,
     });
     // The shell's theme, date/time, customization and playback preference hooks
     // all resolve into one default-context batch, not one GET per hook.

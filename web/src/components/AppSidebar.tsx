@@ -23,6 +23,7 @@ import { navigateToPluginRoute } from "@/lib/buildPluginHref";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { canSwitchProfile } from "@/lib/profile-management";
+import { ControlSidebarRow } from "@/davyflix/control/ControlButton";
 import { useUnreadNotificationCount } from "@/hooks/queries/notifications";
 import { useNotificationCapability } from "@/hooks/queries/notificationWebhooks";
 import { usePluginSettingsList } from "@/hooks/queries/pluginSettings";
@@ -666,6 +667,12 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                 </kbd>
               </ViewTransitionLink>
             </li>
+            {/* DavyFlix Control */}
+            <ControlSidebarRow
+              className={navLinkClassForState(false)}
+              showLabels={showLabels}
+              onNavigate={onNavigate}
+            />
           </ul>
 
           {/* Libraries */}

@@ -417,6 +417,7 @@ type PlaybackRouteEventOutput struct {
 }
 
 func registerPlayback(reg *Registry) {
+	registerRemotePlayback(reg)
 	summaries := map[string]string{
 		opGetPlaybackCapabilities:  "Discover the playback installation, protocol versions, features and deliveries this server offers the viewer.",
 		opStartPlayback:            "Start a playback attempt and receive the protocol-v3 decision. Replaying the same attempt id with the same request returns the stored decision.",
@@ -460,6 +461,11 @@ func registerPlayback(reg *Registry) {
 		if svc := reg.deps.CatalogVersionsCheck; svc != nil {
 			body.VersionChecks = true
 			_, body.VersionPreprobe = svc.(catalogVersionsInventory)
+		}
+		if view.Allowed && reg.deps.PlaybackRemote != nil {
+			if _, p := reg.remoteViewer(ctx); p == nil {
+				body.Features = append(body.Features, "remote_devices_v1", "remote_sample_time_v1", "playback_move_v1", "playback_group_v1", "playback_launch_v1")
+			}
 		}
 		if playback.HasFeatureV3(view.Features, playback.FeatureConnectionSpeedV1) {
 			if r := requestFrom(ctx); r != nil {

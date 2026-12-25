@@ -39,6 +39,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -50,20 +51,21 @@ import (
 )
 
 const (
-	maxPlaybackV3BodyBytes        = 256 << 10
-	maxPlaybackV3EventBodyBytes   = 32 << 10
-	replanLeaseDurationV3         = 15 * time.Second
-	replanReleaseTimeoutV3        = 3 * time.Second
-	v3NodeCapabilityTTL           = time.Minute
-	playbackNodeIntegratedV3      = "integrated"
-	subtitleFormatVTTV3           = "vtt"
-	subtitleCodecPGSFFmpegV3      = "hdmv_pgs_subtitle"
-	subtitleMIMEVTTV3             = "text/vtt"
-	subtitleUnavailableReasonV3   = "subtitle_artifact_unavailable"
-	subtitleTrackKindV3           = "subtitle"
-	transcodeStartFailedReasonV3  = "transcode_start_failed"
-	trackUnavailableReasonV3      = "track_unavailable"
-	capabilityUnavailableReasonV3 = "transcode_node_capability_unavailable"
+	maxPlaybackV3BodyBytes         = 256 << 10
+	maxPlaybackV3EventBodyBytes    = 32 << 10
+	replanLeaseDurationV3          = 15 * time.Second
+	replanReleaseTimeoutV3         = 3 * time.Second
+	v3NodeCapabilityTTL            = time.Minute
+	playbackNodeIntegratedV3       = "integrated"
+	subtitleFormatVTTV3            = "vtt"
+	subtitleCodecPGSFFmpegV3       = "hdmv_pgs_subtitle"
+	subtitleMIMEVTTV3              = "text/vtt"
+	subtitleUnavailableReasonV3    = "subtitle_artifact_unavailable"
+	subtitleTrackKindV3            = "subtitle"
+	transcodeStartFailedReasonV3   = "transcode_start_failed"
+	routePreparationFailedReasonV3 = "route_preparation_failed"
+	trackUnavailableReasonV3       = "track_unavailable"
+	capabilityUnavailableReasonV3  = "transcode_node_capability_unavailable"
 	// failureSubtitleTrackChangedV3 and failureAudioTrackChangedV3 are the
 	// failure_recovery classifications of a track the client switched to on
 	// its own.
@@ -4409,9 +4411,20 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	mode := withHLSVariableSubstitutionV3(r, headerAuthenticatedMediaV3(req.ClientFeatures), req)
 	ctx := playback.WithClientInfo(r.Context(), clientInfo)
+	ctx = remote.WithAttempt(ctx, req, apimw.LoginSessionID(r.Context()))
 	session, err := h.sessionMgr.StartSessionWithFilesContext(ctx, userID, profileID, effectiveFile.ID, requestedFile.ID, result.PlayMethod, result.TranscodeAudio)
 	if err != nil {
 		return playback.DecisionResponseV3{}, sessionStartErrorV3(err)
+	}
+	// A sequence of slow route attempts can outlast a shared reservation.
+	// Bound preparation through SaveAttempt. The durable plan takes over
+	// accounting from there, so publication still uses the original request.
+	request := r
+	deadline := session.StartupDeadline()
+	if !deadline.IsZero() {
+		preparation, cancel := context.WithDeadline(r.Context(), deadline)
+		defer cancel()
+		r = r.WithContext(preparation)
 	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
 	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionOwnsResumeTimelineV3(effectiveFile) {
@@ -4498,6 +4511,8 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	response := playback.DecisionResponseV3{ProtocolVersion: playback.ProtocolV3, ServerFeatures: serverFeaturesForRequestV3(r.Context()), Outcome: playback.OutcomePlayableV3, SessionID: session.ID, PlaybackPlan: result.Plan}
 	record := playback.AttemptRecordV3{PlaybackAttemptID: req.PlaybackAttemptID, SessionID: session.ID, UserID: userID, ProfileID: profileID, RequestedMediaFileID: requestedFile.ID, EffectiveMediaFileID: effectiveFile.ID, CurrentPlanID: result.Plan.PlanID, CurrentPlan: *result.Plan, FrozenRecipe: frozenRecipe, NormalizedRequest: req, ServerBitrateCapKbps: serverBitrateCapV3(r.Context()), StartResponse: response, RequestDigest: requestDigests.current, ExpiresAt: time.Now().Add(playback.MaxTokenTTL), DesiredTracks: h.startDesiredTracksV3(r.Context(), requestedFile, intent, effectiveFile, result.Plan, frozenRecipe)}
+	// DavyFlix Control finds a device's player by the login that started it.
+	record.LoginSessionID = apimw.LoginSessionID(r.Context())
 	if err := h.updateV3SessionState(r.Context(), session, effectiveFile, result, transport, mode); err != nil {
 		recordTransportPhaseV3(r.Context(), transportPhasePersistV3, time.Now())
 		transport.rollback()
@@ -4511,11 +4526,21 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		abort()
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to commit the live playback session.", cause: err}
 	}
-	if err := h.PlanStoreV3.SaveAttempt(r.Context(), record); err != nil {
+	var saveErr error
+	if !deadline.IsZero() && !time.Now().Before(deadline) {
+		saveErr = context.DeadlineExceeded
+	} else {
+		saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+	}
+	r = request
+	if saveErr != nil {
 		recordTransportPhaseV3(r.Context(), transportPhasePersistV3, time.Now())
 		transport.rollback()
 		abort()
-		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, err)
+		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) {
+			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
+		}
+		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
 	}
 	recordTransportPhaseV3(r.Context(), transportPhasePersistV3, time.Now())
 	if commitErr := transport.commit(); commitErr != nil {
@@ -4705,9 +4730,13 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 			slog.WarnContext(ctx, "failed to resolve canonical episode for start scrobble", "component", "api",
 				"session", task.session.ID, "error", targetErr)
 		} else if targetID != "" {
-			event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
-			if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
-				slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
+			// A screen that joins a viewing or takes it over starts nothing new.
+			owner, ownerErr := h.playbackHistory(ctx, &task.session)
+			if ownerErr == nil && owner.Writer && (owner.ViewingID == "" || owner.ViewingID == task.session.ID) {
+				event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
+				if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
+					slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
+				}
 			}
 		}
 	}
@@ -4972,7 +5001,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 				return transport, nil
 			}
 			transport.rollback()
-			transportErr = &transportErrorV3{reason: "route_preparation_failed", message: "The selected proxy could not establish playback authority.", retryable: true}
+			transportErr = &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The selected proxy could not establish playback authority.", retryable: true}
 			proxyAuthorityFailed = true
 		}
 		// DavyFlix: a node that refuses a session otherwise falls back to the
@@ -4999,7 +5028,7 @@ func exhaustedRoutesErrorV3(lastErr *transportErrorV3) *transportErrorV3 {
 	if lastErr != nil && !lastErr.retryable && errors.Is(lastErr.cause, tonemap.ErrSourcePreflightRejected) {
 		return lastErr
 	}
-	return &transportErrorV3{reason: "route_preparation_failed", message: "Playback route preparation exhausted every candidate.", retryable: true, cause: lastErr}
+	return &transportErrorV3{reason: routePreparationFailedReasonV3, message: "Playback route preparation exhausted every candidate.", retryable: true, cause: lastErr}
 }
 
 func (h *PlaybackHandler) checkReplacementAdmissionV3(

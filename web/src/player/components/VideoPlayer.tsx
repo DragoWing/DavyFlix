@@ -119,6 +119,9 @@ import { AI_DUTCH_AUTO_STARTED, DUTCH, startAutoDutchAiSubtitles } from "./davyf
 import { useAutoSubtitleFetch } from "./davyflixAutoSubtitles";
 import { audioFallbackSubtitleLanguage } from "../utils/davyflixAudioFallbackSubtitle";
 import { useReportWatching } from "@/davyflix/presence/presenceStore";
+import { PlayerDevicesButton } from "@/davyflix/control/PlayerDevicesButton";
+import { askGroup } from "@/davyflix/control/controlClient";
+import { usePlayerControl } from "@/davyflix/control/usePlayerControl";
 import { buildWarmTransportRouteKey } from "../utils/warmTransport";
 import {
   markerOccurrenceAtTime,
@@ -2488,6 +2491,12 @@ export function VideoPlayer({
           holdRoomSeek(seconds);
         }
         return result.ok;
+      }
+      // DavyFlix Control: screens that play together seek together.
+      if (askGroup("seek", seconds, () => void performPlayerSeek(seconds))) {
+        rememberPendingSeek(seconds);
+        setCurrentTime(seconds);
+        return true;
       }
       return performPlayerSeek(seconds);
     },
@@ -6607,12 +6616,12 @@ export function VideoPlayer({
         return;
       }
 
-      if (shouldPlay) {
-        video.play().catch(() => {});
-        return;
-      }
-
-      video.pause();
+      // DavyFlix Control: screens that play together pause and resume together.
+      const transport = () => {
+        if (shouldPlay) video.play().catch(() => {});
+        else video.pause();
+      };
+      if (!askGroup(shouldPlay ? "play" : "pause", undefined, transport)) transport();
     },
     [sessionId, showWatchTogetherNotice, watchTogether, watchTogetherRoomId, watchTogetherSync],
   );
@@ -7271,6 +7280,43 @@ export function VideoPlayer({
     },
     [onQualitySelect, replanPosition],
   );
+
+  // DavyFlix Control: the profile's other screens see, take over and operate
+  // this player.
+  usePlayerControl({
+    enabled: !watchTogetherRoomId,
+    config: playerConfig,
+    videoRef,
+    sessionId,
+    attemptId: playbackAttemptId,
+    contentId,
+    plan,
+    presented: !awaitingFirstFrame,
+    playing,
+    duration,
+    volume,
+    muted,
+    speed: playbackSpeed,
+    qualities: qualityOptions,
+    qualityId: activeQualityId,
+    audioTracks,
+    audioIndex: activeAudioIndex,
+    subtitles: effectiveSubtitleTracks,
+    subtitleIndex: activeSubtitleIndex,
+    mediaTime: () =>
+      videoRef.current && streamPlayedRef.current
+        ? toMediaTime(videoRef.current.currentTime, timelineOffsetRef.current)
+        : replanPosition(),
+    setPlayback,
+    seek: performPlayerSeek,
+    setVolume: handleVolumeChange,
+    setMuted: handleMutedChange,
+    setSpeed: setPlaybackSpeed,
+    selectQuality: handleQualitySelect,
+    selectAudio: onAudioSelect,
+    selectSubtitle: handleMenuSubtitleSelect,
+    exit: handleExit,
+  });
 
   const handlePlayPauseRef = useRef(handlePlayPause);
   const handlePlayerSeekRef = useRef(handlePlayerSeek);
@@ -7952,6 +7998,11 @@ export function VideoPlayer({
             )}
           </div>
         </div>
+      )}
+
+      {/* DavyFlix Control: play this title on another screen, or on all of them. */}
+      {!isDetached && !watchTogetherRoomId && (
+        <PlayerDevicesButton visible={controlsVisible} disabled={isLeaving} />
       )}
 
       {!isDetached &&

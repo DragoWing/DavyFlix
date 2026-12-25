@@ -561,3 +561,22 @@ for this window: `go build ./...` in the vips image, the `internal/metadata`,
 `scripts/check-fork-invariants.sh` (its whole-tree gofmt gate still reports the
 pre-existing `internal/playback/session.go`, which main already ships and CI's
 lint accepts).
+
+## DavyFlix Control (upstream #6550, #6829)
+
+The device directory, handoff and groups in `internal/playback/remote` and
+`internal/playback/remotehistory` are upstream's Remote, taken on top of this
+fork's playback engine. It is on whenever PostgreSQL and Redis are there. What
+differs from upstream:
+
+- `davyflix_tuning.go`: players report `controls`, and the `tune` action
+  changes volume, speed, quality and tracks of one player over the server.
+  Upstream has these only in its local-network remote.
+- `davyflix_virtual.go`: a start on a `virtual://` file may land on another
+  release of the same title. Upstream requires the exact file.
+- Platform `web`: the web UI takes part as a screen and as a remote. Upstream's
+  web UI has no remote; ours lives in `web/src/davyflix/control/`.
+- Upstream's checks for temporary playback logins, third-party app grants and
+  Watch Party preparation are left out, because the fork has none of them.
+
+The protocol is described in `docs/playback-api.md` (Remote devices).

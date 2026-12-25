@@ -24,6 +24,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import AppSidebar from "@/components/AppSidebar";
+import { ControlHeaderButton } from "@/davyflix/control/ControlButton";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { SiloBrand } from "@/components/SiloBrand";
 import { GlobalSearch } from "@/components/GlobalSearch";
@@ -478,6 +479,8 @@ export default function Layout({ children }: LayoutProps) {
               </ViewTransitionLink>
             </div>
             <div className="flex items-center gap-2">
+              {/* DavyFlix Control */}
+              <ControlHeaderButton />
               <ViewTransitionLink
                 to={buildQueryCatalogHref()}
                 onPointerDown={prefetchCatalog}

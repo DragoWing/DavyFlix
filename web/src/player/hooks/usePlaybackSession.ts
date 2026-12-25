@@ -36,6 +36,8 @@ import { takePlaybackIntent } from "../first-frame";
 import { playerV2Origin } from "../player-v2";
 import { buildPlayerStreamUrl } from "../stream-url";
 import { randomUUID } from "@/lib/uuid";
+// DavyFlix Control: a start another screen asked for.
+import { remoteStartFailed, takeRemoteStart } from "@/davyflix/control/localPlayer";
 import { matchSubtitleTrackAcrossVersions } from "../utils/subtitleSort";
 import {
   resolveAppliedAudioIndex,
@@ -2586,7 +2588,10 @@ export function usePlaybackSession(
       autoplayIntent,
       reconnect = false,
       tracks,
+      attemptId,
     }: {
+      /** DavyFlix Control: the attempt another screen's request names. */
+      attemptId?: string;
       preferredFileId?: number;
       position: number;
       forceStartPosition: boolean;
@@ -2694,7 +2699,7 @@ export function usePlaybackSession(
       }));
 
       // A start begins a new attempt chain: fresh attempt id, empty loop guard.
-      let playbackAttemptId = randomUUID();
+      let playbackAttemptId = attemptId ?? randomUUID();
       playbackAttemptIdRef.current = playbackAttemptId;
       attemptedPlanKeysRef.current = [];
       attemptCountRef.current = 1;
@@ -2989,6 +2994,44 @@ export function usePlaybackSession(
         ? current
         : { ...current, autoFallback: autoFallbackRef.current },
     );
+
+    // DavyFlix Control: continue exactly where the other screen is, with its
+    // tracks. The player picks the subtitle once it shows a picture.
+    const remote = takeRemoteStart(fileId);
+    if (remote?.playback_attempt_id) {
+      const attemptId = remote.playback_attempt_id;
+      startIntentRef.current = {
+        position: remote.position,
+        forceStartPosition: true,
+        intentAt: null,
+      };
+      playbackPositionRef.current = remote.position;
+      playbackPlayingRef.current = !remote.paused;
+      void loadSession({
+        attemptId,
+        preferredFileId: fileId,
+        position: remote.position,
+        forceStartPosition: true,
+        allowPreserveExistingSessionOnError: false,
+        replacementErrorMessage: "Failed to replace playback request",
+        initialErrorMessage: "Failed to start playback",
+        // An AIOStreams release may be gone; another one of the title will do.
+        fileSelection: versionsRef.current.some(
+          (version) =>
+            version.file_id === fileId &&
+            (version.container === "virtual" || version.file_path?.startsWith("virtual:")),
+        )
+          ? "auto"
+          : "explicit",
+        carriedAudioTrackId: remote.audio_track_id || null,
+        autoplayIntent: !remote.paused,
+        tracks: {},
+        intentAt: null,
+      }).then((outcome) => {
+        if (outcome.kind !== "adopted") remoteStartFailed(attemptId);
+      });
+      return;
+    }
 
     void loadSession({
       preferredFileId: fileId,

@@ -1662,6 +1662,7 @@ function WatchPagePlayer({
       {versionSwapNotice}
       <VideoPlayer
         contentId={contentId}
+        playbackAttemptId={session.playbackAttemptId}
         title={title}
         year={year}
         backdrop={backdrop}
