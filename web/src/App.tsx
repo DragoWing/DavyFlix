@@ -30,6 +30,8 @@ import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
 // DavyFlix: per-profile colour themes.
 import { DavyFlixHolidaySync } from "@/davyflix/theme/DavyFlixHolidaySync";
+// DavyFlix Control: this profile's devices, handoff, groups and remote.
+import { DavyFlixControl } from "@/davyflix/control/DavyFlixControl";
 // DavyFlix: live online and browsing status for Admin.
 import { DavyFlixPresenceSync } from "@/davyflix/presence/DavyFlixPresenceSync";
 import { DavyFlixThemeSync } from "@/davyflix/theme/DavyFlixThemeProvider";
@@ -1000,6 +1002,7 @@ function AppShell() {
                         </Suspense>
                         <WatchPlaybackHost />
                         <WatchPlaybackBar />
+                        <DavyFlixControl />
                         <Toaster />
                       </RealtimeEventsProvider>
                     </AudiobookPlaybackProvider>

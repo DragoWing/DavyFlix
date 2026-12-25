@@ -393,7 +393,7 @@ fi
 # 26. DavyFlix Control: the device directory is wired, players can be tuned from
 # a remote, and a virtual handoff may land on another release of the title.
 if grep -q 'remote\.New(' internal/api/router.go \
-  && grep -q 'registerRemotePlayback' internal/apiv2/router.go \
+  && grep -q 'registerRemotePlayback(reg)' internal/apiv2/playback.go \
   && grep -q 'tuningCommands(' internal/playback/remote/control.go \
   && grep -q 'sameVirtualTitle(' internal/playback/remote/service.go \
   && grep -q 'sameVirtualTitleSQL(' internal/playback/remote/capacity.go; then
