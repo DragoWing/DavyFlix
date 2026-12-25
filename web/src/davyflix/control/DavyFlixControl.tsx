@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 
 import { getDeviceHeaders } from "@/api/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
+import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
 
 import { controlClient } from "./controlClient";
 import { ControlPanel, PlayHereRequest } from "./ControlPanel";
@@ -15,7 +15,7 @@ import { openControl } from "./controlUi";
  */
 export function DavyFlixControl() {
   const { user, profile } = useAuth();
-  const controller = useWatchPlaybackController();
+  const controller = useContext(WatchPlaybackControllerContext);
   const controllerRef = useRef(controller);
   useEffect(() => {
     controllerRef.current = controller;
@@ -29,7 +29,7 @@ export function DavyFlixControl() {
       {
         open: (command) => {
           openControl(null);
-          controllerRef.current.startPlayback(
+          controllerRef.current?.startPlayback(
             {
               contentId: command.content_id ?? "",
               fileId: Number(command.file_id),
@@ -39,7 +39,7 @@ export function DavyFlixControl() {
             "automatic",
           );
         },
-        close: () => controllerRef.current.exitPlayback(),
+        close: () => controllerRef.current?.exitPlayback(),
       },
       getDeviceHeaders()["X-Silo-Device-Name"] ?? "Browser",
     );
