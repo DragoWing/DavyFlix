@@ -78,6 +78,12 @@ const (
 	MediaSeries = "series"
 )
 
+// The catalog's types of titles.
+const (
+	typeMovie  = "movie"
+	typeSeries = "series"
+)
+
 // Bounds of a channel.
 const (
 	MaxChannels        = 200
@@ -129,7 +135,7 @@ type Rule struct {
 
 // filter is the rule's filter as the catalog runs it.
 func (r Rule) filter() catalog.QueryDefinition {
-	scope := map[string]string{MediaMovies: "movie", MediaSeries: "series"}[r.Media]
+	scope := map[string]string{MediaMovies: typeMovie, MediaSeries: typeSeries}[r.Media]
 	return catalog.QueryDefinition{LibraryIDs: r.LibraryIDs, MediaScope: cmp.Or(scope, catalog.MediaScopeVideo), Match: r.Match, Groups: r.Groups}
 }
 

@@ -347,8 +347,6 @@ func (r *rotator) episodesFor(show *rotationShow, aired int) []candidate {
 //
 // A slot progress counts has started, whatever now says: a server whose clock
 // is behind the one that counted it keeps it, and passes over no episode.
-//
-//nolint:gocyclo // kept in step with upstream's RebuildRotation
 func rotate(c Channel, candidates []candidate, stored []slot, now time.Time) (timeline []slot, reached rotationState) {
 	from, until := now.Add(-windowBack), now.Add(windowAhead)
 	r := newRotator(c, candidates)

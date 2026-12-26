@@ -118,9 +118,9 @@ func (s *Service) candidates(ctx context.Context, rule Rule) ([]candidate, error
 	if err != nil || (limited && len(ids) == 0) {
 		return nil, err
 	}
-	types := map[string][]string{MediaMovies: {"movie"}, MediaSeries: {"series"}}[rule.Media]
+	types := map[string][]string{MediaMovies: {typeMovie}, MediaSeries: {typeSeries}}[rule.Media]
 	if types == nil {
-		types = []string{"movie", "series"}
+		types = []string{typeMovie, typeSeries}
 	}
 	genres, libraries := rule.Genres, rule.LibraryIDs
 	if len(genres) == 0 {
