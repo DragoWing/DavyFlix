@@ -45,6 +45,11 @@ NODE_DARWIN_OUT ?= silo-darwin-arm64
 build-node-darwin: embed-stub
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags silo_node -trimpath -ldflags "-s -w $(GO_LDFLAGS)" -o "$(NODE_DARWIN_OUT)" ./cmd/silo/
 
+# DavyFlix: the name upstream's CI workflow, which this fork runs, calls.
+.PHONY: verify-darwin-node
+verify-darwin-node: NODE_DARWIN_OUT = /dev/null
+verify-darwin-node: build-node-darwin
+
 # Run frontend dev server (proxies API to localhost:8080)
 dev-frontend:
 	cd web && pnpm run dev

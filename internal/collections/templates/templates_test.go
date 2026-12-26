@@ -3,6 +3,7 @@ package templates
 import (
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,12 +43,51 @@ func TestBuiltinCatalog(t *testing.T) {
 	}
 }
 
+// assetInRepository reports a missing asset. DavyFlix: the CI workflow this
+// fork borrows from upstream checks out the tree without the image folders, so
+// an asset that is not on disk still counts when Git tracks it.
+func assetInRepository(path string) error {
+	_, err := os.Stat(path)
+	if err == nil {
+		return nil
+	}
+	if exec.Command("git", "ls-files", "--error-unmatch", "--", path).Run() == nil {
+		return nil
+	}
+	return err
+}
+
+// assetNames lists an asset folder, folders ending in a slash, with the same fallback to Git.
+func assetNames(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err == nil {
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() {
+				name += "/"
+			}
+			names = append(names, name)
+		}
+		return names, nil
+	}
+	tracked, gitErr := exec.Command("git", "ls-files", "--", dir).Output()
+	if gitErr != nil || len(tracked) == 0 {
+		return nil, err
+	}
+	var names []string
+	for path := range strings.Lines(string(tracked)) {
+		names = append(names, strings.TrimPrefix(strings.TrimSpace(path), filepath.ToSlash(dir)+"/"))
+	}
+	return names, nil
+}
+
 func TestBuiltinTemplatePosterAssetsExist(t *testing.T) {
 	assetRoot := filepath.Join("..", "..", "..", "web", "public", "images", "collection-templates")
 
 	for _, tmpl := range List() {
 		t.Run(tmpl.ID, func(t *testing.T) {
-			if _, err := os.Stat(filepath.Join(assetRoot, tmpl.ID+".jpg")); err != nil {
+			if err := assetInRepository(filepath.Join(assetRoot, tmpl.ID+".jpg")); err != nil {
 				t.Fatalf("final poster asset missing: %v", err)
 			}
 		})
@@ -65,7 +105,7 @@ func TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets(t *testing.T) {
 
 	for _, tmpl := range List() {
 		t.Run(tmpl.ID, func(t *testing.T) {
-			if _, err := os.Stat(filepath.Join(sourceRoot, tmpl.ID+".png")); err != nil {
+			if err := assetInRepository(filepath.Join(sourceRoot, tmpl.ID+".png")); err != nil {
 				t.Fatalf("raw poster plate missing: %v", err)
 			}
 		})
@@ -114,13 +154,12 @@ func TestBuiltinTemplateAssetsHaveTemplates(t *testing.T) {
 		{filepath.Join(webRoot, "assets-source", "collection-templates", "raw"), ".png", false},
 	}
 	for _, dir := range dirs {
-		entries, err := os.ReadDir(dir.path)
+		names, err := assetNames(dir.path)
 		if err != nil {
 			t.Fatalf("read %s: %v", dir.path, err)
 		}
 		found := make(map[string]bool)
-		for _, entry := range entries {
-			name := entry.Name()
+		for _, name := range names {
 			if strings.HasPrefix(name, ".") || ignoredAssetDirEntries[name] {
 				continue
 			}
@@ -129,7 +168,7 @@ func TestBuiltinTemplateAssetsHaveTemplates(t *testing.T) {
 				found[id] = true
 			}
 			switch {
-			case entry.IsDir() || !ok:
+			case !ok:
 				t.Errorf("%s: unexpected entry %q; only {template id}%s files belong here", dir.path, name, dir.ext)
 			case registered[id]:
 			case dir.allowRetired && retiredTemplatePosterIDs[id]:
