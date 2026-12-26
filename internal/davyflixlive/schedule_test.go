@@ -42,70 +42,110 @@ func onAt(slots []slot, at time.Time) slot {
 	return slot{}
 }
 
+// layOut lays a channel out and stores what it reached, as a build does.
+func layOut(c *Channel, titles []candidate, stored []slot, now time.Time) []slot {
+	timeline, reached := rebuild(*c, titles, stored, now)
+	c.progress = reached
+	return timeline
+}
+
 func TestRebuildKeepsWhatIsOnAir(t *testing.T) {
-	c := Channel{Ordering: OrderShuffleShows, EpisodesPerTurn: 2, seed: 7, anchor: testNow}
-	first := rebuild(c, testTitles(), nil, testNow)
-	checkTimeline(t, first, testNow, testNow.Add(windowAhead))
+	for _, ordering := range []string{OrderShuffleShows, OrderShuffle, OrderOldest} {
+		c := Channel{Ordering: ordering, EpisodesPerTurn: 2, Balance: BalanceEqual, Start: StartFirst, seed: 7, anchor: testNow}
+		first := layOut(&c, testTitles(), nil, testNow)
+		checkTimeline(t, first, testNow, testNow.Add(windowAhead))
 
-	// An hour later the same rule continues exactly as announced.
-	later := testNow.Add(time.Hour)
-	again := rebuild(c, testTitles(), first, later)
-	checkTimeline(t, again, testNow, later.Add(windowAhead))
-	for i := range first {
-		if i < len(again) && first[i] != again[i] {
-			t.Fatalf("slot %d moved from %+v to %+v", i, first[i], again[i])
+		// Hours later the same rule continues exactly as announced.
+		again, later := first, testNow
+		for range 5 {
+			later = later.Add(7 * time.Hour)
+			before := again
+			again = layOut(&c, testTitles(), before, later)
+			checkTimeline(t, again, later, later.Add(windowAhead))
+			for _, s := range before {
+				if s.Start.After(later) && onAt(again, s.Start) != s {
+					t.Fatalf("%s: %+v moved to %+v", ordering, s, onAt(again, s.Start))
+				}
+			}
 		}
-	}
 
-	// Another rule keeps the programme on air to its end.
-	on := onAt(again, later)
-	changed := rebuild(c, []candidate{{ContentID: "new", ItemID: "new", Duration: time.Hour}}, again, later)
-	checkTimeline(t, changed, later, later.Add(windowAhead))
-	if onAt(changed, later) != on || onAt(changed, on.End).ContentID != "new" {
-		t.Fatalf("on air %+v, then %+v", onAt(changed, later), onAt(changed, on.End))
-	}
+		// Another rule keeps the programme on air to its end.
+		on := onAt(again, later)
+		changed := layOut(&c, []candidate{{ContentID: "new", ItemID: "new", Duration: time.Hour}}, again, later)
+		checkTimeline(t, changed, later, later.Add(windowAhead))
+		if onAt(changed, later) != on || onAt(changed, on.End).ContentID != "new" {
+			t.Fatalf("on air %+v, then %+v", onAt(changed, later), onAt(changed, on.End))
+		}
 
-	// Nothing left to play: what is on air ends, nothing follows.
-	if empty := rebuild(c, nil, changed, later); empty[len(empty)-1] != on {
-		t.Fatalf("empty rule ends with %+v", empty[len(empty)-1])
-	}
-	// A server that was off for a month has no month to fill in.
-	month := testNow.Add(30 * 24 * time.Hour)
-	back := rebuild(c, testTitles(), first, month)
-	checkTimeline(t, back, month.Add(-windowBack), month.Add(windowAhead))
-	if len(back) > maxAheadSlots {
-		t.Fatalf("%d slots", len(back))
+		// Nothing left to play: what is on air ends, nothing follows.
+		if empty := layOut(&c, nil, changed, later); empty[len(empty)-1] != on {
+			t.Fatalf("empty rule ends with %+v", empty[len(empty)-1])
+		}
+		// A server that was off for a month has no month to fill in.
+		month := testNow.Add(30 * 24 * time.Hour)
+		back := layOut(&c, testTitles(), first, month)
+		checkTimeline(t, back, month, month.Add(windowAhead))
+		if len(back) > maxAheadSlots {
+			t.Fatalf("%d slots", len(back))
+		}
 	}
 }
 
-func TestOrders(t *testing.T) {
-	for _, ordering := range []string{OrderShuffleShows, OrderShuffle, OrderOldest, OrderNewest, OrderAdded} {
-		c := Channel{Ordering: ordering, EpisodesPerTurn: 2, seed: 7}
-		order := inOrder(c, testTitles())
-		if len(order) != 37 {
-			t.Fatalf("%s plays %d of 37 titles", ordering, len(order))
-		}
+func TestFixedOrders(t *testing.T) {
+	for _, ordering := range []string{OrderOldest, OrderNewest, OrderAdded, OrderCollection} {
+		order := inOrder(Channel{Ordering: ordering}, testTitles())
 		shuffled := testTitles()
 		slices.Reverse(shuffled)
-		if !slices.Equal(order, inOrder(c, shuffled)) {
-			t.Fatalf("%s depends on the order the library was read in", ordering)
+		if len(order) != 37 || !slices.Equal(order, inOrder(Channel{Ordering: ordering}, shuffled)) {
+			t.Fatalf("%s plays %d of 37 titles, or depends on the order the library was read in", ordering, len(order))
 		}
 	}
-	// Series run in episode order, and are mixed.
-	last, switches, previous := map[string]int{}, 0, ""
-	for _, o := range inOrder(Channel{Ordering: OrderShuffleShows, EpisodesPerTurn: 2, seed: 7}, testTitles()) {
-		if o.Episode {
-			if o.Number != last[o.ItemID]+1 {
-				t.Fatalf("%s follows episode %d", o.ContentID, last[o.ItemID])
+}
+
+// Series take turns, each in episode order, however short the memory of the
+// stored slots is; the length of a series decides only by_length.
+func TestRotationTakesTurns(t *testing.T) {
+	var titles []candidate
+	for show, count := range map[string]int{"long": 60, "short": 6, "mid": 20} {
+		for e := range count {
+			titles = append(titles, candidate{ContentID: fmt.Sprintf("%s-%03d", show, e), ItemID: show, Duration: 30 * time.Minute, Episode: true, Season: 1, Number: e + 1})
+		}
+	}
+	for i := range titles {
+		if titles[i].ItemID == "mid" && titles[i].Number <= 2 {
+			titles[i].Subtitle = fmt.Sprintf("The Siege (%d)", titles[i].Number)
+		}
+	}
+	size := map[string]int{"long": 60, "short": 6, "mid": 20}
+	for _, balance := range []string{BalanceEqual, BalanceByLength} {
+		c := Channel{Ordering: OrderShuffleShows, EpisodesPerTurn: 1, Balance: balance, Start: StartFirst, seed: 11, anchor: testNow}
+		var stored []slot
+		played, last := map[string]int{}, map[string]int{}
+		previous := slot{}
+		for day := range 12 {
+			now := testNow.Add(time.Duration(day) * 24 * time.Hour)
+			stored = layOut(&c, titles, stored, now)
+			for _, s := range stored {
+				if s.Start.Before(now) || !s.Start.Before(now.Add(24*time.Hour)) {
+					continue
+				}
+				var number int
+				if _, err := fmt.Sscanf(s.ContentID[len(s.ContentID)-3:], "%d", &number); err != nil {
+					t.Fatal(err)
+				}
+				number++
+				if number != last[s.ItemID]%size[s.ItemID]+1 {
+					t.Fatalf("%s: %s follows episode %d", balance, s.ContentID, last[s.ItemID])
+				}
+				if s.ContentID == "mid-001" && previous.ContentID != "mid-000" {
+					t.Fatalf("%s: part two follows %s", balance, previous.ContentID)
+				}
+				last[s.ItemID], previous = number, s
+				played[s.ItemID]++
 			}
-			last[o.ItemID] = o.Number
 		}
-		if o.ItemID != previous {
-			switches++
+		if even := played["short"] > played["long"]/2; even != (balance == BalanceEqual) {
+			t.Fatalf("%s plays %v", balance, played)
 		}
-		previous = o.ItemID
-	}
-	if switches < 10 {
-		t.Fatalf("only %d changes of show", switches)
 	}
 }

@@ -2,7 +2,6 @@ package davyflixlive
 
 import (
 	"cmp"
-	"hash/fnv"
 	"slices"
 	"time"
 )
@@ -22,11 +21,15 @@ type candidate struct {
 	ItemID    string
 	Duration  time.Duration
 	Title     string
-	Episode   bool
-	Season    int
-	Number    int
-	Aired     time.Time
-	Added     time.Time
+	// Subtitle is an episode's own title; its parts of one story are told by it.
+	Subtitle string
+	// Position is the title's place in the rule's collection.
+	Position int
+	Episode  bool
+	Season   int
+	Number   int
+	Aired    time.Time
+	Added    time.Time
 }
 
 // slot is one movie or episode on a channel's timeline, from Start up to and
@@ -36,16 +39,26 @@ type slot struct {
 	ItemID    string
 	Start     time.Time
 	End       time.Time
+	// Turn is the slot's place in the rotation; zero without one.
+	Turn slotTurn
 }
 
 // rebuild returns the timeline a channel should have, given the slots stored
-// in start order. It is a pure function, so every server lays out the same
-// one. Slots that started at or before now stay as they are: what is on air
-// keeps its start when the rule or the library changes. The rest follows
-// without a gap from the last kept slot, with the title after it in the
-// channel's order; the order repeats.
-func rebuild(c Channel, candidates []candidate, stored []slot, now time.Time) []slot {
+// in start order, and how far its series have come. It is a pure function, so
+// every server lays out the same one. Slots that started at or before now stay
+// as they are: what is on air keeps its start when the rule or the library
+// changes. The rest follows without a gap from the last kept slot.
+func rebuild(c Channel, candidates []candidate, stored []slot, now time.Time) ([]slot, rotationState) {
 	now = now.UTC().Truncate(time.Second)
+	if c.Ordering == OrderShuffle || c.Ordering == OrderShuffleShows {
+		return rotate(c, candidates, stored, now)
+	}
+	return repeat(c, candidates, stored, now), c.progress
+}
+
+// repeat lays out one fixed order over and over, going on with the title
+// after the last kept slot.
+func repeat(c Channel, candidates []candidate, stored []slot, now time.Time) []slot {
 	from, until := now.Add(-windowBack), now.Add(windowAhead)
 	var timeline []slot
 	for _, s := range stored {
@@ -99,80 +112,42 @@ func resume(c Channel, order []candidate, kept []slot, from time.Time) (time.Tim
 	return anchor.Add(from.Sub(anchor).Truncate(pass)), 0
 }
 
-// inOrder returns the playable candidates, each once, in the channel's order.
-func inOrder(c Channel, candidates []candidate) []candidate {
-	order := make([]candidate, 0, len(candidates))
+// playable returns the candidates that can be scheduled, each once.
+func playable(candidates []candidate) []candidate {
+	out := make([]candidate, 0, len(candidates))
 	seen := make(map[string]bool, len(candidates))
 	for _, o := range candidates {
 		if o.Duration = o.Duration.Truncate(time.Second); o.Duration >= minimumPlaying && !seen[o.ContentID] {
 			seen[o.ContentID] = true
-			order = append(order, o)
+			out = append(out, o)
 		}
 	}
-	if c.Ordering == OrderShuffleShows {
-		return shuffleShows(c.seed, max(c.EpisodesPerTurn, 1), order)
-	}
-	less := func(a, b candidate) int { return cmp.Compare(place(c.seed, a.ContentID), place(c.seed, b.ContentID)) }
+	return out
+}
+
+// inOrder returns the playable candidates in the channel's fixed order.
+func inOrder(c Channel, candidates []candidate) []candidate {
+	order := playable(candidates)
+	var less func(a, b candidate) int
 	switch c.Ordering {
-	case OrderOldest, OrderNewest:
+	case OrderCollection:
+		less = func(a, b candidate) int { return cmp.Compare(a.Position, b.Position) }
+	case OrderAdded:
+		less = func(a, b candidate) int { return b.Added.Compare(a.Added) }
+	default:
 		sign := 1
 		if c.Ordering == OrderNewest {
 			sign = -1
 		}
 		less = func(a, b candidate) int {
-			return cmp.Or(
-				// Titles without a date go last either way.
-				compareBool(a.Aired.IsZero(), b.Aired.IsZero()),
-				sign*a.Aired.Compare(b.Aired),
-				cmp.Compare(a.ItemID, b.ItemID),
-				compareEpisodes(a, b),
-			)
-		}
-	case OrderAdded:
-		less = func(a, b candidate) int {
-			return cmp.Or(b.Added.Compare(a.Added), cmp.Compare(a.ItemID, b.ItemID), compareEpisodes(a, b))
+			// Titles without a date go last either way.
+			return cmp.Or(compareBool(a.Aired.IsZero(), b.Aired.IsZero()), sign*a.Aired.Compare(b.Aired))
 		}
 	}
 	slices.SortFunc(order, func(a, b candidate) int {
-		return cmp.Or(less(a, b), cmp.Compare(a.ContentID, b.ContentID))
+		return cmp.Or(less(a, b), cmp.Compare(a.ItemID, b.ItemID), compareEpisodes(a, b), cmp.Compare(a.ContentID, b.ContentID))
 	})
 	return order
-}
-
-// shuffleShows mixes the titles while every series keeps its episode order:
-// a series' episodes are cut in turns of perTurn, and its k-th of n turns is
-// drawn from the k-th n-th of the pass. Every title plays once a pass, spread
-// over it, and each time a series comes up it goes on where it was.
-func shuffleShows(seed int64, perTurn int, all []candidate) []candidate {
-	slices.SortFunc(all, func(a, b candidate) int {
-		return cmp.Or(cmp.Compare(a.ItemID, b.ItemID), compareEpisodes(a, b), cmp.Compare(a.ContentID, b.ContentID))
-	})
-	type turn struct {
-		at     float64
-		titles []candidate
-	}
-	var turns []turn
-	for start := 0; start < len(all); {
-		end := start + 1
-		for all[start].Episode && end < len(all) && all[end].ItemID == all[start].ItemID {
-			end++
-		}
-		show := all[start:end]
-		count := (len(show) + perTurn - 1) / perTurn
-		for k := range count {
-			titles := show[k*perTurn : min((k+1)*perTurn, len(show))]
-			turns = append(turns, turn{(float64(k) + place(seed, titles[0].ContentID)) / float64(count), titles})
-		}
-		start = end
-	}
-	slices.SortFunc(turns, func(a, b turn) int {
-		return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.titles[0].ContentID, b.titles[0].ContentID))
-	})
-	out := make([]candidate, 0, len(all))
-	for _, t := range turns {
-		out = append(out, t.titles...)
-	}
-	return out
 }
 
 func compareEpisodes(a, b candidate) int {
@@ -187,18 +162,4 @@ func compareBool(a, b bool) int {
 		return 1
 	}
 	return -1
-}
-
-// place is a title's spot in a seed's shuffle, from 0 up to 1. The mixing is
-// written out (splitmix64) so the order cannot change with the Go release.
-func place(seed int64, id string) float64 {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(id))
-	x := uint64(seed) ^ h.Sum64() //nolint:gosec // G115: only the bits are mixed
-	x ^= x >> 30
-	x *= 0xBF58476D1CE4E5B9
-	x ^= x >> 27
-	x *= 0x94D049BB133111EB
-	x ^= x >> 31
-	return float64(x>>11) / (1 << 53)
 }

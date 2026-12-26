@@ -91,6 +91,7 @@ export function RuleBuilder({
   context = "homeRow",
   allLibrariesLabel: allLibrariesProp,
   librariesId,
+  scopes, // DavyFlix
 }: {
   value: QueryDefinition;
   onChange: (value: QueryDefinition) => void;
@@ -103,6 +104,8 @@ export function RuleBuilder({
   allLibrariesLabel?: string;
   /** An id for the libraries control, so another part of the page can move focus to it. */
   librariesId?: string;
+  /** DavyFlix: the only kinds of titles to offer (a Live channel plays films and series). */
+  scopes?: ReadonlyArray<NonNullable<QueryDefinition["media_scope"]>>;
 }) {
   const t = useT();
   const allLibrariesLabel = allLibrariesProp ?? t("web.home.addRow.rules.allLibraries");
@@ -228,7 +231,9 @@ export function RuleBuilder({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {SCOPES.map(([key, name]) => (
+                  {SCOPES.filter(
+                    ([key]) => !scopes || (key !== "all" && scopes.includes(key)), // DavyFlix
+                  ).map(([key, name]) => (
                     <SelectItem key={key} value={key}>
                       {t(name)}
                     </SelectItem>
