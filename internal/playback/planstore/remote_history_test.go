@@ -278,7 +278,7 @@ func TestOnlyTheRemoteWriterSavesProgressDB(t *testing.T) {
 				if _, err := pool.Exec(ctx, "UPDATE playback_remote_history SET role=$2 WHERE playback_attempt_id=$1", attempt.PlaybackAttemptID, role); err != nil {
 					t.Fatal(err)
 				}
-				wrote, _, err := userstore.WritePlaybackProgress(ctx, store, session, 1, attempt.ProfileID, "movie", position, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
+				wrote, _, err := userstore.WritePlaybackProgress(ctx, store, userstore.PlaybackSample{SessionID: session, Sequence: 1}, attempt.ProfileID, "movie", position, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
 				if wrote != want || err != nil {
 					t.Fatalf("%s wrote=%t err=%v want=%t", role, wrote, err, want)
 				}

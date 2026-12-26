@@ -543,6 +543,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de runner vol geheugen) en
   `.github/actions/ci-tools/test_ci_tools.py` (draait onze `test_select_jobs.py`). Hij checkt de Go-tests uit zonder de
   afbeeldingenmappen; `internal/collections/templates/templates_test.go` kijkt daarom ook in de Git-index.
+- `.github/actions/setup-go/action.yml` is een letterlijke kopie van upstream `main`: hun workflow geeft er invoer aan
+  mee (`restored`, `use-tmpfs`). Kent onze kopie die niet, dan laadt hij de cache dubbel in het geheugen en valt de runner
+  uit ("shutdown signal", exit 143). Zie je dat, neem dan eerst hun versie opnieuw over.
 - `.golangci-router-recovery.yml` heeft 30 minuten (upstream 15): zonder cache haalt de controle 15 minuten niet.
 
 ## Docker-build

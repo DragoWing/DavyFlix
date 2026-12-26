@@ -367,9 +367,10 @@ type PlaybackHandler struct {
 	storeProvider                  userstore.UserStoreProvider
 	ScopeResolver                  ScopeResolver
 	NodePlanner                    nodepool.SessionPlanner
-	JWTSecret                      string
-	// NodeKeys signs calls to transcode nodes with each node's own key.
+	// NodeKeys signs calls to stream nodes with each node's own key when the
+	// deployment has issued them; nil keeps the shared JWT secret.
 	NodeKeys                nodeauth.Keyring
+	JWTSecret               string
 	signalsNotifier         signalsChangedNotifier
 	FFmpegPath              string
 	HWAccel                 string
@@ -449,24 +450,10 @@ type recipeNodePutter interface {
 	Delete(ctx context.Context, sessionID string) error
 }
 
-// playbackThresholds reads the playback.watched_threshold and
-// playback.min_resume_threshold settings. Zero values mean "use defaults".
+// playbackThresholds reads the watched and min-resume threshold settings.
+// Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
-	if h.SettingsRepo == nil {
-		return userstore.ProgressThresholds{}
-	}
-	var t userstore.ProgressThresholds
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.watched_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.WatchedPct = pct
-		}
-	}
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.min_resume_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.MinResumePct = pct
-		}
-	}
-	return t
+	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
 var errTranscode4KDisallowed = errors.New("4k video transcode disallowed by server settings")
@@ -1350,6 +1337,7 @@ func NewPlaybackHandler(
 			TranscodeDir:            h.TranscodeDir,
 			FFmpegPath:              h.FFmpegPath,
 			HWAccel:                 h.HWAccel,
+			HWDevice:                h.localHWDevice(),
 			SegmentRetentionSeconds: h.segmentRetentionSeconds(),
 		}
 	}
@@ -1503,6 +1491,15 @@ func (h *PlaybackHandler) scheduleCompatAdminEndRetry(upstreamSessionID string, 
 			h.scheduleCompatAdminEndRetry(upstreamSessionID, deadline, attempt+1)
 		}
 	})
+}
+
+// localHWDevice is the configured playback.hw_device for transcodes this API
+// host runs itself. Remote dispatch resolves the executor's own device instead.
+func (h *PlaybackHandler) localHWDevice() string {
+	if h.cfg == nil {
+		return ""
+	}
+	return h.cfg.Playback.HWDevice
 }
 
 func (h *PlaybackHandler) segmentRetentionSeconds() int {
@@ -4589,7 +4586,10 @@ func applyCompatSubtitleDelivery(source *PlaybackMediaSource, profile DeviceProf
 			source.SupportsDirectPlay = false
 		}
 		if !text || !external || alwaysBurn {
-			source.SupportsDirectStream = false
+			// This selection rules out a remux or HLS copy, but direct play
+			// still delivers the track, in the original file or alongside it,
+			// so direct stream stays with direct play (#5871).
+			source.SupportsDirectStream = source.SupportsDirectStream && source.SupportsDirectPlay
 			source.progressiveRemuxFallback = false
 			source.SupportsTranscoding = source.CanBurnSubtitle && !track.External && !track.IndexOnly
 			// A burn-in is a full encode. TranscodeAudio also marks a video-copy
