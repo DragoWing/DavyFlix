@@ -137,12 +137,76 @@ records the invariants a change must keep.
   on Android 13+ through `SpeechRecognizer` with an app audio source fed by a
   `TeeAudioProcessor` in the player's audio sink.
 
+## Library channels (DavyFlix Live)
+
+An administrator makes 24/7 channels from the library (Live → settings →
+channels). It follows Silo's TV channels, without its tuner and DVR parts. The
+menu entry is called "Live"; "DavyFlix Live" is the guide group these channels
+are in.
+
+- `davyflix_live_channels` holds the rule (genres, series, collections, movies
+  or series only), the order and a seed. `davyflix_live_slots` holds the
+  timeline, laid out back to back a week ahead by the "davyflix_live_channels"
+  task and after an edit. A rebuild keeps what is on air and what was announced
+  wherever the rule still allows it.
+- A slot names a movie or episode, never a file. The versions of a virtual
+  library come and go, so `GET /api/v2/iptv/channels/{id}/on-air` picks the file
+  when somebody tunes in: the first version of the title for that profile, which
+  already follows its audio language. Do not store file ids in the timeline.
+- Tuning in is ordinary playback (`/playback/start`) from the position on-air
+  returns, measured on the server's clock. So virtual streams, transcode nodes
+  and subtitles work as on a title's page. Clients start it with client-owned
+  progress: a channel never writes history, resume points or tracker scrobbles.
+- At the end of a programme the client asks on-air again. About 30 seconds
+  before that it asks for `?upcoming=true` and starts that title's session at 0,
+  so finding a stream does not hold up the change. A refusal (a stream limit) is
+  ignored; the change then starts the session itself. A prepared session that is
+  not used is stopped.
+- Channel ids start with `dfl-`, so they never meet a provider's ids in
+  favourites and recents. The API merges the channels into the profile's own
+  lineup and guide; the cached provider lineup never contains them. Without an
+  IPTV source, or while the provider is down (`provider_unavailable`), the
+  library channels still work.
+
+### Who sees what
+
+- A profile sees a channel by its own answer in `davyflix_live_channel_access`,
+  else by the channel's access mode: `everyone` (every profile except child
+  profiles) or `selected` (nobody). `visibleSQL` in
+  `internal/davyflixlive/viewer.go` is the only copy of that rule; favourites,
+  recents, guide and on-air all go through it. A channel a profile does not see
+  answers 404.
+- Library access, rating and age limits of the profile still apply to every
+  programme: one it may not watch is absent from its guide and does not play.
+- `davyflix_live_hidden_groups` hides groups of a profile's own IPTV source.
+  The administrator picks from group names only; another profile's channels,
+  addresses and login are never shown.
+
+## Timeshift
+
+- `internal/iptv/timeshift.go` keeps the last 30 minutes of an IPTV channel
+  while somebody watches it as MPEG-TS. The server reads the provider once per
+  profile and channel, writes segments cut at keyframes to scratch space, and
+  serves live viewers and the rewind playlist (`timeshift_url`, HLS) from the
+  same files. Going back therefore never opens a second provider connection.
+- The buffer belongs to one profile's source, like every stream, and its
+  playlist needs its own play token (kind `dvr`). It disappears shortly after
+  the last viewer leaves and is bounded by size and free disk space, which
+  shortens the window. It lives on the server that relays the channel; another
+  server of a cluster answers not found and the player stays live.
+- A channel that only plays as HLS has no buffer. Library channels need none:
+  the viewer moves through the title itself.
+
 ## Where the code lives
 
-Own files: `internal/iptv/`, `internal/apiv2/iptv.go`, the
-`*_add_iptv_sources.sql`, `*_add_iptv_favorites.sql` and `*_add_iptv_recents.sql` migrations, and `web/src/livetv/` (including its own
+Own files: `internal/iptv/`, `internal/davyflixlive/`, `internal/apiv2/iptv.go`,
+`internal/apiv2/davyflix_live*.go`, `internal/taskmanager/tasks/davyflix_live_channels.go`, the
+`*_davyflix_live_channels.sql`, `*_add_iptv_sources.sql`, `*_add_iptv_favorites.sql` and `*_add_iptv_recents.sql` migrations, and `web/src/livetv/` (including its own
 Dutch/English text, since `web/src/locales/` is regenerated on every sync).
-Shared files carry only wiring: `internal/api/router.go` (service),
+Shared files carry only wiring: `internal/api/router.go` (services),
+`cmd/silo/main.go` (the timeline task),
+`internal/api/testdata/media_routes.txt` (timeshift route),
+`internal/backup/tables.go` and `credentials_stricter.go` (the `davyflix_live_*` tables),
 `internal/apiv2/router.go` and `document.go` (dependency and registration),
 `internal/apiv2/document_test.go` (profile-token list),
 `internal/backup/credentials.go` and `users_registry.go` (table

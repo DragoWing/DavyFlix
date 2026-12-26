@@ -212,6 +212,8 @@ var restoredFlagColumns = map[string]string{
 	"admin_playback_history.measured":                         whyHistory,
 	"admin_playback_history.route_facts_recorded":             whyHistory,
 	"autoscan_settings.id":                                    whyKey,
+	"davyflix_live_channel_access.allowed":                    "which profile sees which own Live channel; library access still applies to every programme",
+	"davyflix_live_channels.enabled":                          "whether an own Live channel is on the air; it grants no access by itself",
 	"download_artifacts.progress_unavailable":                 whyFacts,
 	"download_artifacts.tone_map_dv_bl_compat_id_present":     whyFacts,
 	"download_artifacts.tone_map_dv_bl_present":               whyFacts,

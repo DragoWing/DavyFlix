@@ -74,9 +74,18 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `docs/architecture/live-tv.md`; houd die lijst bij en los conflicten daar op na een sync.
 - Invarianten (isolatie per profiel, versleuteling, stream-tokens, SSRF-bescherming) staan in
   `docs/architecture/live-tv.md`.
+- In het menu heet het "Live" (zoals bij Silo), op web, telefoon en TV. De gidsgroep met eigen zenders heet "DavyFlix Live".
+- Eigen 24/7-zenders uit de bibliotheek (`internal/davyflixlive/`, naar Silo's TV channels): de admin maakt ze onder Live →
+  instellingen op genre, serie of collectie en bepaalt per profiel wie wat ziet (ook groepen van iemands eigen IPTV zijn te
+  verbergen). De programmering noemt titels, nooit bestanden; de stream (ook AIOStreams) kiest de server bij het inschakelen
+  (`GET /api/v2/iptv/channels/{id}/on-air`). Ongeveer 30 s voor het einde vraagt de speler `?upcoming=true` en start hij het
+  volgende programma alvast. Kijken op zo'n zender telt nooit als bekeken.
+- Terugspoelen (30 minuten): `internal/iptv/timeshift.go` leest de provider één keer per profiel en zender en bewaart de
+  MPEG-TS-stream tijdelijk op schijf. Terugspoelen mag nooit een tweede verbinding bij de provider openen.
+- `scripts/check-fork-invariants.sh` (check 27) bewaakt de bedrading na een sync.
 - Clients: de web-UI en de Android-apps van DavyFlix (telefoon en TV, in
   [DragoWing/DavyFlix-Android](https://github.com/DragoWing/DavyFlix-Android), map
-  `davyflix/kotlin/eu/dragowing/davyflix/livetv/`). Die gebruiken alleen `/api/v2/iptv/*`; verander
+  `davyflix/kotlin/eu/dragowing/davyflix/livetv/`). Die gebruiken `/api/v2/iptv/*` en voor eigen zenders het gewone `/playback`; verander
   je die API, werk dan ook de app bij. De officiële Silo/Vio-apps tonen het niet. Tuners, DVR en
   `.strm` blijven buiten scope.
 
@@ -225,7 +234,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - `GET /watch/{id}` wacht niet meer op een zoekopdracht als de versie al gecontroleerd is (was tot 5 seconden).
 - Admin → Insights → Playback, "Starttijd per titel": de laatste starts met de tijd tot het eerste beeld en per stap
   (`internal/davyflixstarts`, in het geheugen; `GET /api/v2/admin/davyflix/start-times`; web `web/src/davyflix/starts/`).
-- `scripts/check-fork-invariants.sh` (check 27) bewaakt de bedrading na een sync.
+- `scripts/check-fork-invariants.sh` (check 28) bewaakt de bedrading na een sync.
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 

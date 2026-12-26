@@ -37,6 +37,8 @@ type playClaims struct {
 	// Entry marks the token a tune-in hands out, as opposed to the child
 	// tokens a rewritten playlist carries.
 	Entry bool `json:"n,omitempty"`
+	// Device tuned in, so its previous channel can be let go (timeshift.go).
+	Device string `json:"d,omitempty"`
 }
 
 type tokenCodec struct {

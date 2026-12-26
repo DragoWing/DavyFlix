@@ -53,6 +53,7 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
+	davyflix_live_channel_access davyflix_live_channels davyflix_live_hidden_groups davyflix_live_slots
 	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history admin_playback_history_merges ai_usage_daily anime_ids
 	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts

@@ -29,17 +29,32 @@ var uriAttr = regexp.MustCompile(`URI="([^"]*)"`)
 // not cause mixed-content blocking, and the provider's credentials never
 // reach the client.
 func (s *Service) ServePlay(w http.ResponseWriter, r *http.Request, token string) {
-	token, _, _ = strings.Cut(token, ".")
+	token, rest, _ := strings.Cut(token, ".")
 	claims, err := s.tokens.openPlay(token, s.now())
 	if err != nil {
 		http.Error(w, "stream link expired", http.StatusNotFound)
+		return
+	}
+	if claims.Kind == kindShift {
+		s.serveShift(w, r, claims, token, rest)
 		return
 	}
 	header := http.Header{}
 	if rng := r.Header.Get("Range"); rng != "" && claims.Kind != "m3u8" {
 		header.Set("Range", rng)
 	}
-	resp, err := s.fetch.open(r.Context(), claims.URL, header)
+	var (
+		resp *http.Response
+		body *bufio.Reader
+	)
+	if s.shift != nil && claims.Entry && claims.Kind != "m3u8" && r.Method == http.MethodGet {
+		var handled bool
+		if handled, resp, body, err = s.serveShifted(w, r, claims); handled {
+			return
+		}
+	} else {
+		resp, err = s.fetch.open(r.Context(), claims.URL, header)
+	}
 	if err != nil {
 		if r.Context().Err() != nil {
 			return
@@ -56,7 +71,9 @@ func (s *Service) ServePlay(w http.ResponseWriter, r *http.Request, token string
 
 	setProxyHeaders(w)
 	contentType := resp.Header.Get("Content-Type")
-	body := bufio.NewReaderSize(resp.Body, 32<<10)
+	if body == nil {
+		body = bufio.NewReaderSize(resp.Body, 32<<10)
+	}
 	if isPlaylist(claims.Kind, contentType, body) {
 		s.servePlaylist(w, r, claims, resp.Request.URL, body)
 		return

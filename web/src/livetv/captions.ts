@@ -42,7 +42,11 @@ export const LIVE_CAPTION_LANGUAGES = [
   "pl-PL",
 ] as const;
 
+/** The label useSubtitleTracks gives the track it fills for a library channel. */
+const SIDECAR_TRACK_LABEL = "Vio";
+
 function isCaptionTrack(track: TextTrack): boolean {
+  if (track.label === SIDECAR_TRACK_LABEL) return false;
   return track.kind === "subtitles" || track.kind === "captions";
 }
 

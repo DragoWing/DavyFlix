@@ -1,5 +1,5 @@
 import { useId, useState, type SubmitEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { CheckCircle2, Loader2, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { cn } from "@/lib/utils";
 
 import {
@@ -20,6 +21,8 @@ import {
   type IptvSourceUpdate,
   type IptvTestResult,
 } from "./api";
+import { LiveAccess } from "./LiveAccess";
+import { LiveChannels } from "./LiveChannels";
 import { useLiveTvText } from "./messages";
 import { formatDate } from "./time";
 
@@ -69,11 +72,54 @@ function toBody(form: FormState): IptvSourceUpdate {
   return body;
 }
 
-/** DavyFlix fork: Settings → Live TV, where a profile manages its IPTV login. */
+const TABS = ["source", "channels", "access"] as const;
+type Tab = (typeof TABS)[number];
+
+/**
+ * DavyFlix fork: Settings → Live. Every profile manages its own IPTV login
+ * here; an admin also builds the DavyFlix Live channels and sets who sees what.
+ */
 export default function LiveTvSettings() {
   const text = useLiveTvText();
-  const source = useIptvSource();
+  const isAdmin = useIsActingAdmin();
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("tab") as Tab | null;
+  const tab: Tab = isAdmin && wanted && TABS.includes(wanted) ? wanted : "source";
 
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={text("settings.title")}
+        subtitle={tab === "source" ? text("settings.subtitle") : undefined}
+      />
+      {isAdmin ? (
+        <div role="tablist" className="bg-muted inline-flex max-w-full flex-wrap rounded-xl p-1">
+          {TABS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setParams({ tab: key }, { replace: true })}
+              className={cn(
+                "focus-visible:ring-ring rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
+                tab === key
+                  ? "bg-background shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {text(`tabs.${key}`)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {tab === "channels" ? <LiveChannels /> : tab === "access" ? <LiveAccess /> : <SourceTab />}
+    </div>
+  );
+}
+
+function SourceTab() {
+  const source = useIptvSource();
   if (source.isLoading) {
     return (
       <div className="flex justify-center py-16">
@@ -81,14 +127,8 @@ export default function LiveTvSettings() {
       </div>
     );
   }
-
-  return (
-    <div className="space-y-6">
-      <PageHeader title={text("settings.title")} subtitle={text("settings.subtitle")} />
-      {/* A saved or removed source remounts the form with fresh, empty secrets. */}
-      <SourceForm key={source.data?.updated_at ?? "none"} stored={source.data} />
-    </div>
-  );
+  // A saved or removed source remounts the form with fresh, empty secrets.
+  return <SourceForm key={source.data?.updated_at ?? "none"} stored={source.data} />;
 }
 
 function SourceForm({ stored }: { stored: IptvSource | undefined }) {

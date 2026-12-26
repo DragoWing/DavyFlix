@@ -359,6 +359,10 @@ linters:
 
     misspell:
       locale: US
+      # DavyFlix: a TV programme; the word is part of the Live TV API contract.
+      ignore-rules:
+        - programme
+        - programmes
 
   exclusions:
     # Anchored regexes, not directory names: `paths` matches anywhere in the

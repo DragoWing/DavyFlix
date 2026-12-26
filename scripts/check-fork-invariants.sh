@@ -403,7 +403,19 @@ else
   reject "DavyFlix Control must stay wired (internal/playback/remote, internal/api/router.go)"
 fi
 
-# 27. Titles are prepared before playback, and Admin shows the start times.
+# 27. DavyFlix Live: library channels are wired beside IPTV, and tuning in picks
+# the file at that moment instead of storing one in the timeline.
+if grep -q 'davyflixlive\.NewService(' internal/api/router.go \
+  && grep -q 'NewDavyFlixLiveChannelsTask(' cmd/silo/main.go \
+  && grep -q 'registerDavyFlixLive(reg)' internal/apiv2/document.go \
+  && grep -q 'Versions\[0\].FileID' internal/apiv2/davyflix_live.go \
+  && grep -q 'progressPersistence: "client"' web/src/livetv/libraryChannel.ts; then
+  pass "DavyFlix Live wired"
+else
+  reject "DavyFlix Live must stay wired (docs/architecture/live-tv.md)"
+fi
+
+# 28. Titles are prepared before playback, and Admin shows the start times.
 if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
   && grep -qE '"virtual_library.discover_before_playback": +"true"' internal/config/admin_settings.go \
   && [ "$(grep -c 'reg.prepareHomeRows(' internal/apiv2/home.go)" -eq 3 ] \

@@ -13,6 +13,9 @@ export type IptvProgramme = NonNullable<IptvChannel["now"]>;
 type IptvGuide = V2Result<"GET /api/v2/iptv/guide">;
 export type IptvStream = V2Result<"GET /api/v2/iptv/channels/{channel_id}/stream">;
 
+/** What a DavyFlix Live channel plays now: the title's file and how far in it is. */
+export type LiveOnAir = V2Result<"GET /api/v2/iptv/channels/{channel_id}/on-air">;
+
 /** Lineups and guides change slowly; the server caches them for an hour or more. */
 const LINEUP_STALE_MS = 5 * 60_000;
 /** Now/next moves on; refetch the channel list every minute while open. */
@@ -141,6 +144,18 @@ export function fetchIptvStream(channelId: string, signal?: AbortSignal): Promis
     signal,
     path: { channel_id: channelId },
     timeoutMs: BUILD_TIMEOUT_MS,
+  });
+}
+
+/**
+ * Asks what a DavyFlix Live (library) channel plays at this moment, or with
+ * `upcoming` what it plays next, as if that had just started.
+ */
+export function fetchLiveOnAir(channelId: string, upcoming = false): Promise<LiveOnAir> {
+  return v2("GET /api/v2/iptv/channels/{channel_id}/on-air", {
+    path: { channel_id: channelId },
+    ...(upcoming ? { query: { upcoming: true } } : {}),
+    timeoutMs: 30_000,
   });
 }
 
