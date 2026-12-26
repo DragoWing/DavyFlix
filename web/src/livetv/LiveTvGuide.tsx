@@ -319,7 +319,10 @@ function ChannelCell({
         >
           {channel.number || ""}
         </span>
-        <span className="flex h-9 w-14 shrink-0 items-center justify-center rounded-md bg-white/[0.04] p-1">
+        <span
+          className="flex h-9 w-14 shrink-0 items-center justify-center rounded-md bg-white/[0.04] p-1"
+          style={channel.color ? { backgroundColor: channel.color } : undefined}
+        >
           {channel.logo_url ? (
             <img
               src={channel.logo_url}
@@ -332,7 +335,10 @@ function ChannelCell({
               }}
             />
           ) : (
-            <Tv className="h-4 w-4 text-white/40" aria-hidden="true" />
+            <Tv
+              className={cn("h-4 w-4", channel.color ? "text-white/90" : "text-white/40")}
+              aria-hidden="true"
+            />
           )}
         </span>
         <span

@@ -42,6 +42,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalogseed"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/davyflixlive"
+	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -3608,7 +3610,19 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Cache:     iptv.NewCache(deps.RedisClient),
 			Tokens:    deps.SecretCipher,
 			LogoKey:   []byte(deps.Config.Auth.JWTSecret),
+			// Live rewind: scratch segments next to the transcodes.
+			TimeshiftWindow: iptv.TimeshiftWindowFromEnv(),
+			TimeshiftDir: func() string {
+				if dir := deps.Config.Playback.TranscodeDir; dir != "" {
+					return dir
+				}
+				return davyflixpaths.TranscodeDir()
+			},
 		})
+		v2deps.DavyFlixLive = davyflixlive.NewService(deps.DB)
+		if detailSvc != nil {
+			v2deps.DavyFlixLiveImages = detailSvc
+		}
 	}
 	// Server identity is public discovery data, so it reads through the raw
 	// settings repo: a SECRET_KEY rotation must not change who the server is.

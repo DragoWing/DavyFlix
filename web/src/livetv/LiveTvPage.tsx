@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { PageColumn, PageFrame, PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { cn } from "@/lib/utils";
 
 import {
@@ -25,13 +26,13 @@ import {
   useIptvCategories,
   useIptvChannels,
   useIptvRecents,
-  useIptvSource,
   useMarkIptvWatched,
   useSetIptvFavorite,
   type IptvChannel,
   type IptvProgramme,
 } from "./api";
 import { LiveTvGuide, type GuideSelection } from "./LiveTvGuide";
+import { LiveTvOnNow } from "./LiveTvOnNow";
 import { LiveTvPlayer } from "./LiveTvPlayer";
 import { useLiveTvText } from "./messages";
 import { currentProgrammes, formatTime, minutesLeft, programmeProgress, useNow } from "./time";
@@ -85,10 +86,11 @@ function sameGroup(a: Group, b: Group): boolean {
 export default function LiveTvPage() {
   const text = useLiveTvText();
   useDocumentTitle(text("page.title"));
-  const source = useIptvSource();
-  const configured = source.data?.configured === true;
+  // The server merges the profile's own IPTV channels with the DavyFlix Live
+  // channels it may see; without either it answers "not configured".
+  const channels = useIptvChannels(true);
+  const configured = channels.isSuccess;
   const categories = useIptvCategories(configured);
-  const channels = useIptvChannels(configured);
   const recents = useIptvRecents(configured);
   const markWatched = useMarkIptvWatched();
   const clearRecents = useClearIptvRecents();
@@ -199,7 +201,7 @@ export default function LiveTvPage() {
     [markWatched],
   );
 
-  if (source.isSuccess && !configured) {
+  if (isNotConfigured(channels.error) && !channels.data) {
     return (
       <PageFrame>
         <PageColumn>
@@ -210,8 +212,8 @@ export default function LiveTvPage() {
     );
   }
 
-  const loading = source.isLoading || channels.isLoading;
-  const loadError = channels.isError && !isNotConfigured(channels.error);
+  const loading = channels.isLoading;
+  const loadError = channels.isError && !channels.data;
   const infoChannel = selectedChannel ?? playing;
 
   return (
@@ -256,126 +258,142 @@ export default function LiveTvPage() {
             </Button>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b0c10] text-white shadow-2xl">
-            {/* Info panel and live preview */}
-            <div className="flex flex-col gap-4 border-b border-white/10 bg-gradient-to-b from-[#15161c] to-[#0f1015] p-4 md:flex-row md:p-5">
-              <InfoPanel
-                channel={infoChannel}
-                programme={
-                  selection?.channelId === infoChannel?.id ? (selection?.programme ?? null) : null
-                }
-                isPlaying={!!playing && playing.id === infoChannel?.id}
-                onPlay={() => infoChannel && onActivate(infoChannel, null)}
-                onFullscreen={() => setFullscreenRequest((n) => n + 1)}
-              />
-              <div className="w-full shrink-0 md:w-[400px] xl:w-[460px]">
-                {playing ? (
-                  <LiveTvPlayer
-                    channel={playing}
-                    compact
-                    onClose={() => setPlayingId(null)}
-                    onZap={zap}
-                    onWatched={onWatched}
-                    fullscreenRequest={fullscreenRequest}
-                  />
-                ) : (
-                  <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-black/40 text-center text-sm text-white/45">
-                    <Tv className="h-7 w-7" aria-hidden="true" />
-                    <span className="max-w-[16rem]">{text("preview.empty")}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Groups and guide */}
-            <div className="flex h-[max(28rem,calc(100dvh-24rem))]">
-              <GroupSidebar
-                group={search.trim() ? null : group}
-                onGroup={(g) => {
-                  setSearch("");
-                  chooseGroup(g);
-                }}
-                allCount={all.length}
-                favoriteCount={favoriteCount}
-                recentCount={recentChannels.length}
-                regions={regions}
-                region={region}
-                onRegion={setRegion}
-                categories={visibleCategories}
-              />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <select
-                  className="m-2 h-9 rounded-lg border border-white/10 bg-[#111216] px-2 text-sm md:hidden"
-                  value={group.kind === "category" ? `category:${group.id}` : group.kind}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setSearch("");
-                    chooseGroup(
-                      v.startsWith("category:")
-                        ? { kind: "category", id: v.slice(9) }
-                        : { kind: v as "all" | "favorites" | "recent" },
-                    );
-                  }}
-                  aria-label={text("groups.title")}
-                >
-                  <option value="favorites">
-                    {text("groups.favorites")} ({favoriteCount})
-                  </option>
-                  <option value="recent">
-                    {text("groups.recent")} ({recentChannels.length})
-                  </option>
-                  <option value="all">
-                    {text("groups.all")} ({all.length})
-                  </option>
-                  {visibleCategories.map((c) => (
-                    <option key={c.id} value={`category:${c.id}`}>
-                      {c.name} ({c.channel_count})
-                    </option>
-                  ))}
-                </select>
-                {group.kind === "recent" && !search.trim() && recentChannels.length > 0 ? (
-                  <div className="flex justify-end px-3 pt-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={clearRecents.isPending}
-                      onClick={() =>
-                        clearRecents.mutate(undefined, {
-                          onSuccess: () => toast.success(text("recent.cleared")),
-                          onError: () => toast.error(text("recent.clearFailed")),
-                        })
-                      }
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      {text("recent.clear")}
-                    </Button>
-                  </div>
-                ) : null}
-                <div className="min-h-0 flex-1">
-                  {filtered.length === 0 ? (
-                    <p className="px-6 py-16 text-center text-sm text-white/50">
-                      {text(
-                        group.kind === "favorites" && !search.trim()
-                          ? "favorites.empty"
-                          : group.kind === "recent" && !search.trim()
-                            ? "recent.empty"
-                            : "page.noChannels",
-                      )}
-                    </p>
-                  ) : (
-                    <LiveTvGuide
-                      channels={filtered}
-                      playingId={playingId ?? undefined}
-                      selected={selection}
-                      onSelect={onSelect}
-                      onActivate={onActivate}
-                      onToggleFavorite={toggleFavorite}
+          <>
+            {channels.data?.provider_unavailable ? (
+              <p
+                role="status"
+                className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm"
+              >
+                {text("page.providerUnavailable")}
+              </p>
+            ) : null}
+            <LiveTvOnNow
+              channels={all}
+              recents={recentChannels}
+              playingId={playingId}
+              onActivate={(channel) => onActivate(channel, null)}
+            />
+            <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b0c10] text-white shadow-2xl">
+              {/* Info panel and live preview */}
+              <div className="flex flex-col gap-4 border-b border-white/10 bg-gradient-to-b from-[#15161c] to-[#0f1015] p-4 md:flex-row md:p-5">
+                <InfoPanel
+                  channel={infoChannel}
+                  programme={
+                    selection?.channelId === infoChannel?.id ? (selection?.programme ?? null) : null
+                  }
+                  isPlaying={!!playing && playing.id === infoChannel?.id}
+                  onPlay={() => infoChannel && onActivate(infoChannel, null)}
+                  onFullscreen={() => setFullscreenRequest((n) => n + 1)}
+                />
+                <div className="w-full shrink-0 md:w-[400px] xl:w-[460px]">
+                  {playing ? (
+                    <LiveTvPlayer
+                      channel={playing}
+                      compact
+                      onClose={() => setPlayingId(null)}
+                      onZap={zap}
+                      onWatched={onWatched}
+                      fullscreenRequest={fullscreenRequest}
                     />
+                  ) : (
+                    <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-black/40 text-center text-sm text-white/45">
+                      <Tv className="h-7 w-7" aria-hidden="true" />
+                      <span className="max-w-[16rem]">{text("preview.empty")}</span>
+                    </div>
                   )}
                 </div>
               </div>
+
+              {/* Groups and guide */}
+              <div className="flex h-[max(28rem,calc(100dvh-24rem))]">
+                <GroupSidebar
+                  group={search.trim() ? null : group}
+                  onGroup={(g) => {
+                    setSearch("");
+                    chooseGroup(g);
+                  }}
+                  allCount={all.length}
+                  favoriteCount={favoriteCount}
+                  recentCount={recentChannels.length}
+                  regions={regions}
+                  region={region}
+                  onRegion={setRegion}
+                  categories={visibleCategories}
+                />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <select
+                    className="m-2 h-9 rounded-lg border border-white/10 bg-[#111216] px-2 text-sm md:hidden"
+                    value={group.kind === "category" ? `category:${group.id}` : group.kind}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setSearch("");
+                      chooseGroup(
+                        v.startsWith("category:")
+                          ? { kind: "category", id: v.slice(9) }
+                          : { kind: v as "all" | "favorites" | "recent" },
+                      );
+                    }}
+                    aria-label={text("groups.title")}
+                  >
+                    <option value="favorites">
+                      {text("groups.favorites")} ({favoriteCount})
+                    </option>
+                    <option value="recent">
+                      {text("groups.recent")} ({recentChannels.length})
+                    </option>
+                    <option value="all">
+                      {text("groups.all")} ({all.length})
+                    </option>
+                    {visibleCategories.map((c) => (
+                      <option key={c.id} value={`category:${c.id}`}>
+                        {c.name} ({c.channel_count})
+                      </option>
+                    ))}
+                  </select>
+                  {group.kind === "recent" && !search.trim() && recentChannels.length > 0 ? (
+                    <div className="flex justify-end px-3 pt-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={clearRecents.isPending}
+                        onClick={() =>
+                          clearRecents.mutate(undefined, {
+                            onSuccess: () => toast.success(text("recent.cleared")),
+                            onError: () => toast.error(text("recent.clearFailed")),
+                          })
+                        }
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        {text("recent.clear")}
+                      </Button>
+                    </div>
+                  ) : null}
+                  <div className="min-h-0 flex-1">
+                    {filtered.length === 0 ? (
+                      <p className="px-6 py-16 text-center text-sm text-white/50">
+                        {text(
+                          group.kind === "favorites" && !search.trim()
+                            ? "favorites.empty"
+                            : group.kind === "recent" && !search.trim()
+                              ? "recent.empty"
+                              : "page.noChannels",
+                        )}
+                      </p>
+                    ) : (
+                      <LiveTvGuide
+                        channels={filtered}
+                        playingId={playingId ?? undefined}
+                        selected={selection}
+                        onSelect={onSelect}
+                        onActivate={onActivate}
+                        onToggleFavorite={toggleFavorite}
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
+          </>
         )}
       </PageColumn>
     </PageFrame>
@@ -591,6 +609,7 @@ function GroupSidebar({
 
 function SetupCard() {
   const text = useLiveTvText();
+  const isAdmin = useIsActingAdmin();
   return (
     <div className="surface-panel flex flex-col items-start gap-4 rounded-2xl border p-6">
       <div className="bg-primary/10 text-primary flex h-12 w-12 items-center justify-center rounded-xl">
@@ -600,9 +619,16 @@ function SetupCard() {
         <h2 className="text-lg font-semibold">{text("setup.title")}</h2>
         <p className="text-muted-foreground max-w-prose text-sm">{text("setup.body")}</p>
       </div>
-      <Button asChild>
-        <Link to="/settings/live-tv">{text("setup.action")}</Link>
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild>
+          <Link to="/settings/live-tv">{text("setup.action")}</Link>
+        </Button>
+        {isAdmin ? (
+          <Button asChild variant="secondary">
+            <Link to="/settings/live-tv?tab=channels">{text("setup.build")}</Link>
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

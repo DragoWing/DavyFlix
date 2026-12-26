@@ -51,6 +51,7 @@ type RecentStore interface {
 	Recents(ctx context.Context, o Owner) ([]string, error)
 	AddRecent(ctx context.Context, o Owner, channelID string) error
 	ClearRecents(ctx context.Context, o Owner) error
+	ClearSourceRecents(ctx context.Context, o Owner) error
 }
 
 // MaxRecents is how many recently watched channels a profile keeps.
@@ -71,6 +72,8 @@ type Service struct {
 	refreshing sync.Map
 	// noWarm turns off background warm-ups (tests that count provider calls).
 	noWarm bool
+	// shift buffers the live channels being watched; nil when off.
+	shift *timeshift
 }
 
 // Config wires a Service.
@@ -88,6 +91,10 @@ type Config struct {
 	// Client overrides the provider HTTP client (tests); nil uses the
 	// SSRF-safe remote stream client.
 	Client *http.Client
+	// TimeshiftWindow is how far back a live channel can be rewound and
+	// TimeshiftDir the scratch directory it is kept in; zero or nil is off.
+	TimeshiftWindow time.Duration
+	TimeshiftDir    func() string
 }
 
 // NewService builds the Live TV service.
@@ -96,7 +103,7 @@ func NewService(cfg Config) *Service {
 	if cache == nil {
 		cache = NewCache(nil)
 	}
-	return &Service{
+	s := &Service{
 		store:   cfg.Store,
 		favs:    cfg.Favorites,
 		recents: cfg.Recents,
@@ -106,6 +113,8 @@ func NewService(cfg Config) *Service {
 		tokens:  tokenCodec{cipher: cfg.Tokens, logoKey: cfg.LogoKey},
 		now:     time.Now,
 	}
+	s.shift = newTimeshift(cfg.TimeshiftWindow, cfg.TimeshiftDir, s.fetch)
+	return s
 }
 
 // Source returns the profile's source description.
@@ -151,6 +160,7 @@ func (s *Service) SaveSource(ctx context.Context, o Owner, in SourceInput) (Sour
 	if err != nil {
 		return SourceView{}, err
 	}
+	s.shift.forget(o)
 	// Load the new lineup and guide now, so Live TV opens without waiting.
 	s.warm(o)
 	return saved.View(), nil
@@ -164,6 +174,7 @@ func (s *Service) DeleteSource(ctx context.Context, o Owner) error {
 	if err := s.store.Delete(ctx, o); err != nil {
 		return err
 	}
+	s.shift.forget(o)
 	// Channel ids belong to the provider: another source would reuse them
 	// for other channels.
 	if s.favs != nil {
@@ -172,7 +183,7 @@ func (s *Service) DeleteSource(ctx context.Context, o Owner) error {
 		}
 	}
 	if s.recents != nil {
-		return s.recents.ClearRecents(ctx, o)
+		return s.recents.ClearSourceRecents(ctx, o)
 	}
 	return nil
 }
@@ -269,6 +280,24 @@ func (s *Service) SetFavorite(ctx context.Context, o Owner, channelID string, fa
 		return ErrChannelNotFound
 	}
 	return s.favs.AddFavorite(ctx, o, channelID)
+}
+
+// AddLibraryFavorite marks a DavyFlix Live channel, which is in no provider
+// lineup: the caller has checked that the profile sees it.
+func (s *Service) AddLibraryFavorite(ctx context.Context, o Owner, channelID string) error {
+	if !o.valid() || s.favs == nil {
+		return ErrNotConfigured
+	}
+	return s.favs.AddFavorite(ctx, o, channelID)
+}
+
+// MarkLibraryWatched is MarkWatched for a DavyFlix Live channel the caller
+// has checked the profile sees.
+func (s *Service) MarkLibraryWatched(ctx context.Context, o Owner, channelID string) error {
+	if !o.valid() || s.recents == nil {
+		return ErrNotConfigured
+	}
+	return s.recents.AddRecent(ctx, o, channelID)
 }
 
 // TestResult reports whether a source works.
@@ -436,14 +465,19 @@ func (s *Service) buildGuide(ctx context.Context, cl *cachedLineup) Guide {
 // Stream is a tune-in for one channel: play tokens for the HLS and MPEG-TS
 // forms (TS may be empty), served by the play route.
 type Stream struct {
-	Channel   Channel
-	HLSToken  string
-	TSToken   string
-	ExpiresAt time.Time
+	Channel  Channel
+	HLSToken string
+	TSToken  string
+	// ShiftToken opens the playlist of the last ShiftWindow of the TS form,
+	// while that is being watched; empty when the channel is not buffered.
+	ShiftToken  string
+	ShiftWindow time.Duration
+	ExpiresAt   time.Time
 }
 
-// Tune mints play tokens for a channel of the profile's lineup.
-func (s *Service) Tune(ctx context.Context, o Owner, channelID string) (Stream, error) {
+// Tune mints play tokens for a channel of the profile's lineup. device names
+// the device that tunes in, so its previous channel can be let go at once.
+func (s *Service) Tune(ctx context.Context, o Owner, channelID, device string) (Stream, error) {
 	lineup, err := s.Lineup(ctx, o)
 	if err != nil {
 		return Stream{}, err
@@ -457,7 +491,7 @@ func (s *Service) Tune(ctx context.Context, o Owner, channelID string) (Stream, 
 		if rawURL == "" {
 			return "", nil
 		}
-		tok, err := s.tokens.mintPlay(playClaims{UserID: o.UserID, ProfileID: o.ProfileID, URL: rawURL, Kind: kind, Expires: expires.Unix(), Entry: true})
+		tok, err := s.tokens.mintPlay(playClaims{UserID: o.UserID, ProfileID: o.ProfileID, URL: rawURL, Kind: kind, Expires: expires.Unix(), Entry: true, Device: device})
 		if err != nil {
 			return "", err
 		}
@@ -480,6 +514,17 @@ func (s *Service) Tune(ctx context.Context, o Owner, channelID string) (Stream, 
 	if primaryKind != "m3u8" {
 		// The provider's own address is not HLS: offer it as the TS form.
 		out.TSToken, out.HLSToken = out.HLSToken, ""
+	}
+	if s.shift != nil && out.TSToken != "" {
+		tsURL := ch.TSURL
+		if primaryKind != "m3u8" {
+			tsURL = ch.URL
+		}
+		tok, err := s.tokens.mintPlay(playClaims{UserID: o.UserID, ProfileID: o.ProfileID, URL: tsURL, Kind: kindShift, Expires: expires.Unix(), Device: device})
+		if err != nil {
+			return Stream{}, err
+		}
+		out.ShiftToken, out.ShiftWindow = tok+".m3u8", s.shift.window
 	}
 	return out, nil
 }

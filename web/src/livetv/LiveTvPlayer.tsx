@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useReportWatching } from "@/davyflix/presence/presenceStore";
-import Hls, { type HlsConfig } from "hls.js";
+import Hls from "hls.js";
 import { Captions, ExternalLink, Loader2, Maximize, Minimize, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -9,9 +9,16 @@ import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance
 import { useAppLanguage } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import {
+  buildClientCapabilitiesV3,
+  buildClientPlaybackContextV3,
+} from "@/player/client-context-v3";
 import { SubtitleAppearancePanel } from "@/player/components/SubtitleAppearancePanel";
+import { useCodecDetection } from "@/player/hooks/useCodecDetection";
+import { useSubtitleTracks } from "@/player/hooks/useSubtitleTracks";
+import type { PlayerSubtitleInfo } from "@/player/types";
 
-import { fetchIptvStream, type IptvChannel, type IptvStream } from "./api";
+import type { IptvChannel, IptvProgramme, IptvStream } from "./api";
 import { CaptionOverlay, CaptionsMenu } from "./LiveTvCaptions";
 import {
   readCaptionChoice,
@@ -23,11 +30,18 @@ import {
   useLiveCaptions,
   type CaptionChoice,
 } from "./captions";
+import { absolute, LIVE_EDGE_SECONDS, playIptvChannel } from "./iptvChannel";
+import { playLibraryChannel, type LibraryTuning } from "./libraryChannel";
+import { LiveTvShiftBar } from "./LiveTvShiftBar";
 import { useLiveTvText } from "./messages";
-import { currentProgrammes, formatTime, programmeProgress, useNow } from "./time";
-
-type MpegtsModule = typeof import("mpegts.js").default;
-type MpegtsPlayer = ReturnType<MpegtsModule["createPlayer"]>;
+import { livePlayerConfig } from "./playerConfig";
+import {
+  currentProgrammes,
+  formatTime,
+  programmeProgress,
+  SHIFT_STEP_SECONDS,
+  useNow,
+} from "./time";
 
 interface LiveTvPlayerProps {
   channel: IptvChannel;
@@ -45,47 +59,13 @@ interface LiveTvPlayerProps {
   fullscreenRequest?: number;
 }
 
-/** Automatic re-tunes in a row before the player gives up and shows Retry. */
-const MAX_RECONNECTS = 6;
-/** Playback this long without trouble resets the reconnect budget. */
-const STABLE_MS = 30_000;
-/** A playing stream whose clock stands still this long is re-tuned. */
-const STALL_MS = 25_000;
 /** Playback this long counts as watched (zapping past a channel does not). */
 const WATCHED_MS = 8_000;
 /** How long the info bar stays up after a zap in full screen. */
 const INFO_BAR_MS = 4_000;
 
-/**
- * hls.js tuned for live channels: keep a few segments behind the live edge,
- * reload the playlist in the background, and retry slow or failed loads
- * several times before an error becomes fatal.
- */
-const LIVE_RETRY = { maxNumRetry: 6, retryDelayMs: 1_000, maxRetryDelayMs: 8_000 };
-const LIVE_HLS_CONFIG: Partial<HlsConfig> = {
-  enableWorker: true,
-  lowLatencyMode: false,
-  liveSyncDurationCount: 3,
-  liveMaxLatencyDurationCount: 10,
-  maxBufferLength: 30,
-  backBufferLength: 30,
-  playlistLoadPolicy: {
-    default: {
-      maxTimeToFirstByteMs: 10_000,
-      maxLoadTimeMs: 20_000,
-      timeoutRetry: LIVE_RETRY,
-      errorRetry: LIVE_RETRY,
-    },
-  },
-  fragLoadPolicy: {
-    default: {
-      maxTimeToFirstByteMs: 10_000,
-      maxLoadTimeMs: 30_000,
-      timeoutRetry: LIVE_RETRY,
-      errorRetry: LIVE_RETRY,
-    },
-  },
-};
+/** Closer to a library channel's own time than this counts as live. */
+const LIBRARY_LIVE_EDGE_SECONDS = 45;
 
 const PREFER_HLS_STORAGE_KEY = "davyflix.livetv.preferHls";
 
@@ -97,12 +77,37 @@ function readPreferHls(): boolean {
   }
 }
 
-function absolute(path: string): string {
-  return new URL(path, window.location.origin).toString();
+/** Subtitles of a library channel: the profile's own choice until the viewer picks one. */
+const LIBRARY_CAPTIONS_STORAGE_KEY = "davyflix.livetv.libraryCaptions";
+const NO_SUBTITLES: PlayerSubtitleInfo[] = [];
+
+function readLibraryCaptions(): string {
+  try {
+    return window.localStorage.getItem(LIBRARY_CAPTIONS_STORAGE_KEY) ?? "auto";
+  } catch {
+    return "auto";
+  }
 }
 
-function backoff(n: number): number {
-  return Math.min(1000 * 2 ** n, 15_000);
+function subtitleKey(track: PlayerSubtitleInfo): string {
+  return `${track.language}|${track.label}|${track.index}`;
+}
+
+/**
+ * The track of this title that fits the kept choice: the same one, else one
+ * in the same language, since every programme has its own list.
+ */
+function pickLibrarySubtitle(tuning: LibraryTuning | null, choice: string): number | null {
+  if (!tuning || choice === "off") return null;
+  if (choice === "auto") {
+    const own = tuning.subtitles.find((t) => t.index === tuning.selectedSubtitle);
+    return own?.index ?? null;
+  }
+  const exact = tuning.subtitles.find((t) => subtitleKey(t) === choice);
+  if (exact) return exact.index;
+  const language = choice.split("|")[0];
+  const same = tuning.subtitles.filter((t) => language && t.language === language);
+  return (same.find((t) => !t.forced) ?? same[0])?.index ?? null;
 }
 
 /**
@@ -122,6 +127,13 @@ function backoff(n: number): number {
  * session expires, or the picture silently freezes. Any of those re-tunes the
  * channel with a fresh stream link, with backoff, instead of leaving a frozen
  * frame behind.
+ *
+ * Rewinding: the server keeps the last half hour of a channel it is playing
+ * as MPEG-TS. Going back, or resuming after a pause, plays that buffer
+ * (timeshift_url) through hls.js; "Live" returns to the stream itself.
+ *
+ * A DavyFlix Live (library) channel plays through libraryChannel.ts instead:
+ * an ordinary playback session of the running programme's file.
  */
 export function LiveTvPlayer({
   channel,
@@ -148,24 +160,68 @@ export function LiveTvPlayer({
   const language = useAppLanguage();
   const [liveLanguage, setLiveLanguage] = useState(() => readLiveCaptionLanguage(language));
   const { appearance } = useSubtitleAppearanceSetting();
+  const isLibrary = channel.kind === "library";
+  const [clock, setClock] = useState({ behind: 0, max: 0 });
+  const [shifted, setShifted] = useState(false);
+  const [waiting, setWaiting] = useState<IptvProgramme | "soon" | null>(null);
+  const [tuning, setTuning] = useState<LibraryTuning | null>(null);
+  const [libraryCaptions, setLibraryCaptions] = useState(readLibraryCaptions);
+  const [mediaGeneration, setMediaGeneration] = useState(0);
+  /** Seconds behind live the next (re)start should begin at. */
+  const behindRef = useRef(0);
+  const goToRef = useRef<((behind: number) => void) | null>(null);
+  const probe = useCodecDetection();
+  const clientCapabilities = useMemo(() => buildClientCapabilitiesV3(probe), [probe]);
+  const clientPlaybackContext = useMemo(() => buildClientPlaybackContextV3(probe), [probe]);
   // DavyFlix: Admin shows "Kijkt nu live: <zender>" while a channel plays.
   useReportWatching({ title: channel.name, live: true });
   const playKey = `${channel.id}:${attempt}:${preferHls ? "hls" : "ts"}`;
   const tracks = useCaptionTracks(videoRef, playKey);
   const cueText = useActiveCueText(videoRef, captionChoice, tracks);
   const live = useLiveCaptions(videoRef, captionChoice.kind === "live", liveLanguage, playKey);
+  const librarySubtitle =
+    isLibrary && captionChoice.kind !== "live"
+      ? pickLibrarySubtitle(tuning, libraryCaptions)
+      : null;
+  const durationRef = useRef(0);
+  const startPositionRef = useRef(0);
+  const libraryCues = useSubtitleTracks(
+    videoRef,
+    isLibrary ? (tuning?.subtitles ?? NO_SUBTITLES) : NO_SUBTITLES,
+    librarySubtitle,
+    tuning?.timelineOffset ?? 0,
+    0,
+    durationRef,
+    startPositionRef,
+    null,
+    null,
+    mediaGeneration,
+  );
 
   // The player stays mounted while zapping, so full screen survives a channel
   // change; each channel starts with a full reconnect budget.
-  const [infoUntil, setInfoUntil] = useState(0);
-  useEffect(() => {
-    reconnects.current = 0;
+  const [infoBar, setInfoBar] = useState(1);
+  const [tunedChannel, setTunedChannel] = useState(channel.id);
+  if (tunedChannel !== channel.id) {
+    setTunedChannel(channel.id);
     setStatus("loading");
     setStream(null);
-    setInfoUntil(Date.now() + INFO_BAR_MS);
+    setTuning(null);
+    setWaiting(null);
+    setShifted(false);
+    setClock({ behind: 0, max: 0 });
+    setInfoBar((n) => n + 1);
+  }
+  useEffect(() => {
+    reconnects.current = 0;
+    behindRef.current = 0;
   }, [channel.id]);
 
   const watchedRef = useRef(onWatched);
+  const textRef = useRef(text);
+  useEffect(() => {
+    textRef.current = text;
+  }, [text]);
   useEffect(() => {
     watchedRef.current = onWatched;
   }, [onWatched]);
@@ -177,10 +233,10 @@ export function LiveTvPlayer({
   }, [isPlaying, channel.id]);
 
   useEffect(() => {
-    if (infoUntil <= Date.now()) return;
-    const id = window.setTimeout(() => setInfoUntil(0), infoUntil - Date.now());
+    if (infoBar === 0) return;
+    const id = window.setTimeout(() => setInfoBar(0), INFO_BAR_MS);
     return () => window.clearTimeout(id);
-  }, [infoUntil]);
+  }, [infoBar]);
 
   // Where the player sat before it went full screen, for the zoom (FLIP).
   const smallRectRef = useRef<DOMRect | null>(null);
@@ -197,222 +253,63 @@ export function LiveTvPlayer({
     }
   }, [fullscreenRequest, enterFullscreen]);
 
+  // DavyFlix Live channels: an ordinary playback session per programme.
+  const libraryReady = isLibrary && probe.settled;
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
-    const abort = new AbortController();
-    let hls: Hls | null = null;
-    let ts: MpegtsPlayer | null = null;
-    let disposed = false;
-    let retrying = false;
-    let everPlayed = false;
-    let retryTimer: number | undefined;
-    let stableTimer: number | undefined;
-    let lastTime = -1;
-    let lastProgress = Date.now();
-
-    const fail = () => {
-      if (!disposed) setStatus("error");
-    };
-    // Re-tune with a fresh stream link. The effect reruns on the new attempt,
-    // which tears this player down first.
-    const reconnect = () => {
-      if (disposed || retrying) return;
-      retrying = true;
-      window.clearTimeout(stableTimer);
-      if (reconnects.current >= MAX_RECONNECTS) {
-        fail();
-        return;
-      }
-      const delay = backoff(reconnects.current);
-      reconnects.current += 1;
-      setStatus("reconnecting");
-      retryTimer = window.setTimeout(() => {
-        if (!disposed) setAttempt((n) => n + 1);
-      }, delay);
-    };
-    const playing = () => {
-      if (disposed || retrying) return;
-      everPlayed = true;
-      lastProgress = Date.now();
-      setStatus("playing");
-      window.clearTimeout(stableTimer);
-      stableTimer = window.setTimeout(() => {
-        reconnects.current = 0;
-      }, STABLE_MS);
-    };
-    video.addEventListener("playing", playing);
-    video.addEventListener("ended", reconnect);
-
-    // Catches the hangs no library reports: the stream stays "open" but no
-    // new frames arrive, so the clock stops.
-    const watchdog = window.setInterval(() => {
-      if (!everPlayed || retrying || video.paused) {
-        lastProgress = Date.now();
-        return;
-      }
-      if (video.currentTime !== lastTime) {
-        lastTime = video.currentTime;
-        lastProgress = Date.now();
-      } else if (Date.now() - lastProgress > STALL_MS) {
-        reconnect();
-      }
-    }, 2_000);
-
-    const playTs = async (url: string, fallbackHls?: string) => {
-      const mpegts = (await import("mpegts.js")).default;
-      if (disposed) return;
-      if (!mpegts.getFeatureList().mseLivePlayback) {
-        if (fallbackHls) playHls(fallbackHls, undefined);
-        else fail();
-        return;
-      }
-      setUsingTs(true);
-      ts = mpegts.createPlayer(
-        { type: "mpegts", isLive: true, url: absolute(url) },
-        {
-          enableWorker: true,
-          lazyLoad: false,
-          liveBufferLatencyChasing: true,
-          liveBufferLatencyMaxLatency: 8,
-          liveBufferLatencyMinRemain: 2,
-          // An endless stream would otherwise fill the source buffer until
-          // the browser refuses more data.
-          autoCleanupSourceBuffer: true,
-          autoCleanupMaxBackwardDuration: 60,
-          autoCleanupMinBackwardDuration: 30,
+    if (!video || !libraryReady) return;
+    const onMetadata = () => setMediaGeneration((n) => n + 1);
+    video.addEventListener("loadedmetadata", onMetadata);
+    const player = playLibraryChannel({
+      video,
+      channelId: channel.id,
+      config: livePlayerConfig,
+      clientCapabilities,
+      clientPlaybackContext,
+      startBehind: behindRef.current,
+      callbacks: {
+        onStatus: (next) => {
+          if (next === "playing") setWaiting(null);
+          setStatus(next);
         },
-      );
-      const player = ts;
-      ts.on(mpegts.Events.ERROR, () => {
-        if (!everPlayed && fallbackHls && !disposed) {
-          // TS never got going here: try the HLS form instead.
-          player.destroy();
-          if (ts === player) ts = null;
-          playHls(fallbackHls, undefined);
-          return;
-        }
-        reconnect();
-      });
-      // A live TS body never ends on its own; when it does, the provider
-      // closed the connection.
-      ts.on(mpegts.Events.LOADING_COMPLETE, reconnect);
-      ts.attachMediaElement(video);
-      ts.load();
-      void Promise.resolve(ts.play()).catch(() => undefined);
-    };
-
-    // An arrow, not a function declaration, so `video` stays narrowed to
-    // non-null; playTs only calls it after both are defined.
-    const playHls = (url: string, fallbackTs: string | undefined) => {
-      const broken = () => {
-        if (!everPlayed && fallbackTs) {
-          void playTs(fallbackTs);
-        } else {
-          reconnect();
-        }
-      };
-      if (Hls.isSupported()) {
-        let mediaRecoveries = 0;
-        let networkRecoveries = 0;
-        setUsingTs(false);
-        hls = new Hls({
-          ...LIVE_HLS_CONFIG,
-          // Never an end time: the bar shows a live stream, not a video
-          // that runs out.
-          liveDurationInfinity: true,
-        });
-        // Subtitle tracks run "hidden": the caption overlay draws them in
-        // the profile's colours instead of the browser's white default.
-        hls.subtitleDisplay = false;
-        // A segment arriving means the network is fine again.
-        hls.on(Hls.Events.FRAG_LOADED, () => {
-          networkRecoveries = 0;
-        });
-        hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (!data.fatal || disposed) return;
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
-            mediaRecoveries += 1;
-            hls?.recoverMediaError();
-            return;
-          }
-          // A hiccup after playback started: resume loading in place, so
-          // the buffer refills without tearing the stream down.
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && everPlayed && networkRecoveries < 3) {
-            networkRecoveries += 1;
-            hls?.startLoad();
-            return;
-          }
-          hls?.destroy();
-          hls = null;
-          broken();
-        });
-        hls.loadSource(url);
-        hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          void video.play().catch(() => undefined);
-        });
-        return;
-      }
-      if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        setUsingTs(false);
-        video.src = url;
-        video.addEventListener("error", broken, { once: true });
-        void video.play().catch(() => undefined);
-        return;
-      }
-      if (fallbackTs) {
-        void playTs(fallbackTs);
-      } else {
-        fail();
-      }
-    };
-
-    fetchIptvStream(channel.id, abort.signal)
-      .then((tuned) => {
-        if (disposed) return;
-        setStream(tuned);
-        // MPEG-TS first: one continuous connection to the provider, the
-        // way IPTV boxes play it. HLS reloads a playlist and opens a new
-        // provider connection per segment, which some panels answer by
-        // ending the session. HLS stays for browsers without MSE (iPhone)
-        // and providers without TS.
-        if (preferHls && tuned.hls_url) {
-          // Chosen from the CC menu, for the subtitles only HLS exposes.
-          playHls(tuned.hls_url, tuned.ts_url);
-        } else if (tuned.ts_url) {
-          void playTs(tuned.ts_url, tuned.hls_url);
-        } else if (tuned.hls_url) {
-          playHls(tuned.hls_url, undefined);
-        } else {
-          fail();
-        }
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) reconnect();
-      });
-
+        onTuned: (next) => {
+          startPositionRef.current = next?.startPosition ?? 0;
+          setTuning(next);
+        },
+        onWaiting: setWaiting,
+        onClock: (behind, max) => {
+          behindRef.current = behind < LIBRARY_LIVE_EDGE_SECONDS ? 0 : behind;
+          setClock({ behind, max });
+        },
+      },
+    });
+    goToRef.current = player.goTo;
     return () => {
-      disposed = true;
-      abort.abort();
-      window.clearTimeout(retryTimer);
-      window.clearTimeout(stableTimer);
-      window.clearInterval(watchdog);
-      video.removeEventListener("playing", playing);
-      video.removeEventListener("ended", reconnect);
-      hls?.destroy();
-      if (ts) {
-        ts.pause();
-        ts.unload();
-        ts.detachMediaElement();
-        ts.destroy();
-      }
-      // Stop the browser from holding the upstream connection open: most
-      // providers allow only one or two streams at a time.
-      video.removeAttribute("src");
-      video.load();
+      video.removeEventListener("loadedmetadata", onMetadata);
+      goToRef.current = null;
+      player.destroy();
     };
-  }, [channel.id, attempt, preferHls]);
+  }, [channel.id, attempt, libraryReady, clientCapabilities, clientPlaybackContext]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || isLibrary) return;
+    return playIptvChannel({
+      video,
+      channelId: channel.id,
+      preferHls,
+      reconnects,
+      behindRef,
+      goToRef,
+      setStatus,
+      setStream,
+      setUsingTs,
+      setShifted,
+      setClock,
+      retune: () => setAttempt((n) => n + 1),
+      shiftUnavailable: () => textRef.current("shift.unavailable"),
+    });
+  }, [channel.id, isLibrary, attempt, preferHls]);
 
   useEffect(() => {
     const onChange = () => {
@@ -420,6 +317,11 @@ export function LiveTvPlayer({
       const isFull = document.fullscreenElement === section;
       setFullscreen(isFull);
       if (!section) return;
+      // The button that opened full screen may sit outside the player; the
+      // zap keys only reach a focused player.
+      if (isFull && !section.contains(document.activeElement)) {
+        section.focus({ preventScroll: true });
+      }
       // The same <video> keeps playing; only its box changes. Zoom from the
       // old box to the new one, like a set-top box growing its preview.
       const viewport = new DOMRect(0, 0, window.innerWidth, window.innerHeight);
@@ -461,8 +363,52 @@ export function LiveTvPlayer({
     storeLiveCaptionLanguage(lang);
   }, []);
 
+  const chooseLibraryCaptions = useCallback(
+    (next: CaptionChoice) => {
+      if (next.kind === "live") {
+        chooseCaptions(next);
+        return;
+      }
+      const stored = next.kind === "track" ? next.key : "off";
+      setLibraryCaptions(stored);
+      try {
+        window.localStorage.setItem(LIBRARY_CAPTIONS_STORAGE_KEY, stored);
+      } catch {
+        // Applies to this session only.
+      }
+      // Live Captions give way to a real subtitle; the IPTV choice stays.
+      setCaptionChoice((c) => (c.kind === "live" ? { kind: "off" } : c));
+      setMenuOpen(false);
+    },
+    [chooseCaptions],
+  );
+  const libraryTracks = useMemo(
+    () => (tuning?.subtitles ?? []).map((t) => ({ key: subtitleKey(t), label: t.label })),
+    [tuning],
+  );
+  const libraryTrack = tuning?.subtitles.find((t) => t.index === librarySubtitle);
+  const shownChoice: CaptionChoice =
+    !isLibrary || captionChoice.kind === "live"
+      ? captionChoice
+      : libraryTrack
+        ? { kind: "track", key: subtitleKey(libraryTrack) }
+        : { kind: "off" };
+
   const captionText =
-    captionChoice.kind === "live" ? live.text : captionChoice.kind === "track" ? cueText : "";
+    captionChoice.kind === "live"
+      ? live.text
+      : isLibrary
+        ? libraryCues.map((cue) => cue.text).join("\n")
+        : captionChoice.kind === "track"
+          ? cueText
+          : "";
+
+  const canShift =
+    isLibrary || (!!stream?.timeshift_url && Hls.isSupported() && (usingTs || shifted));
+  const isLive = isLibrary
+    ? clock.behind < LIBRARY_LIVE_EDGE_SECONDS
+    : !shifted && clock.behind < LIVE_EDGE_SECONDS;
+  const goTo = useCallback((behind: number) => goToRef.current?.(behind), []);
 
   const retry = useCallback(() => {
     reconnects.current = 0;
@@ -487,6 +433,16 @@ export function LiveTvPlayer({
     if (target !== e.currentTarget && target.tagName !== "VIDEO") return;
     // Up and down move through the list like a set-top box guide (up is the
     // channel above); Channel/Page Up goes to the next number.
+    if (canShift && (e.key === "ArrowLeft" || e.key === "MediaRewind")) {
+      e.preventDefault();
+      goTo(Math.min(clock.behind + SHIFT_STEP_SECONDS, clock.max));
+      return;
+    }
+    if (canShift && (e.key === "ArrowRight" || e.key === "MediaFastForward")) {
+      e.preventDefault();
+      goTo(Math.max(0, clock.behind - SHIFT_STEP_SECONDS));
+      return;
+    }
     const delta =
       e.key === "ArrowDown" || e.key === "PageUp" || e.key === "ChannelUp"
         ? 1
@@ -506,7 +462,7 @@ export function LiveTvPlayer({
     }
     if (e.key === "i" || e.key === "Info") {
       e.preventDefault();
-      setInfoUntil(Date.now() + INFO_BAR_MS);
+      setInfoBar((n) => n + 1);
     }
   };
 
@@ -514,9 +470,10 @@ export function LiveTvPlayer({
     <section
       ref={sectionRef}
       aria-label={channel.name}
+      tabIndex={-1}
       onKeyDown={onKeyDown}
       className={cn(
-        "surface-panel overflow-hidden border shadow-lg",
+        "surface-panel overflow-hidden border shadow-lg outline-none",
         compact ? "rounded-xl" : "rounded-2xl",
         fullscreen && "flex flex-col rounded-none border-0",
       )}
@@ -528,7 +485,9 @@ export function LiveTvPlayer({
         <video
           ref={videoRef}
           className="h-full w-full"
-          controls
+          // A library channel is a file: the browser's bar would let the viewer
+          // run ahead of the channel, so it gets the bar below instead.
+          controls={!isLibrary}
           // Our own button fullscreens the whole player, so captions and the
           // menu stay visible; the native one would show the bare video.
           controlsList="nofullscreen"
@@ -542,13 +501,19 @@ export function LiveTvPlayer({
           containerRef={screenRef}
           videoRef={videoRef}
         />
-        {status === "loading" || status === "reconnecting" ? (
+        {waiting ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/80 p-4 text-center text-sm text-white/90">
+            {waiting === "soon"
+              ? text("player.waiting")
+              : text("player.nextAt", { time: formatTime(waiting.start), title: waiting.title })}
+          </div>
+        ) : status === "loading" || status === "reconnecting" ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-white/90">
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             {text(status === "loading" ? "player.loading" : "player.reconnecting")}
           </div>
         ) : null}
-        {fullscreen && infoUntil > 0 ? <InfoBar channel={channel} /> : null}
+        {fullscreen && infoBar > 0 ? <InfoBar channel={channel} /> : null}
         {status === "error" ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 p-4 text-center text-sm text-white">
             <p>{text("player.error")}</p>
@@ -559,6 +524,17 @@ export function LiveTvPlayer({
           </div>
         ) : null}
       </div>
+      {canShift ? (
+        <LiveTvShiftBar
+          videoRef={videoRef}
+          behind={clock.behind}
+          max={clock.max}
+          live={isLive}
+          onGoTo={goTo}
+          onFromStart={isLibrary ? () => goTo(clock.max) : undefined}
+          volume={isLibrary}
+        />
+      ) : null}
       <div
         className={cn(
           "relative flex flex-wrap items-center",
@@ -600,20 +576,20 @@ export function LiveTvPlayer({
           aria-haspopup="menu"
           title={text("captions.button")}
           aria-label={text("captions.button")}
-          className={cn(captionChoice.kind !== "off" && "text-primary")}
+          className={cn(shownChoice.kind !== "off" && "text-primary")}
         >
           <Captions className="h-4 w-4" aria-hidden="true" />
         </Button>
         <CaptionsMenu
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
-          choice={captionChoice}
-          onChoose={chooseCaptions}
-          tracks={tracks}
-          usingTs={usingTs}
-          canUseHls={!!stream?.hls_url}
+          choice={shownChoice}
+          onChoose={isLibrary ? chooseLibraryCaptions : chooseCaptions}
+          tracks={isLibrary ? libraryTracks : tracks}
+          usingTs={!isLibrary && usingTs}
+          canUseHls={!isLibrary && !!stream?.hls_url}
           onUseHls={() => switchForm(true)}
-          canUseTs={preferHls && !!stream?.ts_url}
+          canUseTs={!isLibrary && preferHls && !!stream?.ts_url}
           onUseTs={() => switchForm(false)}
           liveState={live.state}
           liveLanguage={liveLanguage}
@@ -636,16 +612,18 @@ export function LiveTvPlayer({
             <Maximize className="h-4 w-4" aria-hidden="true" />
           )}
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void copyExternal()}
-          disabled={!stream}
-          title={text("player.openExternal")}
-          aria-label={text("player.openExternal")}
-        >
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
-        </Button>
+        {isLibrary ? null : (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void copyExternal()}
+            disabled={!stream}
+            title={text("player.openExternal")}
+            aria-label={text("player.openExternal")}
+          >
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

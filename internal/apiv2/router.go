@@ -411,6 +411,11 @@ type Dependencies struct {
 	SettingValues SettingValuesService
 	// IPTV is DavyFlix's per-profile Live TV (fork-only; nil disables it).
 	IPTV IPTVService
+	// DavyFlixLive is DavyFlix's 24/7 channels built from the library
+	// (fork-only; nil leaves only the IPTV channels), and DavyFlixLiveImages
+	// signs the artwork of what is on (*catalog.DetailService).
+	DavyFlixLive       DavyFlixLiveService
+	DavyFlixLiveImages DavyFlixLiveImages
 	// AudioPreferences reads and writes per-series audio preferences
 	// (*handlers.AudioPrefHandler).
 	AudioPreferences AudioPreferenceService

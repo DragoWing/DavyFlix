@@ -23,6 +23,11 @@ type Channel struct {
 	// TSURL is an MPEG-TS address for the same channel when the provider
 	// offers one besides URL (Xtream panels serve both).
 	TSURL string `json:"ts_url,omitempty"`
+	// Library marks a DavyFlix Live channel built from the library, which the
+	// API merges into the profile's lineup; Color is its accent. Neither is
+	// ever part of a provider's own (cached) lineup.
+	Library bool   `json:"-"`
+	Color   string `json:"-"`
 }
 
 // Category is a channel group as the provider names it.

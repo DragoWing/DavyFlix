@@ -119,11 +119,11 @@ func TestServiceKeepsProfilesApartAndProxiesHLS(t *testing.T) {
 		t.Fatalf("unconfigured profile: %v", err)
 	}
 
-	stream, err := svc.Tune(ctx, alice, "x7")
+	stream, err := svc.Tune(ctx, alice, "x7", "")
 	if err != nil || !strings.HasSuffix(stream.HLSToken, ".m3u8") || !strings.HasSuffix(stream.TSToken, ".ts") {
 		t.Fatalf("tune = %+v, %v", stream, err)
 	}
-	if _, err := svc.Tune(ctx, alice, "x8"); err != ErrChannelNotFound {
+	if _, err := svc.Tune(ctx, alice, "x8", ""); !errors.Is(err, ErrChannelNotFound) {
 		t.Fatalf("unknown channel: %v", err)
 	}
 
@@ -332,6 +332,10 @@ func (m *memRecents) AddRecent(_ context.Context, o Owner, id string) error {
 	}
 	m.rows[o] = kept
 	return nil
+}
+
+func (m *memRecents) ClearSourceRecents(ctx context.Context, o Owner) error {
+	return m.ClearRecents(ctx, o)
 }
 
 func (m *memRecents) ClearRecents(_ context.Context, o Owner) error {

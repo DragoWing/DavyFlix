@@ -20,6 +20,7 @@ export function forkSettingsItems(groupLabel: string): UserSettingsNavItem[] {
       icon: Tv,
       keywords: [
         "iptv",
+        "live",
         "live tv",
         "xtream",
         "m3u",
