@@ -418,7 +418,7 @@ type Dependencies struct {
 	// (fork-only; nil leaves only the IPTV channels), and DavyFlixLiveImages
 	// signs the artwork of what is on (*catalog.DetailService).
 	DavyFlixLive       DavyFlixLiveService
-	DavyFlixLiveImages DavyFlixLiveImages
+	DavyFlixLiveImages AdminImagePresigner
 	// AudioPreferences reads and writes per-series audio preferences
 	// (*handlers.AudioPrefHandler).
 	AudioPreferences AudioPreferenceService
