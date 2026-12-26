@@ -1318,6 +1318,7 @@ func (reg *Registry) getCatalogItem(ctx context.Context, in *CatalogItemDeviceIn
 	out := catalogItemDetailOf(detail, reg.ratingSelection(ctx))
 	out.HasVirtualSource = virtualSource
 	reg.warmDetailVirtualVersions(ctx, detail, viewer.Access)
+	reg.prepareDetail(ctx, detail) // DavyFlix
 	out.Collections = NonNil(reg.itemCollections(ctx, detail, viewer.Access))
 	if reg.deps.ThemeSongs != nil && (detail.Type == themeOwnerMovie || detail.Type == themeOwnerSeries || detail.Type == themeOwnerSeason || detail.Type == themeOwnerEpisode) {
 		// The detail authorized the item under the same filter and carries

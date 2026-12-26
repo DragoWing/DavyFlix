@@ -2087,6 +2087,7 @@ func (t *virtualResolveTrace) log(ctx context.Context, file *models.MediaFile) {
 	}
 	t.finishBudget()
 	observeVirtualResolveListReason(t.listReason, t.cacheMissCause)
+	t.davyflixTraceStart(ctx, file)                                      // DavyFlix
 	attrs := []any{logComponentKey, "api", "content_id", file.ContentID} //nolint:goconst // log attribute key/value, kept inline for readability.
 	attrs = append(attrs, t.fieldsWithContext(ctx)...)
 	slog.InfoContext(ctx, "virtual resolve timing", attrs...)

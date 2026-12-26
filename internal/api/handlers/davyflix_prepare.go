@@ -1,0 +1,183 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// DavyFlix: prepare a title before the viewer presses Play.
+//
+// A start of a virtual title pays for three things: listing the provider's
+// streams, the debrid service's download link, and ffprobe. All three can run
+// earlier. The listing is the discovery service's work; this file does the
+// other two for the title's default version, the one a neutral start plays.
+// The queue that decides which titles are prepared is
+// internal/apiv2/davyflix_prepare.go.
+
+// davyflixProbeWaitTurn is how often a preparation retries for a free
+// background probe slot.
+const davyflixProbeWaitTurn = time.Second
+
+const davyflixPrepareTrigger = "davyflix:prepare"
+
+// davyflixOpenLinkTimeout bounds the one-byte read that makes the provider
+// produce its download link.
+const davyflixOpenLinkTimeout = 30 * time.Second
+
+// errDavyFlixLinkRefused reports a provider that answered with an error, or
+// with an error video, instead of the prepared release.
+var errDavyFlixLinkRefused = errors.New("provider refused the prepared stream")
+
+// DavyFlixDefaultVersionProbed reports whether the title's default version is
+// virtual and already carries probed tracks, so a start needs no listing and no
+// probe. virtual is false for a title whose default version is a local file.
+func (h *PlaybackHandler) DavyFlixDefaultVersionProbed(ctx context.Context, contentID string, filter catalog.AccessFilter) (probed, virtual bool) {
+	row := h.davyflixDefaultRow(ctx, contentID, filter)
+	if row == nil {
+		return false, false
+	}
+	return davyflixRowReady(row), true
+}
+
+// DavyFlixProbeDefaultVersion probes the title's default version and waits for
+// the result. It joins a probe the discovery already started for that title and
+// otherwise waits for a background slot, so preparations never take the slot
+// reserved for a version the viewer just picked.
+func (h *PlaybackHandler) DavyFlixProbeDefaultVersion(ctx context.Context, contentID string, filter catalog.AccessFilter) bool {
+	if h == nil || h.DefaultProbeTarget == nil ||
+		(h.VirtualPlaybackSourceProber == nil && h.VirtualPlaybackSourceProberWithHeaders == nil) {
+		return false
+	}
+	// The discovery's own chain runs under the unselected key.
+	h.davyflixWaitForChain(ctx, contentID+"\x000")
+	row := h.davyflixDefaultRow(ctx, contentID, filter)
+	if row == nil {
+		return false
+	}
+	if davyflixRowReady(row) {
+		return true
+	}
+	filter.SelectedFileID = row.ID
+	key := contentID + "\x00" + strconv.Itoa(row.ID)
+	for {
+		release, refusal, live := h.defaultProbeChains.acquire(key, false)
+		switch refusal {
+		case defaultProbeChainRefusalNone:
+			return h.davyflixRunProbe(ctx, contentID, filter, release)
+		case defaultProbeChainRefusalLive:
+			select {
+			case <-live:
+				return davyflixRowReady(h.davyflixDefaultRow(ctx, contentID, filter))
+			case <-ctx.Done():
+				return false
+			}
+		default:
+			select {
+			case <-time.After(davyflixProbeWaitTurn):
+			case <-ctx.Done():
+				return false
+			}
+		}
+	}
+}
+
+func (h *PlaybackHandler) davyflixRunProbe(ctx context.Context, contentID string, filter catalog.AccessFilter, release func()) bool {
+	defer release()
+	// The empty source only satisfies the hand-off: with a selected file the
+	// chain probes that row's own stored candidate.
+	outcome, _ := h.runFileProbeChain(ctx, contentID, &models.MediaFile{}, nil, filter, davyflixPrepareTrigger, false)
+	return outcome == probeOutcomeVerified
+}
+
+// DavyFlixOpenDefaultLink makes the provider produce the download link of the
+// title's probed default version, by reading one byte through the stream
+// relay. The relay remembers that link, so the start and its seeks go straight
+// to it. An error means the provider no longer serves this release.
+func (h *PlaybackHandler) DavyFlixOpenDefaultLink(ctx context.Context, contentID string, filter catalog.AccessFilter) error {
+	row := h.davyflixDefaultRow(ctx, contentID, filter)
+	if row == nil || h.RemoteStreamRelay == nil {
+		return nil
+	}
+	cand := virtualPersistedSelectedProbeCandidate(row)
+	if cand == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, davyflixOpenLinkTimeout)
+	defer cancel()
+	source, headers, ok := h.virtualChainProbeURL(ctx, row, *cand, filter)
+	if !ok {
+		return errDavyFlixLinkRefused
+	}
+	register := h.RemoteStreamRelay.RegisterWithHeaders
+	if h.AllowPrivateStreams != nil && h.AllowPrivateStreams(effectiveVirtualOwner(0, row.VirtualOwnerInstallationID)) {
+		register = h.RemoteStreamRelay.RegisterInsecureWithHeaders
+	}
+	relayURL, release, err := register(ctx, source, headers)
+	if err != nil {
+		return err
+	}
+	defer release()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, relayURL, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Range", "bytes=0-0")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		slog.DebugContext(ctx, "davyflix: prepared link could not be opened", "component", "api",
+			contentIDKey, contentID, "error", logredact.SanitizeURLError(err))
+		return errDavyFlixLinkRefused
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusPartialContent {
+		return errDavyFlixLinkRefused
+	}
+	if _, err := io.CopyN(io.Discard, response.Body, 1); err != nil {
+		return errDavyFlixLinkRefused
+	}
+	return nil
+}
+
+// davyflixDefaultRow reads the version a neutral start plays, or nil when the
+// title has none or it is a local file.
+func (h *PlaybackHandler) davyflixDefaultRow(ctx context.Context, contentID string, filter catalog.AccessFilter) *models.MediaFile {
+	if h == nil || h.DefaultProbeTarget == nil || contentID == "" {
+		return nil
+	}
+	row, err := h.DefaultProbeTarget.DefaultVirtualProbeTarget(ctx, contentID, filter)
+	if err != nil || row == nil || !isVirtualPlaybackFile(row) {
+		return nil
+	}
+	return row
+}
+
+// davyflixRowReady mirrors the gate of the start's fast path: complete probe
+// evidence and no active failure verdict.
+func davyflixRowReady(row *models.MediaFile) bool {
+	return row != nil && row.ProbeUpdatedAt != nil &&
+		virtualResultCandidateID(strings.TrimSpace(row.FilePath)) != "" &&
+		completeVirtualVideoEvidenceV3(row) &&
+		completeVirtualAudioEvidenceV3(row) &&
+		completeVirtualContainerEvidenceV3(row) &&
+		p0PinSuspectReason(row, time.Now()) == ""
+}
+
+func (h *PlaybackHandler) davyflixWaitForChain(ctx context.Context, key string) {
+	for h.defaultProbeChains.isLive(key) {
+		select {
+		case <-time.After(davyflixProbeWaitTurn / 4):
+		case <-ctx.Done():
+			return
+		}
+	}
+}

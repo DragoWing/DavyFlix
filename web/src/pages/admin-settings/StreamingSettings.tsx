@@ -208,10 +208,10 @@ export default function StreamingSettings() {
             restartRequired={restartKeys.has("virtual_library.manifest_url")}
           />
           <SettingField
-            label="Discover versions before playback"
+            label="Prepare titles before playback"
             type="toggle"
-            description="List available versions when a movie or episode is opened. When off, discovery starts at playback."
-            value={form.getValue("virtual_library.discover_before_playback") || "false"}
+            description="Find and check the stream of titles that are likely to play next (opened titles, Continue Watching, the next episode), so they start faster. When off, that work starts at playback."
+            value={form.getValue("virtual_library.discover_before_playback") || "true"}
             onChange={(v) => form.setValue("virtual_library.discover_before_playback", v)}
             restartRequired={restartKeys.has("virtual_library.discover_before_playback")}
           />

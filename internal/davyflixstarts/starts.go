@@ -1,0 +1,126 @@
+// Package davyflixstarts keeps how long the latest starts of virtual titles
+// took and where that time went, so an administrator can see whether a slow
+// start waited for the provider's listing, its download link or the probe.
+// DavyFlix fork. The list lives in memory and starts empty after a restart.
+package davyflixstarts
+
+import (
+	"context"
+	"math"
+	"strconv"
+	"sync"
+	"time"
+)
+
+const keep = 100
+
+// Start is one start of a virtual title.
+type Start struct {
+	AttemptID string
+	At        time.Time
+	UserID    int
+	Client    string
+	ContentID string
+	Title     string
+	// Server is the server's whole share: from the request to the plan.
+	Server time.Duration
+	// Listing, Link and Probe are its provider parts: asking the provider for
+	// streams, resolving the chosen one, and reading its tracks.
+	Listing time.Duration
+	Link    time.Duration
+	Probe   time.Duration
+	// Prepared marks a start that needed no listing and no probe.
+	Prepared bool
+	// FirstFrame is the client's own measurement from pressing Play to the
+	// first picture; zero until it reports.
+	FirstFrame time.Duration
+}
+
+// Store is safe for concurrent use.
+type Store struct {
+	mu     sync.Mutex
+	starts []*Start
+}
+
+// Default is the process-wide store.
+var Default = &Store{}
+
+// Add records a finished start.
+func (s *Store) Add(start Start) {
+	if start.AttemptID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.starts = append(s.starts, &start)
+	if len(s.starts) > keep {
+		s.starts = append([]*Start(nil), s.starts[len(s.starts)-keep:]...)
+	}
+}
+
+// FirstFrame adds the client's first_frame_ms to the start it belongs to. Only
+// the first report counts: a later one is a replan of the same attempt.
+func (s *Store) FirstFrame(attemptID, milliseconds string) {
+	ms, err := strconv.ParseFloat(milliseconds, 64)
+	if err != nil || math.IsNaN(ms) || ms <= 0 || ms > float64(10*time.Minute/time.Millisecond) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, start := range s.starts {
+		if start.AttemptID == attemptID && start.FirstFrame == 0 {
+			start.FirstFrame = time.Duration(ms * float64(time.Millisecond))
+		}
+	}
+}
+
+// Latest returns the recorded starts, newest first.
+func (s *Store) Latest() []Start {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Start, 0, len(s.starts))
+	for i := len(s.starts) - 1; i >= 0; i-- {
+		out = append(out, *s.starts[i])
+	}
+	return out
+}
+
+type traceKey struct{}
+
+// Trace collects the provider parts of one start request.
+type Trace struct {
+	mu       sync.Mutex
+	start    Start
+	resolved bool
+}
+
+// WithTrace attaches a trace to a start request.
+func WithTrace(ctx context.Context) (context.Context, *Trace) {
+	t := &Trace{}
+	return context.WithValue(ctx, traceKey{}, t), t
+}
+
+// Resolved adds one provider resolution. A start that had to try several
+// streams or versions adds up.
+func Resolved(ctx context.Context, contentID string, listing, link, probe time.Duration, prepared bool) {
+	t, _ := ctx.Value(traceKey{}).(*Trace)
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.start.ContentID = contentID
+	t.start.Listing += listing
+	t.start.Link += link
+	t.start.Probe += probe
+	t.start.Prepared = prepared && (t.start.Prepared || !t.resolved)
+	t.resolved = true
+}
+
+// Finish returns the collected start; ok is false when nothing virtual was
+// resolved.
+func (t *Trace) Finish() (start Start, ok bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.start, t.resolved
+}

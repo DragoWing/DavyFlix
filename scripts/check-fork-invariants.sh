@@ -396,11 +396,25 @@ if grep -q 'remote\.New(' internal/api/router.go \
   && grep -q 'registerRemotePlayback(reg)' internal/apiv2/playback.go \
   && grep -q 'record.LoginSessionID = ' internal/api/handlers/playback_v3.go \
   && grep -q 'tuningCommands(' internal/playback/remote/control.go \
-  && grep -q 'sameVirtualTitle(' internal/playback/remote/service.go \
+  && grep -q 'startedFile(' internal/playback/remote/service.go \
   && grep -q 'sameVirtualTitleSQL(' internal/playback/remote/capacity.go; then
   pass "DavyFlix Control wired"
 else
   reject "DavyFlix Control must stay wired (internal/playback/remote, internal/api/router.go)"
+fi
+
+# 27. Titles are prepared before playback, and Admin shows the start times.
+if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
+  && grep -qE '"virtual_library.discover_before_playback": +"true"' internal/config/admin_settings.go \
+  && [ "$(grep -c 'reg.prepareHomeRows(' internal/apiv2/home.go)" -eq 3 ] \
+  && grep -q 'reg.prepareDetail(' internal/apiv2/catalog_items.go \
+  && grep -q 'reg.prepareFromPresence(' internal/apiv2/davyflix_presence.go \
+  && grep -q 'reg.watchVersionReady(' internal/apiv2/watch.go \
+  && grep -q 'davyflixRecordStart(' internal/api/handlers/playback_v3.go \
+  && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go; then
+  pass "titles prepared before playback"
+else
+  reject "titles must be prepared before playback (internal/apiv2/davyflix_prepare.go)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not

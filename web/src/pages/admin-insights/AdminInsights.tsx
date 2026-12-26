@@ -28,6 +28,7 @@ import { BandwidthTab } from "./BandwidthTab";
 import { DevicesTab } from "./DevicesTab";
 import { InsightsDashboardPinsProvider } from "./InsightsDashboardPins";
 import { LibraryTab } from "./LibraryTab";
+import { StartTimesCard } from "@/davyflix/starts/StartTimesCard";
 import { LiveActivityTab } from "./LiveActivityTab";
 import { PeopleTab } from "./PeopleTab";
 import { PlaybackTab } from "./PlaybackTab";
@@ -456,6 +457,8 @@ export default function AdminInsights() {
           </TabsContent>
           <TabsContent value="playback" className="mt-0 space-y-5">
             {activeTab === "playback" ? <PlaybackTab filters={filters} /> : null}
+            {/* DavyFlix: start time per title */}
+            {activeTab === "playback" ? <StartTimesCard /> : null}
           </TabsContent>
           <TabsContent value="titles" className="mt-0 space-y-5">
             {activeTab === "titles" ? <TitlesTab filters={filters} /> : null}

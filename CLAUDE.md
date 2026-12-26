@@ -209,6 +209,24 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   wachten op bytes van die link telt (de seek-positieprobe van een hervatting geeft na een paar seconden op: "failed to
   resolve remux seek position"); een kijker die een lopende stream sluit (seek, speler dicht) laat de link staan.
 
+## Titels vooraf klaarzetten (DavyFlix-afwijking)
+
+- Doel: starten binnen ongeveer een seconde. De server zoekt de streams, controleert (probe) de standaardversie en opent
+  de debrid-link al vóór Afspelen: de eerste 3 kaarten van Verder kijken / Next Up bij elke startschermlezing, de geopende
+  titel (bij een serie de volgende aflevering), de kaart waar op TV de focus op rust, en na 3 minuten kijken de volgende
+  aflevering. Een titel die al gecontroleerd is, krijgt alleen zijn link opnieuw (1 byte via de relay).
+- Code: `internal/apiv2/davyflix_prepare.go` (wachtrij en triggers) en `internal/api/handlers/davyflix_prepare.go` (probe
+  en link). Bedrading: `home.go`, `catalog_items.go`, `media_candidates.go`, `watch.go`, `davyflix_presence.go`,
+  `router.go`. De apps lezen details van kaarten vooruit, dus bij hen telt alleen de presence-melding (`item_id`).
+- Grenzen (nooit de hele bibliotheek): 2 tegelijk, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
+  account 15 zoekopdrachten ineens, daarna 3 per minuut (5 gereserveerd voor geopende titels); server 40, daarna 12 per minuut.
+- `virtual_library.discover_before_playback` staat daarom standaard aan (upstream uit); een migratie zette hem één keer aan.
+  Uitzetten (Admin → Streaming, "Prepare titles before playback") stopt alles.
+- `GET /watch/{id}` wacht niet meer op een zoekopdracht als de versie al gecontroleerd is (was tot 5 seconden).
+- Admin → Insights → Playback, "Starttijd per titel": de laatste starts met de tijd tot het eerste beeld en per stap
+  (`internal/davyflixstarts`, in het geheugen; `GET /api/v2/admin/davyflix/start-times`; web `web/src/davyflix/starts/`).
+- `scripts/check-fork-invariants.sh` (check 27) bewaakt de bedrading na een sync.
+
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
 - Roots `virtual://movies` en `virtual://series` (ook `virtual:/…` na `filepath.Clean`) zijn geen

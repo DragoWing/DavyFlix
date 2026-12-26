@@ -31,6 +31,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -2629,7 +2630,13 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	r = r.WithContext(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3()))
 	timings := newPlaybackStartTimingsV3()
 	var req playback.StartRequestV3
-	defer func() { timings.log(r.Context(), req.PlaybackAttemptID) }()
+	// DavyFlix: Admin shows how long each start took.
+	startCtx, startTrace := davyflixstarts.WithTrace(r.Context())
+	r = r.WithContext(startCtx)
+	defer func() {
+		timings.log(r.Context(), req.PlaybackAttemptID)
+		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, time.Since(timings.started))
+	}()
 	if err := json.Unmarshal(body, &req); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid protocol v3 request body")
 	}
@@ -14931,6 +14938,9 @@ func recordRouteEventV3(store playback.PlanStoreV3, event playback.RouteEventRec
 			}
 		}
 		playback.ObserveStoredRouteEvent(event)
+		if event.Event == playback.RouteEventFirstFrameV3 { // DavyFlix
+			davyflixstarts.Default.FirstFrame(event.PlaybackAttemptID, event.Diagnostics["first_frame_ms"])
+		}
 		if event.Event == playback.RouteEventPlanSummaryV3 {
 			summary := connectionstore.PlanSummary{PlanID: event.PlanID, ReportedAt: event.ReceivedAt, Diagnostics: event.Diagnostics}
 			if err := connections.ReportSummary(ctx, event.UserID, event.ConnectionDeviceID, event.ConnectionKey, summary); err != nil {
