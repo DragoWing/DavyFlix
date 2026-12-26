@@ -35136,6 +35136,17 @@
             ],
             "type": "string"
           },
+          "balance": {
+            "description": "For shuffle_shows. equal, the default: every series gets one turn a round, and the films together one. by_length: a longer series comes up more often",
+            "enum": [
+              "equal",
+              "by_length"
+            ],
+            "examples": [
+              "equal"
+            ],
+            "type": "string"
+          },
           "color": {
             "description": "Accent color as #rrggbb, or empty",
             "examples": [
@@ -35193,21 +35204,40 @@
             "type": "integer"
           },
           "ordering": {
-            "description": "shuffle_shows mixes the titles while each series runs in episode order",
+            "description": "shuffle_shows mixes the titles while each series runs in episode order. collection_order follows the rule's one collection",
             "enum": [
               "shuffle_shows",
               "shuffle",
               "oldest",
               "newest",
-              "added"
+              "added",
+              "collection_order"
             ],
             "examples": [
               "shuffle_shows"
             ],
             "type": "string"
           },
+          "reshuffle": {
+            "description": "Draw a new order. Never set in an answer",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "rule": {
             "$ref": "#/components/schemas/DavyFlixLiveRule"
+          },
+          "start": {
+            "description": "For shuffle_shows: the episode a series that has not been on the channel starts at; default first",
+            "enum": [
+              "first",
+              "random"
+            ],
+            "examples": [
+              "first"
+            ],
+            "type": "string"
           },
           "updated_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
@@ -35291,6 +35321,17 @@
             ],
             "type": "string"
           },
+          "balance": {
+            "description": "For shuffle_shows. equal, the default: every series gets one turn a round, and the films together one. by_length: a longer series comes up more often",
+            "enum": [
+              "equal",
+              "by_length"
+            ],
+            "examples": [
+              "equal"
+            ],
+            "type": "string"
+          },
           "color": {
             "description": "Accent color as #rrggbb, or empty",
             "examples": [
@@ -35342,21 +35383,40 @@
             "type": "integer"
           },
           "ordering": {
-            "description": "shuffle_shows mixes the titles while each series runs in episode order",
+            "description": "shuffle_shows mixes the titles while each series runs in episode order. collection_order follows the rule's one collection",
             "enum": [
               "shuffle_shows",
               "shuffle",
               "oldest",
               "newest",
-              "added"
+              "added",
+              "collection_order"
             ],
             "examples": [
               "shuffle_shows"
             ],
             "type": "string"
           },
+          "reshuffle": {
+            "description": "Draw a new order. Never set in an answer",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "rule": {
             "$ref": "#/components/schemas/DavyFlixLiveRule"
+          },
+          "start": {
+            "description": "For shuffle_shows: the episode a series that has not been on the channel starts at; default first",
+            "enum": [
+              "first",
+              "random"
+            ],
+            "examples": [
+              "first"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -35506,6 +35566,20 @@
               "Comedy"
             ],
             "type": "string"
+          },
+          "seasons": {
+            "description": "Season numbers of a series, 0 for its specials",
+            "examples": [
+              [
+                1,
+                2
+              ]
+            ],
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -35587,6 +35661,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "upcoming": {
+            "description": "How such a channel could begin; a saved channel draws its own order",
+            "items": {
+              "$ref": "#/components/schemas/DavyFlixLivePreviewProgramme"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -35594,7 +35675,258 @@
           "series",
           "episodes",
           "length_seconds",
-          "titles"
+          "titles",
+          "upcoming"
+        ],
+        "type": "object"
+      },
+      "DavyFlixLivePreviewProgramme": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "examples": [
+              "2026-12-26T10:22:00.000Z"
+            ],
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "start": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "examples": [
+              "2026-12-26T10:00:00.000Z"
+            ],
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "subtitle": {
+            "description": "Season, number and title of an episode, or empty",
+            "examples": [
+              "S01E02 · The One with the Sonogram"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "examples": [
+              "Friends"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "subtitle",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "DavyFlixLivePreviewWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "balance": {
+            "enum": [
+              "equal",
+              "by_length"
+            ],
+            "examples": [
+              "equal"
+            ],
+            "type": "string"
+          },
+          "collection_ids": {
+            "description": "The titles of these library collections",
+            "examples": [
+              [
+                "col-1"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "episodes_per_turn": {
+            "examples": [
+              2
+            ],
+            "format": "int64",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "genres": {
+            "description": "Titles with any of these genres",
+            "examples": [
+              [
+                "Comedy"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "groups": {
+            "description": "Filter in the rule language of smart collections. Fields that differ per viewer are refused",
+            "items": {
+              "$ref": "#/components/schemas/CatalogQueryGroup"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "library_ids": {
+            "description": "Only titles of these libraries",
+            "examples": [
+              [
+                "3"
+              ]
+            ],
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "match": {
+            "description": "Whether a title must pass all of groups, the default, or any",
+            "enum": [
+              "all",
+              "any"
+            ],
+            "examples": [
+              "all"
+            ],
+            "type": "string"
+          },
+          "media": {
+            "description": "What is played of the selected titles",
+            "enum": [
+              "all",
+              "movies",
+              "series"
+            ],
+            "examples": [
+              "all"
+            ],
+            "type": "string"
+          },
+          "mentions": {
+            "description": "Only episodes whose title or description has one of these words or phrases; films are not affected",
+            "examples": [
+              [
+                "Christmas"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "ordering": {
+            "enum": [
+              "shuffle_shows",
+              "shuffle",
+              "oldest",
+              "newest",
+              "added",
+              "collection_order"
+            ],
+            "examples": [
+              "shuffle_shows"
+            ],
+            "type": "string"
+          },
+          "seasons": {
+            "description": "Plays only these seasons of a series in series_ids",
+            "items": {
+              "$ref": "#/components/schemas/DavyFlixLiveRuleShow"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "series_ids": {
+            "description": "These series; together with collection_ids the channel's sources",
+            "examples": [
+              [
+                "series-1100"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "sources_match": {
+            "description": "any, the default: a title of any series or collection named plays. all: only titles all of them have",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "examples": [
+              "any"
+            ],
+            "type": "string"
+          },
+          "specials": {
+            "description": "Play specials (season 0) too",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "start": {
+            "enum": [
+              "first",
+              "random"
+            ],
+            "examples": [
+              "first"
+            ],
+            "type": "string"
+          },
+          "year_max": {
+            "description": "Up to this year; 0 for no limit",
+            "examples": [
+              1999
+            ],
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "year_min": {
+            "description": "From this year; 0 for no limit",
+            "examples": [
+              1990
+            ],
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media",
+          "genres",
+          "series_ids",
+          "collection_ids",
+          "library_ids",
+          "year_min",
+          "year_max"
         ],
         "type": "object"
       },
@@ -35780,6 +36112,14 @@
             "maxItems": 100,
             "type": "array"
           },
+          "groups": {
+            "description": "Filter in the rule language of smart collections. Fields that differ per viewer are refused",
+            "items": {
+              "$ref": "#/components/schemas/CatalogQueryGroup"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
           "library_ids": {
             "description": "Only titles of these libraries",
             "examples": [
@@ -35798,6 +36138,17 @@
             "maxItems": 100,
             "type": "array"
           },
+          "match": {
+            "description": "Whether a title must pass all of groups, the default, or any",
+            "enum": [
+              "all",
+              "any"
+            ],
+            "examples": [
+              "all"
+            ],
+            "type": "string"
+          },
           "media": {
             "description": "What is played of the selected titles",
             "enum": [
@@ -35809,6 +36160,27 @@
               "all"
             ],
             "type": "string"
+          },
+          "mentions": {
+            "description": "Only episodes whose title or description has one of these words or phrases; films are not affected",
+            "examples": [
+              [
+                "Christmas"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "seasons": {
+            "description": "Plays only these seasons of a series in series_ids",
+            "items": {
+              "$ref": "#/components/schemas/DavyFlixLiveRuleShow"
+            },
+            "maxItems": 100,
+            "type": "array"
           },
           "series_ids": {
             "description": "These series; together with collection_ids the channel's sources",
@@ -35822,6 +36194,24 @@
             },
             "maxItems": 100,
             "type": "array"
+          },
+          "sources_match": {
+            "description": "any, the default: a title of any series or collection named plays. all: only titles all of them have",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "examples": [
+              "any"
+            ],
+            "type": "string"
+          },
+          "specials": {
+            "description": "Play specials (season 0) too",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
           },
           "year_max": {
             "description": "Up to this year; 0 for no limit",
@@ -35852,6 +36242,39 @@
           "library_ids",
           "year_min",
           "year_max"
+        ],
+        "type": "object"
+      },
+      "DavyFlixLiveRuleShow": {
+        "additionalProperties": false,
+        "properties": {
+          "seasons": {
+            "examples": [
+              [
+                1,
+                2
+              ]
+            ],
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "series_id": {
+            "examples": [
+              "series-1100"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "series_id",
+          "seasons"
         ],
         "type": "object"
       },
@@ -88247,7 +88670,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DavyFlixLiveRule"
+                "$ref": "#/components/schemas/DavyFlixLivePreviewWrite"
               }
             }
           },

@@ -144,11 +144,21 @@ channels). It follows Silo's TV channels, without its tuner and DVR parts. The
 menu entry is called "Live"; "DavyFlix Live" is the guide group these channels
 are in.
 
-- `davyflix_live_channels` holds the rule (genres, series, collections, movies
-  or series only), the order and a seed. `davyflix_live_slots` holds the
-  timeline, laid out back to back a week ahead by the "davyflix_live_channels"
-  task and after an edit. A rebuild keeps what is on air and what was announced
-  wherever the rule still allows it.
+- `davyflix_live_channels` holds the rule, the order and a seed. The rule is
+  Silo's: sources (series and library collections, any or all of them), a filter
+  in the rule language of smart collections, and which episodes play (seasons,
+  specials, words they mention). Fields that differ per viewer are refused. A
+  rule that names nothing is refused; it never means the whole library. The
+  `genres`, `year_min` and `year_max` fields are from before filters and still
+  work; the web builder turns them into filters when a channel is edited.
+- `davyflix_live_slots` holds the timeline, laid out back to back a week ahead
+  by the "davyflix_live_channels" task and after an edit. A rebuild keeps what
+  is on air.
+- Shuffled channels take turns as Silo's do (`rotation.go`, `parts.go`, ported
+  from upstream's `internal/tv/rotation.go` and `episodeparts`): rounds in an
+  order drawn from the seed, two-part episodes together. Each slot stores its
+  turn, and the channel's `progress` the last episode aired per series, because
+  slots are kept for a day only. Port upstream fixes to those files here too.
 - A slot names a movie or episode, never a file. The versions of a virtual
   library come and go, so `GET /api/v2/iptv/channels/{id}/on-air` picks the file
   when somebody tunes in: the first version of the title for that profile, which

@@ -28213,6 +28213,12 @@ export interface components {
        */
       access_mode: "everyone" | "selected";
       /**
+       * @description For shuffle_shows. equal, the default: every series gets one turn a round, and the films together one. by_length: a longer series comes up more often
+       * @example equal
+       * @enum {string}
+       */
+      balance?: "equal" | "by_length";
+      /**
        * @description Accent color as #rrggbb, or empty
        * @example #10b981
        */
@@ -28241,12 +28247,23 @@ export interface components {
        */
       number: number;
       /**
-       * @description shuffle_shows mixes the titles while each series runs in episode order
+       * @description shuffle_shows mixes the titles while each series runs in episode order. collection_order follows the rule's one collection
        * @example shuffle_shows
        * @enum {string}
        */
-      ordering: "shuffle_shows" | "shuffle" | "oldest" | "newest" | "added";
+      ordering: "shuffle_shows" | "shuffle" | "oldest" | "newest" | "added" | "collection_order";
+      /**
+       * @description Draw a new order. Never set in an answer
+       * @example false
+       */
+      reshuffle?: boolean;
       rule: components["schemas"]["DavyFlixLiveRule"];
+      /**
+       * @description For shuffle_shows: the episode a series that has not been on the channel starts at; default first
+       * @example first
+       * @enum {string}
+       */
+      start?: "first" | "random";
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -28275,6 +28292,12 @@ export interface components {
        */
       access_mode: "everyone" | "selected";
       /**
+       * @description For shuffle_shows. equal, the default: every series gets one turn a round, and the films together one. by_length: a longer series comes up more often
+       * @example equal
+       * @enum {string}
+       */
+      balance?: "equal" | "by_length";
+      /**
        * @description Accent color as #rrggbb, or empty
        * @example #10b981
        */
@@ -28301,12 +28324,23 @@ export interface components {
        */
       number: number;
       /**
-       * @description shuffle_shows mixes the titles while each series runs in episode order
+       * @description shuffle_shows mixes the titles while each series runs in episode order. collection_order follows the rule's one collection
        * @example shuffle_shows
        * @enum {string}
        */
-      ordering: "shuffle_shows" | "shuffle" | "oldest" | "newest" | "added";
+      ordering: "shuffle_shows" | "shuffle" | "oldest" | "newest" | "added" | "collection_order";
+      /**
+       * @description Draw a new order. Never set in an answer
+       * @example false
+       */
+      reshuffle?: boolean;
       rule: components["schemas"]["DavyFlixLiveRule"];
+      /**
+       * @description For shuffle_shows: the episode a series that has not been on the channel starts at; default first
+       * @example first
+       * @enum {string}
+       */
+      start?: "first" | "random";
     };
     DavyFlixLiveGroup: {
       /**
@@ -28369,6 +28403,14 @@ export interface components {
       id: string;
       /** @example Comedy */
       name: string;
+      /**
+       * @description Season numbers of a series, 0 for its specials
+       * @example [
+       *       1,
+       *       2
+       *     ]
+       */
+      seasons?: number[];
     };
     DavyFlixLiveOptions: {
       collections: components["schemas"]["DavyFlixLiveOption"][];
@@ -28404,6 +28446,125 @@ export interface components {
        *     ]
        */
       titles: string[];
+      /** @description How such a channel could begin; a saved channel draws its own order */
+      upcoming: components["schemas"]["DavyFlixLivePreviewProgramme"][];
+    };
+    DavyFlixLivePreviewProgramme: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-12-26T10:22:00.000Z
+       */
+      end: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-12-26T10:00:00.000Z
+       */
+      start: string;
+      /**
+       * @description Season, number and title of an episode, or empty
+       * @example S01E02 · The One with the Sonogram
+       */
+      subtitle: string;
+      /** @example Friends */
+      title: string;
+    };
+    DavyFlixLivePreviewWrite: {
+      /**
+       * @example equal
+       * @enum {string}
+       */
+      balance?: "equal" | "by_length";
+      /**
+       * @description The titles of these library collections
+       * @example [
+       *       "col-1"
+       *     ]
+       */
+      collection_ids: string[];
+      /**
+       * Format: int64
+       * @example 2
+       */
+      episodes_per_turn?: number;
+      /**
+       * @description Titles with any of these genres
+       * @example [
+       *       "Comedy"
+       *     ]
+       */
+      genres: string[];
+      /** @description Filter in the rule language of smart collections. Fields that differ per viewer are refused */
+      groups?: components["schemas"]["CatalogQueryGroup"][];
+      /**
+       * @description Only titles of these libraries
+       * @example [
+       *       "3"
+       *     ]
+       */
+      library_ids: string[];
+      /**
+       * @description Whether a title must pass all of groups, the default, or any
+       * @example all
+       * @enum {string}
+       */
+      match?: "all" | "any";
+      /**
+       * @description What is played of the selected titles
+       * @example all
+       * @enum {string}
+       */
+      media: "all" | "movies" | "series";
+      /**
+       * @description Only episodes whose title or description has one of these words or phrases; films are not affected
+       * @example [
+       *       "Christmas"
+       *     ]
+       */
+      mentions?: string[];
+      /**
+       * @example shuffle_shows
+       * @enum {string}
+       */
+      ordering?: "shuffle_shows" | "shuffle" | "oldest" | "newest" | "added" | "collection_order";
+      /** @description Plays only these seasons of a series in series_ids */
+      seasons?: components["schemas"]["DavyFlixLiveRuleShow"][];
+      /**
+       * @description These series; together with collection_ids the channel's sources
+       * @example [
+       *       "series-1100"
+       *     ]
+       */
+      series_ids: string[];
+      /**
+       * @description any, the default: a title of any series or collection named plays. all: only titles all of them have
+       * @example any
+       * @enum {string}
+       */
+      sources_match?: "any" | "all";
+      /**
+       * @description Play specials (season 0) too
+       * @example false
+       */
+      specials?: boolean;
+      /**
+       * @example first
+       * @enum {string}
+       */
+      start?: "first" | "random";
+      /**
+       * Format: int64
+       * @description Up to this year; 0 for no limit
+       * @example 1999
+       */
+      year_max: number;
+      /**
+       * Format: int64
+       * @description From this year; 0 for no limit
+       * @example 1990
+       */
+      year_min: number;
     };
     DavyFlixLiveProfile: {
       /**
@@ -28478,6 +28639,8 @@ export interface components {
        *     ]
        */
       genres: string[];
+      /** @description Filter in the rule language of smart collections. Fields that differ per viewer are refused */
+      groups?: components["schemas"]["CatalogQueryGroup"][];
       /**
        * @description Only titles of these libraries
        * @example [
@@ -28486,11 +28649,26 @@ export interface components {
        */
       library_ids: string[];
       /**
+       * @description Whether a title must pass all of groups, the default, or any
+       * @example all
+       * @enum {string}
+       */
+      match?: "all" | "any";
+      /**
        * @description What is played of the selected titles
        * @example all
        * @enum {string}
        */
       media: "all" | "movies" | "series";
+      /**
+       * @description Only episodes whose title or description has one of these words or phrases; films are not affected
+       * @example [
+       *       "Christmas"
+       *     ]
+       */
+      mentions?: string[];
+      /** @description Plays only these seasons of a series in series_ids */
+      seasons?: components["schemas"]["DavyFlixLiveRuleShow"][];
       /**
        * @description These series; together with collection_ids the channel's sources
        * @example [
@@ -28498,6 +28676,17 @@ export interface components {
        *     ]
        */
       series_ids: string[];
+      /**
+       * @description any, the default: a title of any series or collection named plays. all: only titles all of them have
+       * @example any
+       * @enum {string}
+       */
+      sources_match?: "any" | "all";
+      /**
+       * @description Play specials (season 0) too
+       * @example false
+       */
+      specials?: boolean;
       /**
        * Format: int64
        * @description Up to this year; 0 for no limit
@@ -28510,6 +28699,17 @@ export interface components {
        * @example 1990
        */
       year_min: number;
+    };
+    DavyFlixLiveRuleShow: {
+      /**
+       * @example [
+       *       1,
+       *       2
+       *     ]
+       */
+      seasons: number[];
+      /** @example series-1100 */
+      series_id: string;
     };
     DavyFlixPresenceReport: {
       /**
@@ -56999,7 +57199,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["DavyFlixLiveRule"];
+        "application/json": components["schemas"]["DavyFlixLivePreviewWrite"];
       };
     };
     responses: {

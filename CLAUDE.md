@@ -76,7 +76,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `docs/architecture/live-tv.md`.
 - In het menu heet het "Live" (zoals bij Silo), op web, telefoon en TV. De gidsgroep met eigen zenders heet "DavyFlix Live".
 - Eigen 24/7-zenders uit de bibliotheek (`internal/davyflixlive/`, naar Silo's TV channels): de admin maakt ze onder Live →
-  instellingen op genre, serie of collectie en bepaalt per profiel wie wat ziet (ook groepen van iemands eigen IPTV zijn te
+  instellingen vanuit startsjablonen zoals bij Silo (hele bibliotheek, genre, decennium, serie, acteur, studio, collectie, of in
+  één keer een zender per genre) met de regels van slimme collecties (`RuleBuilder`), en bepaalt per profiel wie wat ziet (ook groepen van iemands eigen IPTV zijn te
   verbergen). De programmering noemt titels, nooit bestanden; de stream (ook AIOStreams) kiest de server bij het inschakelen
   (`GET /api/v2/iptv/channels/{id}/on-air`). Ongeveer 30 s voor het einde vraagt de speler `?upcoming=true` en start hij het
   volgende programma alvast. Kijken op zo'n zender telt nooit als bekeken.
@@ -543,6 +544,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de runner vol geheugen) en
   `.github/actions/ci-tools/test_ci_tools.py` (draait onze `test_select_jobs.py`). Hij checkt de Go-tests uit zonder de
   afbeeldingenmappen; `internal/collections/templates/templates_test.go` kijkt daarom ook in de Git-index.
+- `.github/actions/setup-go/action.yml` is een letterlijke kopie van upstream `main`: hun workflow geeft er invoer aan
+  mee (`restored`, `use-tmpfs`). Kent onze kopie die niet, dan laadt hij de cache dubbel in het geheugen en valt de runner
+  uit ("shutdown signal", exit 143). Zie je dat, neem dan eerst hun versie opnieuw over.
 - `.golangci-router-recovery.yml` heeft 30 minuten (upstream 15): zonder cache haalt de controle 15 minuten niet.
 
 ## Docker-build

@@ -100,10 +100,7 @@ func (s *Service) Guide(ctx context.Context, v Viewer, channelIDs []string, from
 			return nil, fmt.Errorf("davyflixlive: read programme: %w", err)
 		}
 		if p.ContentID != p.ItemID {
-			p.Subtitle = strings.TrimSpace(fmt.Sprintf("S%02dE%02d", season, number) + " · " + episode)
-			if episode == "" {
-				p.Subtitle = fmt.Sprintf("S%02dE%02d", season, number)
-			}
+			p.Subtitle = episodeLabel(season, number, episode)
 		} else if year > 0 {
 			p.Subtitle = strconv.Itoa(year)
 		}
@@ -242,4 +239,13 @@ func (s *Service) SetProfileAccess(ctx context.Context, userID int, profileID st
 		return err
 	})
 	return storeError("save profile access", err)
+}
+
+// episodeLabel names an episode under its series' title.
+func episodeLabel(season, number int, title string) string {
+	label := fmt.Sprintf("S%02dE%02d", season, number)
+	if title == "" {
+		return label
+	}
+	return label + " · " + title
 }
