@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func liveDB(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(t.Context(), `
-		TRUNCATE users, media_folders, media_items, episodes, davyflix_live_channels CASCADE;
+		TRUNCATE users, media_folders, media_items, episodes, davyflix_live_channels, people, library_collections CASCADE;
 		INSERT INTO users (id, username, email, password_hash, role) VALUES (1, 'viewer', 'viewer@example.test', 'x', 'admin');
 		INSERT INTO user_profiles (id, user_id, name, is_primary, is_child) VALUES
 			('main', 1, 'Main', true, false), ('guest', 1, 'Guest', false, false), ('kid', 1, 'Kid', false, true);
@@ -42,7 +43,12 @@ func liveDB(t *testing.T) *pgxpool.Pool {
 			(7, 'virtual://series/1/1/1', 'show', 'show-1', 'virtual', 0),
 			(7, 'virtual://series/1/1/2', 'show', 'show-2', 'virtual', 1500),
 			(7, 'virtual://series/1/0/1', 'show', 'show-0', 'virtual', 1500),
-			(8, 'virtual://movies/1', 'film', NULL, 'virtual', 0)`); err != nil {
+			(8, 'virtual://movies/1', 'film', NULL, 'virtual', 0);
+		UPDATE media_items SET studios = '{Acme}' WHERE content_id = 'show';
+		INSERT INTO people (id, name) VALUES (900001, 'Ann Actor');
+		INSERT INTO item_people (id, content_id, person_id, kind) VALUES (900001, 'film', 900001, 1);
+		INSERT INTO library_collections (id, library_id, title, slug, collection_type) VALUES ('picks', 8, 'Picks', 'picks', 'manual');
+		INSERT INTO library_collection_items (collection_id, media_item_id, position) VALUES ('picks', 'film', 0), ('picks', 'show', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -54,9 +60,45 @@ func TestDavyFlixLiveChannelsDB(t *testing.T) {
 	ctx := t.Context()
 	s := NewService(pool)
 
-	preview, err := s.Preview(ctx, Rule{Media: MediaAll, Genres: []string{"Comedy"}})
+	preview, err := s.Preview(ctx, Channel{Rule: Rule{Genres: []string{"Comedy"}}})
 	if err != nil || preview.Movies != 1 || preview.Series != 1 || preview.Episodes != 2 {
 		t.Fatalf("preview = %+v, %v: a title without a stream, a special or an unaired episode must not count", preview, err)
+	}
+
+	if len(preview.Upcoming) != previewUpcoming || !strings.HasPrefix(preview.Upcoming[0].Title, "Show") && preview.Upcoming[0].Title != "Film" {
+		t.Fatalf("upcoming = %+v", preview.Upcoming)
+	}
+	is := func(field string, value any) []catalog.QueryGroup {
+		return []catalog.QueryGroup{{Match: "all", Rules: []catalog.QueryRule{{Field: field, Op: "is", Value: value}}}}
+	}
+	for name, tc := range map[string]struct {
+		rule             Rule
+		movies, episodes int
+	}{
+		"actor":            {Rule{Groups: is("actor", "Ann Actor")}, 1, 0},
+		"studio":           {Rule{Groups: is("studio", "Acme")}, 0, 2},
+		"decade":           {Rule{Groups: is("decade", 1990)}, 0, 2},
+		"filter on source": {Rule{SeriesIDs: []string{"show"}, Groups: is("studio", "Other")}, 0, 0},
+		"any source":       {Rule{SeriesIDs: []string{"show"}, CollectionIDs: []string{"picks"}}, 1, 2},
+		"every source":     {Rule{SeriesIDs: []string{"show"}, CollectionIDs: []string{"picks"}, SourcesAll: true}, 0, 2},
+		"seasons":          {Rule{SeriesIDs: []string{"show"}, Seasons: map[string][]int{"show": {0}}}, 0, 1},
+		"specials":         {Rule{SeriesIDs: []string{"show"}, Specials: true}, 0, 3},
+		"mentions":         {Rule{Genres: []string{"Comedy"}, Mentions: []string{"two"}}, 1, 1},
+		"part of a word":   {Rule{SeriesIDs: []string{"show"}, Mentions: []string{"tw"}}, 0, 0},
+	} {
+		if got, err := s.Preview(ctx, Channel{Rule: tc.rule}); err != nil || got.Movies != tc.movies || got.Episodes != tc.episodes {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	if got, err := s.Preview(ctx, Channel{Ordering: OrderCollection, Rule: Rule{CollectionIDs: []string{"picks"}}}); err != nil ||
+		got.Upcoming[0].Title != "Film" || got.Upcoming[1].ContentID != "show-1" || got.Upcoming[2].ContentID != "show-2" {
+		t.Errorf("collection order: %+v, %v", got, err)
+	}
+	// Nothing that differs per viewer, and never the whole library by accident.
+	for _, rule := range []Rule{{Groups: is("watched", true)}, {Groups: is("studio", "")}, {Groups: is("nonsense", "x")}} {
+		if _, err := s.Preview(ctx, Channel{Rule: rule}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%+v = %v", rule, err)
+		}
 	}
 
 	open, err := s.Create(ctx, Channel{Name: "Comedy 24/7", Enabled: true, Rule: Rule{Genres: []string{"Comedy"}},

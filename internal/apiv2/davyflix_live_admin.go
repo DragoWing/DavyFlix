@@ -3,10 +3,18 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 
+	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/iptv"
+)
+
+const (
+	queryMatchAll = "all"
+	queryMatchAny = "any"
 )
 
 // DavyFlixLiveRule says what a library channel plays.
@@ -18,10 +26,37 @@ type DavyFlixLiveRule struct {
 	LibraryIDs    []ID     `json:"library_ids" maxItems:"100" doc:"Only titles of these libraries" example:"[\"3\"]"`
 	YearMin       int      `json:"year_min" minimum:"0" maximum:"9999" doc:"From this year; 0 for no limit" example:"1990"`
 	YearMax       int      `json:"year_max" minimum:"0" maximum:"9999" doc:"Up to this year; 0 for no limit" example:"1999"`
+
+	SourcesMatch string                 `json:"sources_match,omitempty" enum:"any,all" doc:"any, the default: a title of any series or collection named plays. all: only titles all of them have" example:"any"`
+	Match        string                 `json:"match,omitempty" enum:"all,any" doc:"Whether a title must pass all of groups, the default, or any" example:"all"`
+	Groups       []CatalogQueryGroup    `json:"groups,omitempty" maxItems:"10" doc:"Filter in the rule language of smart collections. Fields that differ per viewer are refused"`
+	Seasons      []DavyFlixLiveRuleShow `json:"seasons,omitempty" maxItems:"100" doc:"Plays only these seasons of a series in series_ids"`
+	Specials     bool                   `json:"specials,omitempty" doc:"Play specials (season 0) too" example:"false"`
+	Mentions     []string               `json:"mentions,omitempty" maxItems:"10" doc:"Only episodes whose title or description has one of these words or phrases; films are not affected" example:"[\"Christmas\"]"`
+}
+
+// DavyFlixLiveRuleShow is the seasons of one series that a channel plays.
+type DavyFlixLiveRuleShow struct {
+	SeriesID string `json:"series_id" minLength:"1" maxLength:"200" example:"series-1100"`
+	Seasons  []int  `json:"seasons" minItems:"1" maxItems:"100" example:"[1,2]"`
 }
 
 func (r DavyFlixLiveRule) rule() (davyflixlive.Rule, *Problem) {
-	out := davyflixlive.Rule{Media: r.Media, Genres: r.Genres, SeriesIDs: r.SeriesIDs, CollectionIDs: r.CollectionIDs, YearMin: r.YearMin, YearMax: r.YearMax}
+	out := davyflixlive.Rule{Media: r.Media, Genres: r.Genres, SeriesIDs: r.SeriesIDs, CollectionIDs: r.CollectionIDs, YearMin: r.YearMin, YearMax: r.YearMax,
+		SourcesAll: r.SourcesMatch == queryMatchAll, Match: r.Match, Specials: r.Specials, Mentions: r.Mentions}
+	for _, g := range r.Groups {
+		group := catalogpkg.QueryGroup{Match: g.Match, Rules: []catalogpkg.QueryRule{}}
+		for _, rule := range g.Rules {
+			group.Rules = append(group.Rules, catalogpkg.QueryRule{Field: rule.Field, Op: rule.Op, Value: rule.Value})
+		}
+		out.Groups = append(out.Groups, group)
+	}
+	for _, show := range r.Seasons {
+		if out.Seasons == nil {
+			out.Seasons = map[string][]int{}
+		}
+		out.Seasons[show.SeriesID] = show.Seasons
+	}
 	for _, id := range r.LibraryIDs {
 		n, err := intOfID(id)
 		if err != nil {
@@ -47,8 +82,11 @@ type DavyFlixLiveChannelWrite struct {
 	LogoURL         string                      `json:"logo_url" maxLength:"2048" doc:"http(s) address of a logo, or empty; checked by the server, not validated as a URI" example:""`
 	Enabled         bool                        `json:"enabled" example:"true"`
 	Rule            DavyFlixLiveRule            `json:"rule"`
-	Ordering        string                      `json:"ordering" enum:"shuffle_shows,shuffle,oldest,newest,added" doc:"shuffle_shows mixes the titles while each series runs in episode order" example:"shuffle_shows"`
+	Ordering        string                      `json:"ordering" enum:"shuffle_shows,shuffle,oldest,newest,added,collection_order" doc:"shuffle_shows mixes the titles while each series runs in episode order. collection_order follows the rule's one collection" example:"shuffle_shows"`
 	EpisodesPerTurn int                         `json:"episodes_per_turn" minimum:"1" maximum:"10" doc:"Episodes of a series in a row, for shuffle_shows" example:"2"`
+	Balance         string                      `json:"balance,omitempty" enum:"equal,by_length" doc:"For shuffle_shows. equal, the default: every series gets one turn a round, and the films together one. by_length: a longer series comes up more often" example:"equal"`
+	Start           string                      `json:"start,omitempty" enum:"first,random" doc:"For shuffle_shows: the episode a series that has not been on the channel starts at; default first" example:"first"`
+	Reshuffle       bool                        `json:"reshuffle,omitempty" doc:"Draw a new order. Never set in an answer" example:"false"`
 	AccessMode      string                      `json:"access_mode" enum:"everyone,selected" doc:"everyone: every profile except child profiles. selected: only profiles allowed in access" example:"everyone"`
 	Access          []DavyFlixLiveChannelAccess `json:"access" maxItems:"2000" doc:"Profiles with their own answer over access_mode. Saving replaces the list"`
 }
@@ -59,7 +97,7 @@ func (w DavyFlixLiveChannelWrite) channel() (davyflixlive.Channel, *Problem) {
 		return davyflixlive.Channel{}, p
 	}
 	out := davyflixlive.Channel{Number: w.Number, Name: w.Name, Color: w.Color, LogoURL: w.LogoURL, Enabled: w.Enabled, Rule: rule,
-		Ordering: w.Ordering, EpisodesPerTurn: w.EpisodesPerTurn, AccessMode: w.AccessMode}
+		Ordering: w.Ordering, EpisodesPerTurn: w.EpisodesPerTurn, Balance: w.Balance, Start: w.Start, Reshuffle: w.Reshuffle, AccessMode: w.AccessMode}
 	for _, a := range w.Access {
 		user, err := intOfID(a.UserID)
 		if err != nil {
@@ -81,9 +119,23 @@ func davyflixLiveChannel(c davyflixlive.Channel) DavyFlixLiveChannel {
 	out := DavyFlixLiveChannel{ID: c.ID, UpdatedAt: NewInstant(c.UpdatedAt), DavyFlixLiveChannelWrite: DavyFlixLiveChannelWrite{
 		Number: c.Number, Name: c.Name, Color: c.Color, LogoURL: c.LogoURL, Enabled: c.Enabled,
 		Rule: DavyFlixLiveRule{Media: c.Rule.Media, Genres: NonNil(c.Rule.Genres), SeriesIDs: NonNil(c.Rule.SeriesIDs),
-			CollectionIDs: NonNil(c.Rule.CollectionIDs), LibraryIDs: []ID{}, YearMin: c.Rule.YearMin, YearMax: c.Rule.YearMax},
-		Ordering: c.Ordering, EpisodesPerTurn: c.EpisodesPerTurn, AccessMode: c.AccessMode, Access: []DavyFlixLiveChannelAccess{},
+			CollectionIDs: NonNil(c.Rule.CollectionIDs), LibraryIDs: []ID{}, YearMin: c.Rule.YearMin, YearMax: c.Rule.YearMax,
+			SourcesMatch: queryMatchAny, Match: c.Rule.Match, Specials: c.Rule.Specials, Mentions: c.Rule.Mentions},
+		Ordering: c.Ordering, EpisodesPerTurn: c.EpisodesPerTurn, Balance: c.Balance, Start: c.Start, AccessMode: c.AccessMode, Access: []DavyFlixLiveChannelAccess{},
 	}}
+	if c.Rule.SourcesAll {
+		out.Rule.SourcesMatch = queryMatchAll
+	}
+	for _, g := range c.Rule.Groups {
+		group := CatalogQueryGroup{Match: g.Match, Rules: []CatalogQueryRule{}}
+		for _, rule := range g.Rules {
+			group.Rules = append(group.Rules, CatalogQueryRule{Field: rule.Field, Op: rule.Op, Value: rule.Value})
+		}
+		out.Rule.Groups = append(out.Rule.Groups, group)
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.Rule.Seasons)) {
+		out.Rule.Seasons = append(out.Rule.Seasons, DavyFlixLiveRuleShow{SeriesID: id, Seasons: c.Rule.Seasons[id]})
+	}
 	for _, id := range c.Rule.LibraryIDs {
 		out.Rule.LibraryIDs = append(out.Rule.LibraryIDs, IDFromInt(int64(id)))
 	}
@@ -95,15 +147,16 @@ func davyflixLiveChannel(c davyflixlive.Channel) DavyFlixLiveChannel {
 
 // DavyFlixLiveOption is something a channel's rule can name.
 type DavyFlixLiveOption struct {
-	ID    string `json:"id" example:"Comedy"`
-	Name  string `json:"name" example:"Comedy"`
-	Count int    `json:"count" doc:"Titles in it; for a series, its episodes" example:"120"`
+	ID      string `json:"id" example:"Comedy"`
+	Name    string `json:"name" example:"Comedy"`
+	Count   int    `json:"count" doc:"Titles in it; for a series, its episodes" example:"120"`
+	Seasons []int  `json:"seasons,omitempty" doc:"Season numbers of a series, 0 for its specials" example:"[1,2]"`
 }
 
 func davyflixLiveOptions(in []davyflixlive.Option) []DavyFlixLiveOption {
 	out := make([]DavyFlixLiveOption, 0, len(in))
 	for _, o := range in {
-		out = append(out, DavyFlixLiveOption{ID: o.ID, Name: o.Name, Count: o.Count})
+		out = append(out, DavyFlixLiveOption{ID: o.ID, Name: o.Name, Count: o.Count, Seasons: o.Seasons})
 	}
 	return out
 }
@@ -117,11 +170,29 @@ type DavyFlixLiveOptions struct {
 
 // DavyFlixLivePreview is what a rule would play.
 type DavyFlixLivePreview struct {
-	Movies        int      `json:"movies" example:"12"`
-	Series        int      `json:"series" example:"4"`
-	Episodes      int      `json:"episodes" example:"310"`
-	LengthSeconds int64    `json:"length_seconds" doc:"How long the channel runs before it repeats" example:"620000"`
-	Titles        []string `json:"titles" doc:"The first few titles, by name" example:"[\"Friends\"]"`
+	Movies        int                            `json:"movies" example:"12"`
+	Series        int                            `json:"series" example:"4"`
+	Episodes      int                            `json:"episodes" example:"310"`
+	LengthSeconds int64                          `json:"length_seconds" doc:"How long the channel runs before it repeats" example:"620000"`
+	Titles        []string                       `json:"titles" doc:"The first few titles, by name" example:"[\"Friends\"]"`
+	Upcoming      []DavyFlixLivePreviewProgramme `json:"upcoming" doc:"How such a channel could begin; a saved channel draws its own order"`
+}
+
+// DavyFlixLivePreviewProgramme is one programme of a preview.
+type DavyFlixLivePreviewProgramme struct {
+	Title    string  `json:"title" example:"Friends"`
+	Subtitle string  `json:"subtitle" doc:"Season, number and title of an episode, or empty" example:"S01E02 · The One with the Sonogram"`
+	Start    Instant `json:"start" example:"2026-12-26T10:00:00.000Z"`
+	End      Instant `json:"end" example:"2026-12-26T10:22:00.000Z"`
+}
+
+// DavyFlixLivePreviewWrite is a rule, and optionally how it is played.
+type DavyFlixLivePreviewWrite struct {
+	DavyFlixLiveRule
+	Ordering        string `json:"ordering,omitempty" enum:"shuffle_shows,shuffle,oldest,newest,added,collection_order" example:"shuffle_shows"`
+	EpisodesPerTurn int    `json:"episodes_per_turn,omitempty" minimum:"1" maximum:"10" example:"2"`
+	Balance         string `json:"balance,omitempty" enum:"equal,by_length" example:"equal"`
+	Start           string `json:"start,omitempty" enum:"first,random" example:"first"`
 }
 
 // DavyFlixLiveProfile is a profile and the library channels it sees.
@@ -182,7 +253,7 @@ type (
 	DavyFlixLiveDeleteInput struct {
 		ChannelID string `path:"channel_id" minLength:"1" maxLength:"128" example:"dfl-4f1c"`
 	}
-	DavyFlixLivePreviewInput  struct{ Body DavyFlixLiveRule }
+	DavyFlixLivePreviewInput  struct{ Body DavyFlixLivePreviewWrite }
 	DavyFlixLivePreviewOutput struct{ Body DavyFlixLivePreview }
 	DavyFlixLiveOptionsOutput struct{ Body DavyFlixLiveOptions }
 	DavyFlixLiveSeriesInput   struct {
@@ -315,12 +386,17 @@ func (reg *Registry) previewDavyFlixLiveRule(ctx context.Context, in *DavyFlixLi
 	if p != nil {
 		return nil, p
 	}
-	preview, err := live.Preview(ctx, rule)
+	preview, err := live.Preview(ctx, davyflixlive.Channel{Rule: rule, Ordering: in.Body.Ordering, EpisodesPerTurn: in.Body.EpisodesPerTurn,
+		Balance: in.Body.Balance, Start: in.Body.Start})
 	if err != nil {
 		return nil, davyflixLiveProblem(err)
 	}
+	upcoming := make([]DavyFlixLivePreviewProgramme, 0, len(preview.Upcoming))
+	for _, u := range preview.Upcoming {
+		upcoming = append(upcoming, DavyFlixLivePreviewProgramme{Title: u.Title, Subtitle: u.Subtitle, Start: NewInstant(u.Start), End: NewInstant(u.End)})
+	}
 	return &DavyFlixLivePreviewOutput{Body: DavyFlixLivePreview{Movies: preview.Movies, Series: preview.Series, Episodes: preview.Episodes,
-		LengthSeconds: int64(preview.Length.Seconds()), Titles: NonNil(preview.Titles)}}, nil
+		LengthSeconds: int64(preview.Length.Seconds()), Titles: NonNil(preview.Titles), Upcoming: upcoming}}, nil
 }
 
 func (reg *Registry) getDavyFlixLiveOptions(ctx context.Context, _ *struct{}) (*DavyFlixLiveOptionsOutput, error) {

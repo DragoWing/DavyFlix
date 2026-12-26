@@ -43,7 +43,7 @@ type DavyFlixLiveService interface {
 	Create(ctx context.Context, c davyflixlive.Channel) (davyflixlive.Channel, error)
 	Update(ctx context.Context, c davyflixlive.Channel) (davyflixlive.Channel, error)
 	Delete(ctx context.Context, id string) error
-	Preview(ctx context.Context, rule davyflixlive.Rule) (davyflixlive.Preview, error)
+	Preview(ctx context.Context, channel davyflixlive.Channel) (davyflixlive.Preview, error)
 	Options(ctx context.Context) (davyflixlive.Options, error)
 	SearchSeries(ctx context.Context, query string, ids []string) ([]davyflixlive.Option, error)
 	Profiles(ctx context.Context) ([]davyflixlive.ProfileView, error)

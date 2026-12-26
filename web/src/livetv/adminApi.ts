@@ -9,6 +9,7 @@ import { v2, type V2Body, type V2Result } from "@/api/v2/request";
 export type LiveChannel = V2Result<"GET /api/v2/admin/davyflix/live/channels">["items"][number];
 export type LiveChannelWrite = V2Body<"POST /api/v2/admin/davyflix/live/channels">;
 export type LiveRule = LiveChannelWrite["rule"];
+export type LivePreviewBody = V2Body<"POST /api/v2/admin/davyflix/live/preview">;
 export type LiveOption = V2Result<"GET /api/v2/admin/davyflix/live/series">["items"][number];
 export type LiveProfile = V2Result<"GET /api/v2/admin/davyflix/live/profiles">["items"][number];
 export type LiveProfileAccessWrite =
@@ -63,10 +64,10 @@ export function useLiveSeriesByIds(ids: string[]) {
   });
 }
 
-export function useLivePreview(rule: LiveRule, enabled: boolean) {
+export function useLivePreview(body: LivePreviewBody, enabled: boolean) {
   return useQuery({
-    queryKey: [...adminKeys.all, "preview", rule],
-    queryFn: ({ signal }) => v2("POST /api/v2/admin/davyflix/live/preview", { signal, body: rule }),
+    queryKey: [...adminKeys.all, "preview", body],
+    queryFn: ({ signal }) => v2("POST /api/v2/admin/davyflix/live/preview", { signal, body }),
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 60_000,

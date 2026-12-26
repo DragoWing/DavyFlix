@@ -30,12 +30,12 @@ func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool, collections: catalog.NewLibraryCollectionRepository(pool), now: time.Now}
 }
 
-const channelColumns = `id, number, name, color, logo_url, enabled, rule, ordering, episodes_per_turn, seed, anchor_at, access_mode, updated_at`
+const channelColumns = `id, number, name, color, logo_url, enabled, rule, ordering, episodes_per_turn, balance, show_start, seed, anchor_at, progress, access_mode, updated_at`
 
 func scanChannel(row pgx.CollectableRow) (Channel, error) {
 	var c Channel
 	err := row.Scan(&c.ID, &c.Number, &c.Name, &c.Color, &c.LogoURL, &c.Enabled, &c.Rule, &c.Ordering,
-		&c.EpisodesPerTurn, &c.seed, &c.anchor, &c.AccessMode, &c.UpdatedAt)
+		&c.EpisodesPerTurn, &c.Balance, &c.Start, &c.seed, &c.anchor, &c.progress, &c.AccessMode, &c.UpdatedAt)
 	return c, err
 }
 
@@ -107,9 +107,9 @@ func (s *Service) Create(ctx context.Context, c Channel) (Channel, error) {
 			c.Number = min(next, MaxNumber)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO davyflix_live_channels
-			(id, number, name, color, logo_url, enabled, rule, ordering, episodes_per_turn, seed, anchor_at, access_mode)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-			c.ID, c.Number, c.Name, c.Color, c.LogoURL, c.Enabled, c.Rule, c.Ordering, c.EpisodesPerTurn, c.seed, c.anchor, c.AccessMode); err != nil {
+			(id, number, name, color, logo_url, enabled, rule, ordering, episodes_per_turn, seed, anchor_at, access_mode, balance, show_start)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+			c.ID, c.Number, c.Name, c.Color, c.LogoURL, c.Enabled, c.Rule, c.Ordering, c.EpisodesPerTurn, c.seed, c.anchor, c.AccessMode, c.Balance, c.Start); err != nil {
 			return err
 		}
 		return putChannelAccess(ctx, tx, c)
@@ -129,9 +129,11 @@ func (s *Service) Update(ctx context.Context, c Channel) (Channel, error) {
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE davyflix_live_channels SET number = COALESCE(NULLIF($2, 0), number), name = $3, color = $4,
-			logo_url = $5, enabled = $6, rule = $7, ordering = $8, episodes_per_turn = $9, access_mode = $10, updated_at = now()
+			logo_url = $5, enabled = $6, rule = $7, ordering = $8, episodes_per_turn = $9, access_mode = $10,
+			balance = $11, show_start = $12, seed = CASE WHEN $13::boolean THEN $14 ELSE seed END, updated_at = now()
 			WHERE id = $1`,
-			c.ID, c.Number, c.Name, c.Color, c.LogoURL, c.Enabled, c.Rule, c.Ordering, c.EpisodesPerTurn, c.AccessMode)
+			c.ID, c.Number, c.Name, c.Color, c.LogoURL, c.Enabled, c.Rule, c.Ordering, c.EpisodesPerTurn, c.AccessMode,
+			c.Balance, c.Start, c.Reshuffle, rand.Int64()) //nolint:gosec // G404: the seed only shuffles a TV schedule
 		if err != nil {
 			return err
 		}
@@ -236,18 +238,23 @@ func (s *Service) build(ctx context.Context, c Channel) error {
 			return nil // edited meanwhile; that edit builds its own
 		}
 		now := s.now()
-		rows, _ = tx.Query(ctx, `SELECT content_id, item_id, start_at, end_at FROM davyflix_live_slots WHERE channel_id = $1 ORDER BY start_at`, c.ID)
+		rows, _ = tx.Query(ctx, `SELECT content_id, item_id, start_at, end_at, turn_round, turn_place FROM davyflix_live_slots WHERE channel_id = $1 ORDER BY start_at`, c.ID)
 		stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (slot, error) {
 			var sl slot
-			err := row.Scan(&sl.ContentID, &sl.ItemID, &sl.Start, &sl.End)
+			err := row.Scan(&sl.ContentID, &sl.ItemID, &sl.Start, &sl.End, &sl.Turn.Round, &sl.Turn.Place)
 			return sl, err
 		})
 		if err != nil {
 			return err
 		}
-		timeline := rebuild(current, found, stored, now)
+		timeline, reached := rebuild(current, found, stored, now)
+		if !reached.Through.Equal(current.progress.Through) {
+			if _, err := tx.Exec(ctx, `UPDATE davyflix_live_channels SET progress = $2 WHERE id = $1`, c.ID, reached); err != nil {
+				return err
+			}
+		}
 		same := slices.EqualFunc(timeline, stored, func(a, b slot) bool {
-			return a.ContentID == b.ContentID && a.Start.Equal(b.Start) && a.End.Equal(b.End)
+			return a.ContentID == b.ContentID && a.Start.Equal(b.Start) && a.End.Equal(b.End) && a.Turn == b.Turn
 		})
 		if same {
 			return nil
@@ -255,10 +262,10 @@ func (s *Service) build(ctx context.Context, c Channel) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM davyflix_live_slots WHERE channel_id = $1`, c.ID); err != nil {
 			return err
 		}
-		_, err = tx.CopyFrom(ctx, pgx.Identifier{"davyflix_live_slots"}, []string{"channel_id", "start_at", "end_at", "content_id", "item_id"},
+		_, err = tx.CopyFrom(ctx, pgx.Identifier{"davyflix_live_slots"}, []string{"channel_id", "start_at", "end_at", "content_id", "item_id", "turn_round", "turn_place"},
 			pgx.CopyFromSlice(len(timeline), func(i int) ([]any, error) {
 				sl := timeline[i]
-				return []any{c.ID, sl.Start, sl.End, sl.ContentID, sl.ItemID}, nil
+				return []any{c.ID, sl.Start, sl.End, sl.ContentID, sl.ItemID, sl.Turn.Round, sl.Turn.Place}, nil
 			}))
 		return err
 	})
