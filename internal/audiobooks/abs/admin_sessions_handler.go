@@ -70,8 +70,11 @@ func (h *Handler) handleOpenSessions(w http.ResponseWriter, r *http.Request) {
 		entry["user"] = sessionUser{ID: s.UserID, Username: s.Username}
 		out = append(out, entry)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sessions": out, "shareSessions": []any{}})
+	writeJSON(w, http.StatusOK, map[string]any{sessionsKey: out, "shareSessions": []any{}})
 }
+
+// sessionsKey names the session list in ABS session bodies.
+const sessionsKey = "sessions"
 
 // handleListSessions — GET /sessions (admin)
 // SessionController.getAll: every account's sessions with listening time,
@@ -121,7 +124,7 @@ func (h *Handler) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		"numPages":     numPages,
 		absKeyPage:     page,
 		"itemsPerPage": itemsPerPage,
-		"sessions":     out,
+		sessionsKey:    out,
 	})
 }
 
@@ -168,7 +171,7 @@ func (h *Handler) handleBatchDeleteSessions(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "invalid body", http.StatusBadRequest)
 		return
 	}
-	raw, _ := body["sessions"].([]any)
+	raw, _ := body[sessionsKey].([]any)
 	ids := make([]string, 0, len(raw))
 	for _, value := range raw {
 		if id, ok := value.(string); ok && id != "" {

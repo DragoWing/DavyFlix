@@ -30,6 +30,7 @@ func inoForPath(p string) string {
 // LibraryFile.fileType values, and the image formats covers are served in.
 const (
 	fileTypeAudio    = "audio"
+	fileTypeEbook    = "ebook"
 	fileTypeMetadata = "metadata"
 	fileTypeUnknown  = "unknown"
 	imageJPEG        = "jpeg"
@@ -53,7 +54,7 @@ func absFileType(name string) string {
 		kind  string
 		types []string
 	}{
-		{"image", absImageTypes}, {fileTypeAudio, absAudioTypes}, {"ebook", absEbookTypes},
+		{"image", absImageTypes}, {fileTypeAudio, absAudioTypes}, {fileTypeEbook, absEbookTypes},
 		{"text", absTextTypes}, {fileTypeMetadata, absMetadataTypes},
 	} {
 		for _, t := range c.types {
@@ -111,7 +112,7 @@ func setItemRoot(li *LibraryItem, root string) {
 // /items/{id}/ebook/{ino}.
 func ebookFileFor(listing []folderEntry, addedAt int64) *EbookFile {
 	for _, entry := range listing {
-		if absFileType(entry.Path) != "ebook" {
+		if absFileType(entry.Path) != fileTypeEbook {
 			continue
 		}
 		format := strings.TrimPrefix(strings.ToLower(filepath.Ext(entry.Path)), ".")
@@ -141,7 +142,7 @@ func ebookEntryForIno(files []*models.MediaFile, ino string) (folderEntry, bool)
 		return folderEntry{}, false
 	}
 	for _, entry := range listing {
-		if absFileType(entry.Path) == "ebook" && inoForPath(entry.Path) == ino {
+		if absFileType(entry.Path) == fileTypeEbook && inoForPath(entry.Path) == ino {
 			return entry, true
 		}
 	}

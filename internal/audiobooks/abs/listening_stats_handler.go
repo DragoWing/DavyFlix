@@ -211,7 +211,7 @@ func listeningSessionsEnvelope(sessions []map[string]any, total, itemsPerPage, p
 		"numPages":     numPages,
 		"page":         page,
 		"itemsPerPage": itemsPerPage,
-		"sessions":     sessions,
+		sessionsKey:    sessions,
 	}
 }
 

@@ -92,6 +92,28 @@ func TestContinueReadingFillsTheRowAfterCollapsingMangaChaptersPostgres(t *testi
 	}
 }
 
+// seedLibraryAndViewer adds a series library and an account for one test, and
+// removes them and the prefix's catalog rows afterwards.
+func seedLibraryAndViewer(t *testing.T, pool *pgxpool.Pool, prefix string) (library, userID int) {
+	t.Helper()
+	ctx := t.Context()
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix+"lib").Scan(&library); err != nil {
+		t.Fatalf("seed library: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, '', 'user') RETURNING id`, prefix+"user", prefix+"user@example.test").Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(bg, `DELETE FROM media_files WHERE media_folder_id = $1`, library)
+		_, _ = pool.Exec(bg, `DELETE FROM episodes WHERE series_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	return library, userID
+}
+
 // Continue Watching drops an episode once every file of it is gone: the scan
 // keeps the episode in the catalog with its files marked missing but drops its
 // library membership, and a card for it would fail to play. An episode with a
@@ -110,21 +132,7 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	prefix := "continue-missing-" + uuid.NewString()[:8] + "-"
-	var library, userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix+"lib").Scan(&library); err != nil {
-		t.Fatalf("seed library: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, '', 'user') RETURNING id`, prefix+"user", prefix+"user@example.test").Scan(&userID); err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	t.Cleanup(func() {
-		bg := context.Background()
-		_, _ = pool.Exec(bg, `DELETE FROM users WHERE id = $1`, userID)
-		_, _ = pool.Exec(bg, `DELETE FROM media_files WHERE media_folder_id = $1`, library)
-		_, _ = pool.Exec(bg, `DELETE FROM episodes WHERE series_id LIKE $1`, prefix+"%")
-		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, library)
-	})
+	library, userID := seedLibraryAndViewer(t, pool, prefix)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, sql, args...); err != nil {

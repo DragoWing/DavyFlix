@@ -113,7 +113,7 @@ func (a *ABSAdminAccounts) GetAccount(ctx context.Context, userID string) (abs.A
 			return account, nil
 		}
 	}
-	return abs.AdminAccount{}, &abs.AdminError{Status: 404, Message: "User not found"}
+	return abs.AdminAccount{}, &abs.AdminError{Status: 404, Message: adminUserNotFoundMessage}
 }
 
 // CreateAccount creates a login account as actorID and returns it.
@@ -158,7 +158,7 @@ func (a *ABSAdminAccounts) DeleteAccount(ctx context.Context, actorID, userID st
 	}
 	id, err := strconv.Atoi(userID)
 	if err != nil || id <= 0 {
-		return &abs.AdminError{Status: 404, Message: "User not found"}
+		return &abs.AdminError{Status: 404, Message: adminUserNotFoundMessage}
 	}
 	ctx = auth.WithClaims(ctx, &auth.Claims{UserID: actor, TokenType: auth.TokenTypeAccess})
 	return absAdminError(a.creator.DeleteAdminAccount(ctx, id, -1, -1))
@@ -175,7 +175,7 @@ func (a *ABSAdminAccounts) UpdateAccount(ctx context.Context, actorID, userID st
 	}
 	id, err := strconv.Atoi(userID)
 	if err != nil || id <= 0 {
-		return &abs.AdminError{Status: 404, Message: "User not found"}
+		return &abs.AdminError{Status: 404, Message: adminUserNotFoundMessage}
 	}
 	update := models.UpdateUserInput{
 		Username: in.Username,
@@ -205,7 +205,7 @@ func absAdminError(err error) error {
 	case errors.Is(err, auth.ErrOwnerProtected), errors.Is(err, auth.ErrAdminProtected):
 		return &abs.AdminError{Status: 403, Message: adminOwnerRefusalMessage}
 	case errors.Is(err, auth.ErrNotFound):
-		return &abs.AdminError{Status: 404, Message: "User not found"}
+		return &abs.AdminError{Status: 404, Message: adminUserNotFoundMessage}
 	}
 	var statusErr interface {
 		AdminStatus() (int, string)
