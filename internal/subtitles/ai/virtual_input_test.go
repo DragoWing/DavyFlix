@@ -65,3 +65,9 @@ func TestRunTranscribeResolvesVirtualInput(t *testing.T) {
 		})
 	}
 }
+
+type virtualInputFunc func(context.Context, *models.MediaFile) (string, func(), error)
+
+func (f virtualInputFunc) ResolveVirtualDownloadInput(ctx context.Context, file *models.MediaFile) (string, func(), error) {
+	return f(ctx, file)
+}
