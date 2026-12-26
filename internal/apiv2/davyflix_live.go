@@ -15,7 +15,7 @@ import (
 
 // DavyFlix Live: 24/7 channels an administrator builds from the library
 // (internal/davyflixlive). They are merged into each profile's Live TV lineup,
-// guide, favourites and recents (iptv.go), and played by starting the title
+// guide, favorites and recents (iptv.go), and played by starting the title
 // that is on air at its live position. An administrator also decides here
 // which channels, and which groups of its own IPTV source, a profile sees.
 // See docs/architecture/live-tv.md.

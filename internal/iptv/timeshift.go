@@ -53,8 +53,6 @@ const (
 	kindShift = "dvr"
 )
 
-var errShiftClosed = errors.New("iptv: live buffer closed")
-
 // shiftSegment is one scratch file. A segment still being written has done
 // unset; epoch changes when the provider connection was replaced.
 type shiftSegment struct {
@@ -248,7 +246,7 @@ func (t *timeshift) adopt(key shiftKey, resp *http.Response, body *bufio.Reader,
 		return c, nil
 	}
 	root := t.dir()
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := os.MkdirAll(root, 0o750); err != nil {
 		return nil, err
 	}
 	if free, err := freeBytes(root); err == nil && free < minShiftFree {
@@ -303,7 +301,7 @@ func (t *timeshift) run(ctx context.Context, c *shiftChannel, resp *http.Respons
 			return
 		}
 		if errors.Is(err, errShiftDisk) {
-			slog.Warn("iptv: live buffer stopped", "component", "iptv", "error", err)
+			slog.WarnContext(ctx, "iptv: live buffer stopped", "component", "iptv", "error", err)
 			return
 		}
 		// Viewers of the live stream reconnect at a new epoch, as they do
@@ -459,7 +457,7 @@ func freeBytes(dir string) (int64, error) {
 	if err := unix.Statfs(dir, &st); err != nil {
 		return 0, err
 	}
-	return int64(st.Bavail) * int64(st.Bsize), nil //nolint:unconvert // the field types differ per platform
+	return int64(st.Bavail) * int64(st.Bsize), nil //nolint:unconvert,gosec // the field types differ per platform; no disk is that large
 }
 
 // serveLive relays the channel to one viewer of the live stream: from the
@@ -474,14 +472,7 @@ func (c *shiftChannel) serveLive(w http.ResponseWriter, r *http.Request) bool {
 	c.lastViewer, c.lastMedia = time.Now(), time.Now()
 	epoch := c.epoch
 	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		c.readers--
-		if !c.lastViewer.IsZero() {
-			c.lastViewer = time.Now()
-		}
-		c.mu.Unlock()
-	}()
+	defer c.viewerLeft()
 
 	deadline := time.NewTimer(shiftStartWait)
 	defer deadline.Stop()
@@ -499,44 +490,17 @@ func (c *shiftChannel) serveLive(w http.ResponseWriter, r *http.Request) bool {
 		}
 	}()
 	for {
-		c.mu.Lock()
-		changed, closed := c.changed, c.closed
-		var seg, next *shiftSegment
-		if seq < 0 {
-			// Join at the newest segment of this connection.
-			if n := len(c.segments); n > 0 && c.segments[n-1].epoch >= epoch && c.segments[n-1].size > 0 {
-				next = c.segments[n-1]
-			}
-		} else {
-			for i, s := range c.segments {
-				if s.seq == seq {
-					seg = s
-					if i+1 < len(c.segments) {
-						next = c.segments[i+1]
-					}
-				}
-			}
-		}
-		var size int64
-		var done bool
-		if seg != nil {
-			size, done = seg.size, seg.done
-		}
-		c.mu.Unlock()
-
+		at := c.look(seq, epoch)
 		switch {
-		case seq >= 0 && seg == nil:
+		case seq >= 0 && !at.found:
 			return sent // the viewer fell a whole window behind
-		case seg != nil && offset < size:
-			n, _ := file.ReadAt(buf[:min(int64(len(buf)), size-offset)], offset)
+		case at.found && offset < at.size:
+			n, _ := file.ReadAt(buf[:min(int64(len(buf)), at.size-offset)], offset)
 			if n == 0 {
 				return sent
 			}
 			if !sent {
-				setProxyHeaders(w)
-				w.Header().Set("Content-Type", "video/mp2t")
-				w.Header().Set("Cache-Control", "no-store")
-				w.WriteHeader(http.StatusOK)
+				startTransportStream(w)
 				sent = true
 			}
 			_ = rc.SetWriteDeadline(time.Now().Add(60 * time.Second))
@@ -546,23 +510,21 @@ func (c *shiftChannel) serveLive(w http.ResponseWriter, r *http.Request) bool {
 			_ = rc.Flush()
 			offset += int64(n)
 			continue
-		case next != nil && (seq < 0 || done):
-			if seq >= 0 && next.epoch != seg.epoch {
+		case at.next != nil && (seq < 0 || at.done):
+			if seq >= 0 && at.next.epoch != at.epoch {
 				return sent // the provider dropped the stream: reconnect
 			}
 			if file != nil {
 				_ = file.Close()
 				file = nil
 			}
-			f, err := os.Open(next.path)
+			f, err := os.Open(at.next.path)
 			if err != nil {
 				return sent
 			}
-			file, seq, offset = f, next.seq, 0
+			file, seq, offset = f, at.next.seq, 0
 			continue
-		case closed:
-			return sent
-		case done && seg.epoch != c.currentEpoch():
+		case at.closed, at.done && at.epoch != at.current:
 			return sent
 		}
 		var timeout <-chan time.Time
@@ -574,15 +536,64 @@ func (c *shiftChannel) serveLive(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		case <-timeout:
 			return false
-		case <-changed:
+		case <-at.changed:
 		}
 	}
 }
 
-func (c *shiftChannel) currentEpoch() int {
+// shiftPlace is what a live viewer at one segment can go on with.
+type shiftPlace struct {
+	// found reports that the segment is still kept; size, done and epoch are
+	// its state.
+	found bool
+	size  int64
+	done  bool
+	epoch int
+	next  *shiftSegment
+	// current is the channel's own epoch now.
+	current int
+	closed  bool
+	changed <-chan struct{}
+}
+
+// look finds segment seq. A viewer without one (seq < 0) joins at the newest
+// segment of the connection it came for.
+func (c *shiftChannel) look(seq int64, epoch int) shiftPlace {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.epoch
+	at := shiftPlace{current: c.epoch, closed: c.closed, changed: c.changed}
+	if seq < 0 {
+		if n := len(c.segments); n > 0 && c.segments[n-1].epoch >= epoch && c.segments[n-1].size > 0 {
+			at.next = c.segments[n-1]
+		}
+		return at
+	}
+	for i, s := range c.segments {
+		if s.seq != seq {
+			continue
+		}
+		at.found, at.size, at.done, at.epoch = true, s.size, s.done, s.epoch
+		if i+1 < len(c.segments) {
+			at.next = c.segments[i+1]
+		}
+	}
+	return at
+}
+
+func (c *shiftChannel) viewerLeft() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.readers--
+	if !c.lastViewer.IsZero() {
+		c.lastViewer = time.Now()
+	}
+}
+
+func startTransportStream(w http.ResponseWriter) {
+	setProxyHeaders(w)
+	w.Header().Set("Content-Type", "video/mp2t")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
 }
 
 // servePlaylist answers the buffer as a sliding live playlist whose segments
@@ -636,7 +647,7 @@ func (c *shiftChannel) serveSegment(w http.ResponseWriter, r *http.Request, seq 
 	now := time.Now()
 	c.devices[device], c.lastMedia = now, now
 	c.mu.Unlock()
-	f, err := os.Open(name)
+	f, err := os.Open(name) //nolint:gosec // one of our own scratch files
 	if name == "" || err != nil {
 		http.Error(w, "no longer buffered", http.StatusNotFound)
 		return
@@ -678,8 +689,10 @@ func (s *Service) serveShifted(w http.ResponseWriter, r *http.Request, claims pl
 		if c.serveLive(w, r) {
 			return true, nil, nil, nil
 		}
-		if r.Context().Err() != nil {
-			return true, nil, nil, nil
+		select {
+		case <-r.Context().Done():
+			return true, nil, nil, nil // the viewer left
+		default:
 		}
 	}
 	// The connection outlives this viewer once it is buffered.
@@ -701,12 +714,13 @@ func (s *Service) serveShifted(w http.ResponseWriter, r *http.Request, claims pl
 	}
 	c, err := s.shift.adopt(key, resp, body, cancel)
 	if err != nil {
-		slog.Warn("iptv: channel is not buffered", "component", "iptv", "error", err)
+		slog.WarnContext(r.Context(), "iptv: channel is not buffered", "component", "iptv", "error", err)
 		context.AfterFunc(r.Context(), cancel)
 		return false, resp, body, nil
 	}
 	if !c.serveLive(w, r) && r.Context().Err() == nil {
 		http.Error(w, "the IPTV provider did not deliver the stream", http.StatusBadGateway)
+		return true, nil, nil, nil
 	}
 	return true, nil, nil, nil
 }

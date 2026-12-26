@@ -147,7 +147,7 @@ func (s *Service) Update(ctx context.Context, c Channel) (Channel, error) {
 }
 
 // Delete removes a channel, its timeline and its access rows, and drops it
-// from every profile's favourites and recents.
+// from every profile's favorites and recents.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if !IsChannelID(id) {

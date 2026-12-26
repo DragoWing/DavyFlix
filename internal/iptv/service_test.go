@@ -123,7 +123,7 @@ func TestServiceKeepsProfilesApartAndProxiesHLS(t *testing.T) {
 	if err != nil || !strings.HasSuffix(stream.HLSToken, ".m3u8") || !strings.HasSuffix(stream.TSToken, ".ts") {
 		t.Fatalf("tune = %+v, %v", stream, err)
 	}
-	if _, err := svc.Tune(ctx, alice, "x8", ""); err != ErrChannelNotFound {
+	if _, err := svc.Tune(ctx, alice, "x8", ""); !errors.Is(err, ErrChannelNotFound) {
 		t.Fatalf("unknown channel: %v", err)
 	}
 

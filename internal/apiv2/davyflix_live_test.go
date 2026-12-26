@@ -98,11 +98,11 @@ func TestDavyFlixLiveChannelsJoinTheProfilesLineup(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
-		ids := ""
+		var ids strings.Builder
 		for _, c := range out.Items {
-			ids += c.Kind + ":" + c.ID + " "
+			ids.WriteString(c.Kind + ":" + c.ID + " ")
 		}
-		return ids, out
+		return ids.String(), out
 	}
 
 	ids, out := list()
@@ -132,7 +132,7 @@ func TestDavyFlixLiveChannelsJoinTheProfilesLineup(t *testing.T) {
 	}
 	provider.err = nil
 
-	// A library channel can be a favourite only when the profile sees it.
+	// A library channel can be a favorite only when the profile sees it.
 	if rec := do(t, h, http.MethodPut, "/api/v2/iptv/favorites/dfl-one", "", owner); rec.Code != http.StatusNoContent || !slices.Equal(provider.library, []string{"dfl-one"}) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

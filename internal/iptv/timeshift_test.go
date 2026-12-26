@@ -87,6 +87,7 @@ func TestSplitterCutsAtKeyframesAndKeepsEveryPacket(t *testing.T) {
 	}
 }
 
+//nolint:funlen // one story: watch, rewind, change channel, stop
 func TestTimeshiftBuffersOneProviderConnection(t *testing.T) {
 	var opened, active atomic.Int32
 	mux := http.NewServeMux()
@@ -161,7 +162,7 @@ func TestTimeshiftBuffersOneProviderConnection(t *testing.T) {
 	}
 	eventually := func(what string, ok func() bool) {
 		t.Helper()
-		for deadline := time.Now().Add(20 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+		for deadline := time.Now().Add(20 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) { //nolint:forbidigo // polls observable state
 			if time.Now().After(deadline) {
 				t.Fatal("never: " + what)
 			}
@@ -216,6 +217,7 @@ func TestTimeshiftBuffersOneProviderConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _ = io.Copy(io.Discard, other.Body)
+	_ = other.Body.Close()
 	eventually("an empty scratch directory", func() bool {
 		left, err := os.ReadDir(dir)
 		return err == nil && len(left) == 0

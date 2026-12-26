@@ -78,16 +78,11 @@ func (s *tsSplitter) split(b []byte, write func([]byte) error, cut func(time.Dur
 			if err := write(data[run:at]); err != nil {
 				return err
 			}
-			skip := syncOffset(data[at:])
-			if skip < 0 {
-				if len(data)-at > 4*tsPacket {
-					at = len(data) - 3*tsPacket
-				}
-				run = at
+			next, found := resync(data, at)
+			run, at = next, next
+			if !found {
 				break
 			}
-			at += skip
-			run = at
 			continue
 		}
 		packet := data[at : at+tsPacket]
@@ -99,13 +94,8 @@ func (s *tsSplitter) split(b []byte, write func([]byte) error, cut func(time.Dur
 			if err := cut(dur, jump); err != nil {
 				return err
 			}
-			if err := write(s.pat); err != nil {
+			if err := s.writeTables(write); err != nil {
 				return err
-			}
-			for _, p := range s.pmt {
-				if err := write(p); err != nil {
-					return err
-				}
 			}
 		}
 		at += tsPacket
@@ -114,6 +104,31 @@ func (s *tsSplitter) split(b []byte, write func([]byte) error, cut func(time.Dur
 		return err
 	}
 	s.rest = append(s.rest[:0], data[at:]...)
+	return nil
+}
+
+// resync is where the packets go on after lost bytes at at, and whether they
+// were found again.
+func resync(data []byte, at int) (int, bool) {
+	if skip := syncOffset(data[at:]); skip >= 0 {
+		return at + skip, true
+	}
+	if len(data)-at > 4*tsPacket {
+		at = len(data) - 3*tsPacket
+	}
+	return at, false
+}
+
+// writeTables starts a segment with the program tables.
+func (s *tsSplitter) writeTables(write func([]byte) error) error {
+	if err := write(s.pat); err != nil {
+		return err
+	}
+	for _, p := range s.pmt {
+		if err := write(p); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

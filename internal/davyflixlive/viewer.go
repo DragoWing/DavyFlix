@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,7 +105,7 @@ func (s *Service) Guide(ctx context.Context, v Viewer, channelIDs []string, from
 				p.Subtitle = fmt.Sprintf("S%02dE%02d", season, number)
 			}
 		} else if year > 0 {
-			p.Subtitle = fmt.Sprint(year)
+			p.Subtitle = strconv.Itoa(year)
 		}
 		switch {
 		case still != "":

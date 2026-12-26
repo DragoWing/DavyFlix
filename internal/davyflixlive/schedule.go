@@ -96,7 +96,7 @@ func resume(c Channel, order []candidate, kept []slot, from time.Time) (time.Tim
 	for _, o := range order {
 		pass += o.Duration
 	}
-	return anchor.Add(from.Sub(anchor) / pass * pass), 0
+	return anchor.Add(from.Sub(anchor).Truncate(pass)), 0
 }
 
 // inOrder returns the playable candidates, each once, in the channel's order.

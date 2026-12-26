@@ -48,6 +48,7 @@ func liveDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+//nolint:gocyclo // one database, one story: make, watch, limit, change, delete
 func TestDavyFlixLiveChannelsDB(t *testing.T) {
 	pool := liveDB(t)
 	ctx := t.Context()
@@ -125,7 +126,7 @@ func TestDavyFlixLiveChannelsDB(t *testing.T) {
 		t.Fatal("an hourly build moved the programme")
 	}
 
-	// Access per profile, and what happens to a favourite of a deleted channel.
+	// Access per profile, and what happens to a favorite of a deleted channel.
 	if err := s.SetProfileAccess(ctx, 1, "guest", map[string]bool{open.ID: true, closed.ID: true}, []string{"x1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -144,9 +145,9 @@ func TestDavyFlixLiveChannelsDB(t *testing.T) {
 	if err := s.Delete(ctx, open.ID); err != nil {
 		t.Fatal(err)
 	}
-	var favourites []string
-	if err := pool.QueryRow(ctx, `SELECT array_agg(channel_id) FROM iptv_favorites`).Scan(&favourites); err != nil || !slices.Equal(favourites, []string{"x7"}) {
-		t.Fatalf("favourites = %v, %v", favourites, err)
+	var favorites []string
+	if err := pool.QueryRow(ctx, `SELECT array_agg(channel_id) FROM iptv_favorites`).Scan(&favorites); err != nil || !slices.Equal(favorites, []string{"x7"}) {
+		t.Fatalf("favorites = %v, %v", favorites, err)
 	}
 }
 

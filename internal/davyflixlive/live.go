@@ -24,7 +24,7 @@ import (
 )
 
 // ChannelIDPrefix starts every library channel's id, so ids never meet those
-// of an IPTV source ("x…" and "m…") in favourites, recents and the guide.
+// of an IPTV source ("x…" and "m…") in favorites, recents and the guide.
 const ChannelIDPrefix = "dfl-"
 
 // CategoryID and CategoryName are the guide group library channels are in.

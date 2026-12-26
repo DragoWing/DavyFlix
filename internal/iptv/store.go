@@ -114,7 +114,7 @@ func (s *Store) Delete(ctx context.Context, o Owner) error {
 	return nil
 }
 
-// Favorites returns the profile's favourite channel ids, oldest first.
+// Favorites returns the profile's favorite channel ids, oldest first.
 func (s *Store) Favorites(ctx context.Context, o Owner) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT channel_id FROM iptv_favorites
@@ -130,7 +130,7 @@ func (s *Store) Favorites(ctx context.Context, o Owner) ([]string, error) {
 	return ids, nil
 }
 
-// AddFavorite marks a channel as a favourite; adding one twice is not an
+// AddFavorite marks a channel as a favorite; adding one twice is not an
 // error. It fails with ErrTooManyFavorites once the profile has MaxFavorites.
 func (s *Store) AddFavorite(ctx context.Context, o Owner, channelID string) error {
 	tag, err := s.pool.Exec(ctx, `
@@ -145,7 +145,7 @@ func (s *Store) AddFavorite(ctx context.Context, o Owner, channelID string) erro
 	if tag.RowsAffected() > 0 {
 		return nil
 	}
-	// Either it already was a favourite, or the cap stopped it.
+	// Either it already was a favorite, or the cap stopped it.
 	var exists bool
 	if err := s.pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2 AND channel_id = $3)`,
@@ -158,7 +158,7 @@ func (s *Store) AddFavorite(ctx context.Context, o Owner, channelID string) erro
 	return nil
 }
 
-// RemoveFavorite unmarks a channel; removing one that is not a favourite is
+// RemoveFavorite unmarks a channel; removing one that is not a favorite is
 // not an error.
 func (s *Store) RemoveFavorite(ctx context.Context, o Owner, channelID string) error {
 	if _, err := s.pool.Exec(ctx, `
@@ -169,7 +169,7 @@ func (s *Store) RemoveFavorite(ctx context.Context, o Owner, channelID string) e
 	return nil
 }
 
-// ClearFavorites forgets the profile's favourites of its own source. The
+// ClearFavorites forgets the profile's favorites of its own source. The
 // DavyFlix Live channels it marked do not belong to the source and stay.
 func (s *Store) ClearFavorites(ctx context.Context, o Owner) error {
 	if _, err := s.pool.Exec(ctx, `DELETE FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2 AND NOT starts_with(channel_id, 'dfl-')`, o.UserID, o.ProfileID); err != nil {
