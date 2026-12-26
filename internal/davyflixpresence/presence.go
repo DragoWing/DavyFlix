@@ -108,6 +108,17 @@ func (s *Store) Touch(r Report) {
 	s.pruneLocked(now)
 }
 
+// ActiveFor returns how long a device has been in its current activity.
+func (s *Store) ActiveFor(userID int, deviceID string) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.entries[key{userID, deviceID}]
+	if e == nil {
+		return 0
+	}
+	return e.LastSeen.Sub(e.Since)
+}
+
 // ProfileName returns the profile name already known for a device, so the
 // caller can skip a lookup on every heartbeat.
 func (s *Store) ProfileName(userID int, deviceID, profileID string) string {

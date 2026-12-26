@@ -166,6 +166,7 @@ export const v2Operations = {
   "GET /api/v2/admin/davyflix/live/profiles/{user_id}/{profile_id}": "getDavyFlixLiveProfileGroups",
   "GET /api/v2/admin/davyflix/live/series": "searchDavyFlixLiveSeries",
   "GET /api/v2/admin/davyflix/presence": "listAdminDavyFlixPresence",
+  "GET /api/v2/admin/davyflix/start-times": "listAdminDavyFlixStarts",
   "GET /api/v2/admin/devices": "listAdminDevices",
   "GET /api/v2/admin/devices/capabilities": "getAdminDeviceCapabilities",
   "GET /api/v2/admin/devices/{user_id}/{device_id}": "getAdminDevice",

@@ -321,6 +321,12 @@ func (reg *Registry) startDetailVersionDiscovery(ctx context.Context, contentID,
 	if !admitted {
 		return hasVirtualSource
 	}
+	// DavyFlix: cards read ahead of time must not flood the provider
+	// (davyflix_prepare.go).
+	if !detailReadShowsIntent(ctx) || reg.preplayDiscoveryIsRunning(key) ||
+		!reg.davyflixPreparer.allowListing(claims.UserID, false, time.Now()) {
+		return hasVirtualSource
+	}
 	if !reg.beginPreplayDiscovery(key) {
 		// A listing an earlier detail read started is still running. The rows it
 		// writes are announced by that run's versions_updated event, so this

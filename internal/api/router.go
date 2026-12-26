@@ -3810,6 +3810,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// handler refuses when virtual playback is not wired, so the seam is
 		// safe on every deployment.
 		v2deps.VirtualSelectionWarm = playbackHandler
+		v2deps.DavyFlixPrepare = playbackHandler // DavyFlix
 		if streamHandler != nil {
 			v2deps.PlaybackMedia.Original = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				observeNative(deps.StreamTelemetry, r.Method, "/api/v2/stream/{session_id}", streamHandler.HandleStream)(w, r.WithContext(handlers.WithNativeAPIV2(r.Context())))
@@ -3851,7 +3852,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.VirtualCandidatesDiscovery = virtualCandidatesRefresh
 		v2deps.PreplayDiscoveryEnabled = func(ctx context.Context) bool {
 			enabled, err := settingsRepo.Get(ctx, "virtual_library.discover_before_playback")
-			if err != nil || enabled != "true" {
+			if err != nil || enabled == "false" { // DavyFlix: on unless turned off
 				return false
 			}
 			streaming, err := settingsRepo.Get(ctx, "virtual_library.enabled")

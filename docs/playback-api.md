@@ -535,13 +535,13 @@ malformed id is `422`; an unconfigured provider is `503`.
 when either path is wired and `not_configured` otherwise. `indexer_search`
 reports whether Prowlarr search is configured and `indexer_request` whether
 provider enqueue is configured; clients that cannot request releases must not
-offer the action. `discover_before_playback` reports whether opt-in pre-play
+offer the action. `discover_before_playback` reports whether pre-play
 version discovery is enabled and wired; it also makes `state` available.
 
 ### Pre-play Discovery
 
 `virtual_library.discover_before_playback` is a server-wide streaming setting,
-defaulting to `false`. The capability and discovery operation read it on each
+on by default in DavyFlix (upstream `false`). The capability and discovery operation read it on each
 request, so saving the setting does not require a restart.
 
 When enabled, the web detail page calls
@@ -677,6 +677,29 @@ Server logs identify these paths with `pre-play version discovery started`,
 and `trigger=watch_detail` (watch detail) or `trigger=catalog_detail`
 (catalog leaf detail). A successful discovery
 followed by a failed detail re-read logs `pre-play version discovery detail reload failed`.
+
+#### Titles prepared before playback (DavyFlix)
+
+With the setting on, the server also prepares titles nobody has pressed Play on
+yet (`internal/apiv2/davyflix_prepare.go`): it lists the provider's streams,
+probes the default version and opens its download link, so the start binds a
+probed row without asking the provider. The triggers are:
+
+- a home read: the first three Continue Watching or Next Up cards;
+- a web item detail read, for a series or season its `play_content_id`;
+- `PUT /api/v2/davyflix/presence` with an `item_id`: `detail` for the opened
+  title, `home` or `browse` for the card the focus rests on, and `watching`
+  (after three minutes) for the episode that follows.
+
+A detail read from the DavyFlix Android apps starts no listing, because those
+apps read the detail of cards around the focus ahead of time; their presence
+report does. The work is bounded: two workers, twelve waiting titles, one
+preparation per title and profile per 20 minutes (the time the stream relay
+remembers a download link), and at most 15 listings at once per account,
+refilled at three a minute, five of them reserved for opened titles.
+
+`GET /watch/{id}` does not wait for a listing when the version it is about is
+already probed.
 
 ### Refresh List
 

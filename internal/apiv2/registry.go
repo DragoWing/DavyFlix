@@ -277,6 +277,9 @@ type Registry struct {
 	// discovery memo.
 	virtualWarmMu   sync.Mutex
 	virtualWarmSeen map[string]time.Time
+
+	// DavyFlix: titles prepared before playback (davyflix_prepare.go).
+	davyflixPreparer davyflixPreparer
 }
 
 // Declared is what the registry recorded for one operation; the runtime

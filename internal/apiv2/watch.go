@@ -404,7 +404,12 @@ func (reg *Registry) getWatchState(ctx context.Context, in *WatchDetailInput) (*
 	// virtual candidates even when nothing new is discovered this read.
 	var virtualSource *bool
 	if detail != nil {
-		discovered, hasVirtualSource := reg.discoverDetailVersions(ctx, detail.ContentID, detail.Type, filter, "watch_detail", preplayDiscoveryWatchBudget)
+		// DavyFlix: a probed version starts without the provider, so don't wait
+		// for a listing.
+		discovered, hasVirtualSource := false, reg.watchVersionReady(ctx, detail.ContentID, detail.Type, filter)
+		if !hasVirtualSource {
+			discovered, hasVirtualSource = reg.discoverDetailVersions(ctx, detail.ContentID, detail.Type, filter, "watch_detail", preplayDiscoveryWatchBudget)
+		}
 		if hasVirtualSource {
 			source := hasVirtualSource
 			virtualSource = &source

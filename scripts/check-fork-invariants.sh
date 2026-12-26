@@ -415,6 +415,20 @@ else
   reject "DavyFlix Live must stay wired (docs/architecture/live-tv.md)"
 fi
 
+# 28. Titles are prepared before playback, and Admin shows the start times.
+if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
+  && grep -qE '"virtual_library.discover_before_playback": +"true"' internal/config/admin_settings.go \
+  && [ "$(grep -c 'reg.prepareHomeRows(' internal/apiv2/home.go)" -eq 3 ] \
+  && grep -q 'reg.prepareDetail(' internal/apiv2/catalog_items.go \
+  && grep -q 'reg.prepareFromPresence(' internal/apiv2/davyflix_presence.go \
+  && grep -q 'reg.watchVersionReady(' internal/apiv2/watch.go \
+  && grep -q 'davyflixRecordStart(' internal/api/handlers/playback_v3.go \
+  && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go; then
+  pass "titles prepared before playback"
+else
+  reject "titles must be prepared before playback (internal/apiv2/davyflix_prepare.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

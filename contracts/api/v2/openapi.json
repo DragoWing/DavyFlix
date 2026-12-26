@@ -8337,6 +8337,100 @@
         ],
         "type": "object"
       },
+      "AdminDavyFlixStart": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_id": {
+            "type": "string"
+          },
+          "client": {
+            "examples": [
+              "DavyFlix Android TV"
+            ],
+            "type": "string"
+          },
+          "content_id": {
+            "type": "string"
+          },
+          "first_frame_ms": {
+            "description": "From pressing Play to the first picture, measured by the client; absent until it reports",
+            "format": "int64",
+            "type": "integer"
+          },
+          "link_ms": {
+            "description": "Resolving the chosen stream",
+            "format": "int64",
+            "type": "integer"
+          },
+          "listing_ms": {
+            "description": "Asking the provider for streams",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prepared": {
+            "description": "The server had listed and probed the stream before the viewer pressed Play",
+            "type": "boolean"
+          },
+          "probe_ms": {
+            "description": "Reading the stream's tracks",
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_ms": {
+            "description": "From the start request to the playback plan",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "title": {
+            "examples": [
+              "American Horror Story S01E03"
+            ],
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt_id",
+          "started_at",
+          "user_id",
+          "content_id",
+          "prepared",
+          "server_ms",
+          "listing_ms",
+          "link_ms",
+          "probe_ms"
+        ],
+        "type": "object"
+      },
+      "AdminDavyFlixStartList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDavyFlixStart"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AdminDeviceCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -35824,7 +35918,7 @@
             "type": "string"
           },
           "item_id": {
-            "description": "Content id the status is about",
+            "description": "Content id the status is about: the opened or playing title, or the card the focus rests on. The server prepares it for playback",
             "examples": [
               "tmdb-tv-1413"
             ],
@@ -89129,6 +89223,148 @@
           }
         ],
         "summary": "List who is online and what they are doing, per device (DavyFlix).",
+        "tags": [
+          "davyflix"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/davyflix/start-times": {
+      "get": {
+        "operationId": "listAdminDavyFlixStarts",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDavyFlixStartList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List how long the latest starts took and where the time went (DavyFlix).",
         "tags": [
           "davyflix"
         ],

@@ -1,0 +1,65 @@
+package apiv2
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
+)
+
+// DavyFlix fork: how long the latest starts took, per step (Admin → Insights →
+// Playback). See internal/davyflixstarts.
+
+// AdminDavyFlixStart is one start of a virtual title.
+type AdminDavyFlixStart struct {
+	AttemptID    string  `json:"attempt_id"`
+	StartedAt    Instant `json:"started_at"`
+	UserID       ID      `json:"user_id"`
+	Client       string  `json:"client,omitempty" example:"DavyFlix Android TV"`
+	ContentID    string  `json:"content_id"`
+	Title        string  `json:"title,omitempty" example:"American Horror Story S01E03"`
+	Prepared     bool    `json:"prepared" doc:"The server had listed and probed the stream before the viewer pressed Play"`
+	ServerMS     int64   `json:"server_ms" doc:"From the start request to the playback plan"`
+	ListingMS    int64   `json:"listing_ms" doc:"Asking the provider for streams"`
+	LinkMS       int64   `json:"link_ms" doc:"Resolving the chosen stream"`
+	ProbeMS      int64   `json:"probe_ms" doc:"Reading the stream's tracks"`
+	FirstFrameMS *int64  `json:"first_frame_ms,omitempty" doc:"From pressing Play to the first picture, measured by the client; absent until it reports"`
+}
+
+// AdminDavyFlixStartList lists the latest starts of virtual titles on this
+// server process, newest first. It starts empty after a restart.
+type AdminDavyFlixStartList struct {
+	Items []AdminDavyFlixStart `json:"items" nullable:"false"`
+}
+
+// AdminDavyFlixStartsOutput is the listAdminDavyFlixStarts response.
+type AdminDavyFlixStartsOutput struct {
+	Body AdminDavyFlixStartList
+}
+
+func registerDavyFlixStartTimes(reg *Registry) {
+	Register(reg, Operation{
+		Operation: humaOp(http.MethodGet, Prefix+"/admin/davyflix/start-times", "listAdminDavyFlixStarts", tagDavyFlixPresence,
+			"List how long the latest starts took and where the time went (DavyFlix)."),
+		Class: ClassActingAdmin, ServiceBacked: true,
+	}, reg.listAdminDavyFlixStarts)
+}
+
+func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*AdminDavyFlixStartsOutput, error) {
+	starts := davyflixstarts.Default.Latest()
+	items := make([]AdminDavyFlixStart, 0, len(starts))
+	for _, s := range starts {
+		item := AdminDavyFlixStart{
+			AttemptID: s.AttemptID, StartedAt: NewInstant(s.At), UserID: IDFromInt(int64(s.UserID)),
+			Client: s.Client, ContentID: s.ContentID, Title: s.Title, Prepared: s.Prepared,
+			ServerMS: s.Server.Milliseconds(), ListingMS: s.Listing.Milliseconds(),
+			LinkMS: s.Link.Milliseconds(), ProbeMS: s.Probe.Milliseconds(),
+		}
+		if s.FirstFrame > 0 {
+			ms := s.FirstFrame.Milliseconds()
+			item.FirstFrameMS = &ms
+		}
+		items = append(items, item)
+	}
+	return &AdminDavyFlixStartsOutput{Body: AdminDavyFlixStartList{Items: items}}, nil
+}

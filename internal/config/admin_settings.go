@@ -542,7 +542,7 @@ var adminSettingDefaults = map[string]string{
 	"server.log_quiet":                                "",
 	"server.public_url":                               "",
 	"virtual_library.enabled":                         "true",
-	"virtual_library.discover_before_playback":        "false",
+	"virtual_library.discover_before_playback":        "true", // DavyFlix: upstream "false"
 	"virtual_library.manifest_url":                    "",
 	"virtual_library.movie_library_id":                "1",
 	"virtual_library.series_library_id":               "2",

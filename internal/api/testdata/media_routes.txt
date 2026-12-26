@@ -211,6 +211,7 @@ GET /api/v2/admin/davyflix/live/profiles/{user_id}/{profile_id}	non-media
 PUT /api/v2/admin/davyflix/live/profiles/{user_id}/{profile_id}	non-media
 GET /api/v2/admin/davyflix/live/series	non-media
 GET /api/v2/admin/davyflix/presence	non-media
+GET /api/v2/admin/davyflix/start-times	non-media
 GET /api/v2/admin/devices	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media
@@ -1330,6 +1331,7 @@ GET /api/v2/admin/davyflix/live/profiles/{user_id}/{profile_id}	non-media
 PUT /api/v2/admin/davyflix/live/profiles/{user_id}/{profile_id}	non-media
 GET /api/v2/admin/davyflix/live/series	non-media
 GET /api/v2/admin/davyflix/presence	non-media
+GET /api/v2/admin/davyflix/start-times	non-media
 GET /api/v2/admin/devices	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media

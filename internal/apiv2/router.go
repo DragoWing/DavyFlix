@@ -351,6 +351,9 @@ type Dependencies struct {
 	// catalog detail read surfaces. Nil leaves detail reads side-effect free
 	// (tests construct the registry without it).
 	VirtualSelectionWarm VirtualSelectionWarmService
+	// DavyFlixPrepare probes and opens a title's default version before
+	// playback (*handlers.PlaybackHandler). Nil prepares nothing.
+	DavyFlixPrepare DavyFlixPrepareService
 	// PreplayDiscoveryBudgetMs reads the configured catalog leaf detail
 	// discovery budget in whole milliseconds
 	// (virtual_library.catalog_discovery_budget_ms). Nil or non-positive

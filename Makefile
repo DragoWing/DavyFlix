@@ -45,6 +45,12 @@ NODE_DARWIN_OUT ?= silo-darwin-arm64
 build-node-darwin: embed-stub
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags silo_node -trimpath -ldflags "-s -w $(GO_LDFLAGS)" -o "$(NODE_DARWIN_OUT)" ./cmd/silo/
 
+# Type-check the macOS node and its installer's tests, which Linux never
+# compiles. `make build-node-darwin` builds the real binary.
+.PHONY: verify-darwin-node
+verify-darwin-node: embed-stub
+	go run ./scripts/ci/darwincheck
+
 # Run frontend dev server (proxies API to localhost:8080)
 dev-frontend:
 	cd web && pnpm run dev

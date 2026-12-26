@@ -475,6 +475,7 @@ func (reg *Registry) getHomeLayout(ctx context.Context, in *HomeLayoutInput) (*H
 		return nil, serviceProblem(err)
 	}
 	out := HomeLayout{Sections: sectionLayoutOf(view.Layout).Sections, IncludedSections: make([]Section, 0, len(view.IncludedSections))}
+	reg.prepareHomeRows(ctx, view.IncludedSections...) // DavyFlix
 	if len(view.IncludedSections) > 0 {
 		sel := reg.ratingSelection(ctx)
 		for _, s := range view.IncludedSections {
@@ -496,6 +497,7 @@ func (reg *Registry) listHomeSections(ctx context.Context, in *HomeSectionsInput
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
+	reg.prepareHomeRows(ctx, view.Sections...) // DavyFlix
 	out := SectionCollection{Sections: make([]Section, 0, len(view.Sections))}
 	sel := reg.ratingSelection(ctx)
 	for _, s := range view.Sections {
@@ -516,6 +518,7 @@ func (reg *Registry) getHomeSectionItems(ctx context.Context, in *HomeSectionIte
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
+	reg.prepareHomeRows(ctx, view) // DavyFlix
 	return &SectionOutput{Body: sectionOf(view, reg.ratingSelection(ctx))}, nil
 }
 
