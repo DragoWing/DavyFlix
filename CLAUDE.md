@@ -539,7 +539,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - `ci.yml` draait de workflow en regels (`go-checks.mk`) van `Silo-Server/silo-server@main`, niet onze kopie. Die regels
   staan niet toe dat een test in `cmd/silo` zelf `go` start; de test-plugin wordt daarom gebouwd door
   `internal/plugins/residentplugintest`. Zet dat na een sync niet terug in de test.
-- Die workflow roept namen aan die upstream heeft: `make verify-darwin-node` (hier een alias van `build-node-darwin`) en
+- Die workflow roept namen aan die upstream heeft: `make verify-darwin-node` (`scripts/ci/darwincheck`, van upstream; alleen typecontrole, want een volledige build erbij loopt op
+  de runner vol geheugen) en
   `.github/actions/ci-tools/test_ci_tools.py` (draait onze `test_select_jobs.py`). Hij checkt de Go-tests uit zonder de
   afbeeldingenmappen; `internal/collections/templates/templates_test.go` kijkt daarom ook in de Git-index.
 - `.golangci-router-recovery.yml` heeft 30 minuten (upstream 15): zonder cache haalt de controle 15 minuten niet.
