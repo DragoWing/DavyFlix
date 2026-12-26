@@ -621,6 +621,7 @@ export function SubtitleMenu({
             playerConfig={playerConfig}
             isOpen={searchOpen}
             onlineSearchEnabled={onlineSearchEnabled}
+            preferredLanguage={preferredSubtitleLanguage}
             onClose={() => setSearchOpen(false)}
             onGenerateDutchAi={() => {
               setSearchOpen(false);

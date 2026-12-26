@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 30
+const Revision = 37
 
 // Setting keys, one constant per definition.
 const (
@@ -55,10 +55,14 @@ const (
 	PlaybackCellularMaxBitrateKbps = "playback.cellular_max_bitrate_kbps"
 	// Cellular quality
 	PlaybackCellularPreferredQuality = "playback.cellular_preferred_quality"
+	// Connection path
+	PlaybackConnectionPath = "playback.connection_path"
 	// Skip intros
 	PlaybackIntroSkipMode = "playback.intro_skip_mode"
 	// Maximum bitrate
 	PlaybackMaxBitrateKbps = "playback.max_bitrate_kbps"
+	// Show Next Up
+	PlaybackNextUpEnabled = "playback.next_up_enabled"
 	// Next up prompt
 	PlaybackNextUpPromptSeconds = "playback.next_up_prompt_seconds"
 	// Preferred quality
@@ -131,6 +135,8 @@ const (
 	UiCardQuickActions = "ui.card_quick_actions"
 	// Card quick actions enabled
 	UiCardQuickActionsEnabled = "ui.card_quick_actions_enabled"
+	// Episode counts on unstarted shows
+	UiCardUnstartedEpisodeCounts = "ui.card_unstarted_episode_counts"
 	// Custom CSS
 	UiCustomCss = "ui.custom_css"
 	// Custom theme variables
@@ -194,6 +200,7 @@ var Remote = []string{
 	PlaybackCellularPreferredQuality,
 	PlaybackIntroSkipMode,
 	PlaybackMaxBitrateKbps,
+	PlaybackNextUpEnabled,
 	PlaybackNextUpPromptSeconds,
 	PlaybackPreferredQuality,
 	PlaybackShowForcedSubtitles,
@@ -226,6 +233,7 @@ var Remote = []string{
 	UiCardPresentation,
 	UiCardQuickActions,
 	UiCardQuickActionsEnabled,
+	UiCardUnstartedEpisodeCounts,
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiDateFormat,
@@ -254,6 +262,7 @@ var ClientLocal = []string{
 	DownloadsKeepWatched,
 	DownloadsWifiOnly,
 	NavShowAudiobooks,
+	PlaybackConnectionPath,
 	PlayerPassoutThreshold,
 	PlayerPictureInPictureEnabled,
 	PlayerResumeRewindSeconds,

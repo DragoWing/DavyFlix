@@ -121,6 +121,9 @@ type ProcessRequest struct {
 	// fallback is the fallback-language text processInternal fetched for the
 	// gaps its providers left; mergeAndPersist applies it to a base-row write.
 	fallback *fallbackText
+	// movieFileID is the primary file a movie worker matched. A later scan
+	// can convert it to an extra while the providers are answering.
+	movieFileID int
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -632,6 +635,11 @@ type SeasonResult struct {
 	// absolute layout's "Season 1", an arranged season's), which a numbered
 	// stand-in rule never treats as missing (davyflix_season_titles.go).
 	titleFixed bool
+	// artworkOnly marks a result that carries the poster the libraries offer and
+	// nothing else (a reconcile's, or a child the files no longer answer for):
+	// persisting writes the poster of the stored season it names, when two
+	// libraries share the season, and no other column but updated_at.
+	artworkOnly bool
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -675,4 +683,6 @@ type EpisodeResult struct {
 	// titleLocal marks a title from the library's own files, which stands
 	// even when it looks like a numbered stand-in.
 	titleLocal bool
+	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
+	artworkOnly bool
 }

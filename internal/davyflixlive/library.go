@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
 
 func nonNil[T any](list []T) []T {
@@ -92,7 +93,7 @@ func (s *Service) collectionTitles(ctx context.Context, id string) ([]string, er
 		return nil, fmt.Errorf("davyflixlive: read collection: %w", err)
 	}
 	// No viewer: what a profile may watch is decided when it reads the guide.
-	membership, err := catalog.ResolveLibraryCollectionMembership(collection, catalog.AccessFilter{})
+	membership, err := catalog.ResolveLibraryCollectionMembership(collection, catalog.AccessFilter{}, ratingsources.Selection{})
 	if err != nil {
 		return nil, fmt.Errorf("davyflixlive: read collection rules: %w", err)
 	}

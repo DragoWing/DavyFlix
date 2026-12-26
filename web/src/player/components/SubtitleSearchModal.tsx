@@ -5,7 +5,7 @@ import { playerV2 } from "../player-v2";
 import type { SubtitleLanguageDetection, SubtitleResult } from "@/api/types";
 import { readableErrorText } from "@/api/v2/request";
 import { SubtitleUploadForm } from "@/components/subtitles/SubtitleUploadForm";
-import { languageOptions } from "../utils/languageNames";
+import { preferredSubtitleSearchLanguage, subtitleLanguageOptions } from "../utils/languageNames";
 import { canonicalLanguageWireValue } from "@/lib/languageNames";
 import type { StoredSubtitle } from "../utils/subtitleSync";
 import { formatLocale } from "@/lib/appLocale";
@@ -36,6 +36,8 @@ interface SubtitleSearchModalProps {
   onlineSearchEnabled?: boolean;
   /** DavyFlix: starts Dutch AI subtitles from this dialog. */
   onGenerateDutchAi?: () => void;
+  /** The profile's subtitle language; the online search starts on it. */
+  preferredLanguage?: string | null;
 }
 
 interface ProviderInfo {
@@ -65,9 +67,12 @@ export function SubtitleSearchModal({
   onDownloadStarted,
   onlineSearchEnabled = true,
   onGenerateDutchAi,
+  preferredLanguage,
 }: SubtitleSearchModalProps) {
   const t = useT();
-  const [selectedLang, setSelectedLang] = useState("en");
+  const [selectedLang, setSelectedLang] = useState(() =>
+    preferredSubtitleSearchLanguage(preferredLanguage),
+  );
   const [results, setResults] = useState<SubtitleResult[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [searching, setSearching] = useState(false);
@@ -345,7 +350,7 @@ export function SubtitleSearchModal({
               value={selectedLang}
               onChange={(e) => setSelectedLang(e.target.value)}
             >
-              {languageOptions().map((lang) => (
+              {subtitleLanguageOptions().map((lang) => (
                 <option key={lang.code} value={lang.code}>
                   {lang.label}
                 </option>

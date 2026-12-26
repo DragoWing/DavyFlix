@@ -50,11 +50,6 @@ type DavyFlixLiveService interface {
 	SetProfileAccess(ctx context.Context, userID int, profileID string, channels map[string]bool, hiddenGroups []string) error
 }
 
-// DavyFlixLiveImages signs catalog artwork.
-type DavyFlixLiveImages interface {
-	PresignImageURLs(ctx context.Context, paths []string, imageType, size string) map[string]string
-}
-
 // liveViewer is the acting profile with its catalog access.
 func (reg *Registry) liveViewer(ctx context.Context, owner iptv.Owner) (davyflixlive.Viewer, *Problem) {
 	if reg.deps.CatalogAccess == nil {
