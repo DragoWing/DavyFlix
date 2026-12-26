@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/iptv"
 )
 
@@ -48,11 +49,13 @@ type IPTVService interface {
 	Test(ctx context.Context, o iptv.Owner, in *iptv.SourceInput) (iptv.TestResult, error)
 	Lineup(ctx context.Context, o iptv.Owner) (*iptv.Lineup, error)
 	Guide(ctx context.Context, o iptv.Owner) (iptv.Guide, error)
-	Tune(ctx context.Context, o iptv.Owner, channelID string) (iptv.Stream, error)
+	Tune(ctx context.Context, o iptv.Owner, channelID, device string) (iptv.Stream, error)
 	Favorites(ctx context.Context, o iptv.Owner) ([]string, error)
 	SetFavorite(ctx context.Context, o iptv.Owner, channelID string, favorite bool) error
+	AddLibraryFavorite(ctx context.Context, o iptv.Owner, channelID string) error
 	Recents(ctx context.Context, o iptv.Owner) ([]string, error)
 	MarkWatched(ctx context.Context, o iptv.Owner, channelID string) error
+	MarkLibraryWatched(ctx context.Context, o iptv.Owner, channelID string) error
 	ClearRecents(ctx context.Context, o iptv.Owner) error
 	LogoToken(logoURL string) string
 	ServePlay(w http.ResponseWriter, r *http.Request, token string)
@@ -155,11 +158,15 @@ type IPTVProgramme struct {
 	Category    string  `json:"category,omitempty" example:"News"`
 	Start       Instant `json:"start" example:"2026-11-29T19:00:00.000Z"`
 	End         Instant `json:"end" example:"2026-11-29T19:30:00.000Z"`
+	ContentID   string  `json:"content_id,omitempty" doc:"The movie or episode that is on; only on DavyFlix Live channels" example:"movie-603"`
+	ImageURL    string  `json:"image_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. Artwork of the programme on now, in channel lists; only on DavyFlix Live channels" example:"/api/v2/images/still.jpg"`
 }
 
 // IPTVChannel is a live channel with what is on now and next.
 type IPTVChannel struct {
 	ID         string         `json:"id" example:"x1042"`
+	Kind       string         `json:"kind" enum:"iptv,library" doc:"iptv: a channel of the profile's own provider, played with getIPTVChannelStream. library: a DavyFlix Live channel built from the library, played by starting the title getDavyFlixLiveOnAir names" example:"iptv"`
+	Color      string         `json:"color,omitempty" doc:"Accent color of a library channel" example:"#10b981"`
 	Number     int            `json:"number,omitempty" example:"1"`
 	Name       string         `json:"name" example:"NPO 1 HD"`
 	LogoURL    string         `json:"logo_url,omitempty" format:"uri-reference" doc:"Same-origin path of the channel logo" example:"/api/v2/iptv/logos/aHR0cHM6Ly9leGFtcGxlLm9yZy9sb2dvLnBuZw.c2ln"`
@@ -173,6 +180,7 @@ type IPTVChannel struct {
 // IPTVChannelCollection lists the lineup's channels in provider order.
 type IPTVChannelCollection struct {
 	Collection[IPTVChannel]
+	ProviderUnavailable bool `json:"provider_unavailable" doc:"The profile's own provider could not be read, so only DavyFlix Live channels are listed" example:"false"`
 }
 
 // IPTVChannelListInput filters listIPTVChannels.
@@ -222,10 +230,18 @@ type IPTVChannelInput struct {
 // Authorization header, for the web player and native players (ExoPlayer,
 // MPV, VLC) alike, until expires_at.
 type IPTVStream struct {
-	ChannelID string  `json:"channel_id" example:"x1042"`
-	HLSURL    string  `json:"hls_url,omitempty" format:"uri-reference" doc:"HLS playlist path; absent when the provider offers no HLS form" example:"/api/v2/iptv/play/AbC.m3u8"`
-	TSURL     string  `json:"ts_url,omitempty" format:"uri-reference" doc:"MPEG-TS stream path; absent when the provider offers no TS form" example:"/api/v2/iptv/play/DeF.ts"`
-	ExpiresAt Instant `json:"expires_at" doc:"When the URLs stop working" example:"2026-11-30T03:00:00.000Z"`
+	ChannelID        string  `json:"channel_id" example:"x1042"`
+	HLSURL           string  `json:"hls_url,omitempty" format:"uri-reference" doc:"HLS playlist path; absent when the provider offers no HLS form" example:"/api/v2/iptv/play/AbC.m3u8"`
+	TSURL            string  `json:"ts_url,omitempty" format:"uri-reference" doc:"MPEG-TS stream path; absent when the provider offers no TS form" example:"/api/v2/iptv/play/DeF.ts"`
+	TimeshiftURL     string  `json:"timeshift_url,omitempty" format:"uri-reference" doc:"HLS playlist of the last part of ts_url, to pause and rewind with. It has content from the moment ts_url is being played and as long as either is; absent when the server does not buffer the channel" example:"/api/v2/iptv/play/GhI.m3u8"`
+	TimeshiftSeconds int     `json:"timeshift_seconds,omitempty" doc:"How far back timeshift_url goes at most" example:"1800"`
+	ExpiresAt        Instant `json:"expires_at" doc:"When the URLs stop working" example:"2026-11-30T03:00:00.000Z"`
+}
+
+// IPTVStreamInput addresses a channel to tune in to.
+type IPTVStreamInput struct {
+	IPTVChannelInput
+	DeviceID string `header:"X-Vio-Device-Id" maxLength:"128" doc:"The client's stable device identifier. The channel this device watched before is let go at once, for providers that allow one connection; absent uses the login session" example:"tv-1"`
 }
 
 // IPTVStreamOutput is the getIPTVChannelStream response.
@@ -527,9 +543,9 @@ func (reg *Registry) listIPTVCategories(ctx context.Context, _ *struct{}) (*IPTV
 	if p != nil {
 		return nil, p
 	}
-	lineup, err := reg.deps.IPTV.Lineup(ctx, owner)
-	if err != nil {
-		return nil, iptvProblem(err)
+	lineup, _, p := reg.liveLineup(ctx, owner)
+	if p != nil {
+		return nil, p
 	}
 	items := make([]IPTVCategory, 0, len(lineup.Categories))
 	for _, c := range lineup.Categories {
@@ -547,6 +563,7 @@ func iptvProgramme(p *iptv.Programme) *IPTVProgramme {
 	return &IPTVProgramme{
 		Title: p.Title, Subtitle: p.Subtitle, Description: p.Description, Category: p.Category,
 		Start: NewInstant(p.Start), End: NewInstant(p.Stop),
+		ContentID: p.ContentID, ImageURL: p.ImageURL,
 	}
 }
 
@@ -562,13 +579,14 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 	if p != nil {
 		return nil, p
 	}
-	lineup, err := reg.deps.IPTV.Lineup(ctx, owner)
-	if err != nil {
-		return nil, iptvProblem(err)
+	now := time.Now()
+	lineup, providerDown, p := reg.liveLineup(ctx, owner)
+	if p != nil {
+		return nil, p
 	}
-	guide, err := reg.deps.IPTV.Guide(ctx, owner)
-	if err != nil {
-		return nil, iptvProblem(err)
+	guide, p := reg.liveGuide(ctx, owner, lineup, now, now.Add(24*time.Hour), true)
+	if p != nil {
+		return nil, p
 	}
 	inRegion := map[string]bool{}
 	if in.Region != "" {
@@ -598,7 +616,6 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 		}
 	}
 	query := strings.ToLower(strings.TrimSpace(in.Query))
-	now := time.Now()
 	items := make([]IPTVChannel, 0, len(lineup.Channels))
 	for _, ch := range lineup.Channels {
 		if in.CategoryID != "" && ch.CategoryID != in.CategoryID {
@@ -619,7 +636,12 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 			(cur == nil || !strings.Contains(strings.ToLower(cur.Title), query)) {
 			continue
 		}
+		kind := "iptv"
+		if ch.Library {
+			kind = "library"
+		}
 		items = append(items, IPTVChannel{
+			Kind: kind, Color: ch.Color,
 			ID: ch.ID, Number: ch.Number, Name: ch.Name, LogoURL: reg.iptvLogoPath(ch.LogoURL),
 			CategoryID: ch.CategoryID, HasGuide: len(progs) > 0, IsFavorite: favorite[ch.ID],
 			Now: iptvProgramme(cur), Next: iptvProgramme(next),
@@ -628,7 +650,7 @@ func (reg *Registry) listIPTVChannels(ctx context.Context, in *IPTVChannelListIn
 	if in.Recent {
 		sort.SliceStable(items, func(i, j int) bool { return recentRank[items[i].ID] < recentRank[items[j].ID] })
 	}
-	return &IPTVChannelCollectionOutput{Body: IPTVChannelCollection{Collection: NewCollection(items)}}, nil
+	return &IPTVChannelCollectionOutput{Body: IPTVChannelCollection{Collection: NewCollection(items), ProviderUnavailable: providerDown}}, nil
 }
 
 func (reg *Registry) getIPTVGuide(ctx context.Context, in *IPTVGuideInput) (*IPTVGuideOutput, error) {
@@ -645,12 +667,16 @@ func (reg *Registry) getIPTVGuide(ctx context.Context, in *IPTVGuideInput) (*IPT
 	if hours <= 0 {
 		hours = 6
 	}
-	guide, err := reg.deps.IPTV.Guide(ctx, owner)
-	if err != nil {
-		return nil, iptvProblem(err)
-	}
 	from := time.Now().UTC().Truncate(time.Hour)
 	to := from.Add(time.Duration(hours) * time.Hour)
+	lineup, _, p := reg.liveLineup(ctx, owner)
+	if p != nil {
+		return nil, p
+	}
+	guide, p := reg.liveGuide(ctx, owner, lineup, from, to, false)
+	if p != nil {
+		return nil, p
+	}
 	seen := map[string]bool{}
 	rows := make([]IPTVGuideRow, 0, len(ids))
 	for _, id := range ids {
@@ -668,12 +694,19 @@ func (reg *Registry) getIPTVGuide(ctx context.Context, in *IPTVGuideInput) (*IPT
 	return &IPTVGuideOutput{Body: IPTVGuide{Collection: NewCollection(rows), Start: NewInstant(from), End: NewInstant(to)}}, nil
 }
 
-func (reg *Registry) getIPTVChannelStream(ctx context.Context, in *IPTVChannelInput) (*IPTVStreamOutput, error) {
+func (reg *Registry) getIPTVChannelStream(ctx context.Context, in *IPTVStreamInput) (*IPTVStreamOutput, error) {
 	owner, p := reg.iptvOwner(ctx)
 	if p != nil {
 		return nil, p
 	}
-	stream, err := reg.deps.IPTV.Tune(ctx, owner, in.ChannelID)
+	if p := reg.ownChannelVisible(ctx, owner, in.ChannelID); p != nil {
+		return nil, p
+	}
+	device := in.DeviceID
+	if claims := claimsFrom(ctx); device == "" && claims != nil {
+		device = claims.SessionID
+	}
+	stream, err := reg.deps.IPTV.Tune(ctx, owner, in.ChannelID, device)
 	if err != nil {
 		return nil, iptvProblem(err)
 	}
@@ -683,6 +716,10 @@ func (reg *Registry) getIPTVChannelStream(ctx context.Context, in *IPTVChannelIn
 	}
 	if stream.TSToken != "" {
 		body.TSURL = iptvPlayPrefix + stream.TSToken
+	}
+	if stream.ShiftToken != "" {
+		body.TimeshiftURL = iptvPlayPrefix + stream.ShiftToken
+		body.TimeshiftSeconds = int(stream.ShiftWindow.Seconds())
 	}
 	return &IPTVStreamOutput{Body: body}, nil
 }
@@ -716,7 +753,20 @@ func (reg *Registry) setIPTVFavorite(ctx context.Context, channelID string, favo
 	if p != nil {
 		return nil, p
 	}
-	if err := reg.deps.IPTV.SetFavorite(ctx, owner, channelID, favorite); err != nil {
+	set := reg.deps.IPTV.SetFavorite
+	if favorite && davyflixlive.IsChannelID(channelID) {
+		if p := reg.libraryChannelVisible(ctx, owner, channelID); p != nil {
+			return nil, p
+		}
+		set = func(ctx context.Context, o iptv.Owner, id string, _ bool) error {
+			return reg.deps.IPTV.AddLibraryFavorite(ctx, o, id)
+		}
+	} else if favorite {
+		if p := reg.ownChannelVisible(ctx, owner, channelID); p != nil {
+			return nil, p
+		}
+	}
+	if err := set(ctx, owner, channelID, favorite); err != nil {
 		return nil, iptvProblem(err)
 	}
 	return nil, nil
@@ -743,7 +793,16 @@ func (reg *Registry) addIPTVRecent(ctx context.Context, in *IPTVChannelInput) (*
 	if p != nil {
 		return nil, p
 	}
-	if err := reg.deps.IPTV.MarkWatched(ctx, owner, in.ChannelID); err != nil {
+	mark := reg.deps.IPTV.MarkWatched
+	if davyflixlive.IsChannelID(in.ChannelID) {
+		if p := reg.libraryChannelVisible(ctx, owner, in.ChannelID); p != nil {
+			return nil, p
+		}
+		mark = reg.deps.IPTV.MarkLibraryWatched
+	} else if p := reg.ownChannelVisible(ctx, owner, in.ChannelID); p != nil {
+		return nil, p
+	}
+	if err := mark(ctx, owner, in.ChannelID); err != nil {
 		return nil, iptvProblem(err)
 	}
 	return nil, nil

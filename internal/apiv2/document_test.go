@@ -461,6 +461,10 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 		"listIPTVCategories", "listIPTVChannels", "getIPTVGuide", "getIPTVChannelStream",
 		"listIPTVFavorites", "addIPTVFavorite", "deleteIPTVFavorite",
 		"listIPTVRecents", "addIPTVRecent", "clearIPTVRecents",
+		// DavyFlix Live: channels built from the library.
+		"getDavyFlixLiveOnAir", "listDavyFlixLiveChannels", "createDavyFlixLiveChannel", "updateDavyFlixLiveChannel",
+		"deleteDavyFlixLiveChannel", "previewDavyFlixLiveRule", "getDavyFlixLiveOptions", "searchDavyFlixLiveSeries",
+		"listDavyFlixLiveProfiles", "getDavyFlixLiveProfileGroups", "updateDavyFlixLiveProfileAccess",
 	} {
 		profileToken[id] = true
 	}

@@ -169,9 +169,10 @@ func (s *Store) RemoveFavorite(ctx context.Context, o Owner, channelID string) e
 	return nil
 }
 
-// ClearFavorites forgets all of the profile's favourites.
+// ClearFavorites forgets the profile's favourites of its own source. The
+// DavyFlix Live channels it marked do not belong to the source and stay.
 func (s *Store) ClearFavorites(ctx context.Context, o Owner) error {
-	if _, err := s.pool.Exec(ctx, `DELETE FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2`, o.UserID, o.ProfileID); err != nil {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM iptv_favorites WHERE user_id = $1 AND profile_id = $2 AND NOT starts_with(channel_id, 'dfl-')`, o.UserID, o.ProfileID); err != nil {
 		return fmt.Errorf("iptv: delete favorites: %w", err)
 	}
 	return nil
@@ -212,6 +213,15 @@ func (s *Store) AddRecent(ctx context.Context, o Owner, channelID string) error 
 			ORDER BY watched_at DESC, channel_id
 			LIMIT $3)`, o.UserID, o.ProfileID, MaxRecents); err != nil {
 		return fmt.Errorf("iptv: trim recents: %w", err)
+	}
+	return nil
+}
+
+// ClearSourceRecents forgets the recently watched channels of the profile's
+// own source and keeps its DavyFlix Live channels.
+func (s *Store) ClearSourceRecents(ctx context.Context, o Owner) error {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM iptv_recents WHERE user_id = $1 AND profile_id = $2 AND NOT starts_with(channel_id, 'dfl-')`, o.UserID, o.ProfileID); err != nil {
+		return fmt.Errorf("iptv: delete source recents: %w", err)
 	}
 	return nil
 }

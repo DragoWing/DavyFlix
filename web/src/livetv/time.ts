@@ -57,3 +57,15 @@ export function currentProgrammes(
 export function minutesLeft(p: IptvProgramme, nowMs: number): number {
   return Math.max(0, Math.ceil((Date.parse(p.end) - nowMs) / 60_000));
 }
+
+/** One step of the rewind and forward buttons. */
+export const SHIFT_STEP_SECONDS = 30;
+
+/** "-12:05" for a picture that runs behind the channel. */
+export function formatBehind(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `-${h}:${String(m).padStart(2, "0")}:${s}` : `-${m}:${s}`;
+}

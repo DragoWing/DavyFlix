@@ -20,6 +20,10 @@ type Programme struct {
 	Category    string    `json:"c,omitempty"`
 	Start       time.Time `json:"a"`
 	Stop        time.Time `json:"b"`
+	// ContentID and ImageURL are set only on DavyFlix Live programmes, which
+	// name the movie or episode that is on.
+	ContentID string `json:"-"`
+	ImageURL  string `json:"-"`
 }
 
 // Guide maps a lineup channel id to its programmes in start order.

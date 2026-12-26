@@ -1779,3 +1779,6 @@
 ./internal/api/handlers TestQueueAdminCollectionTemplatePersistsResolvedVirtualPlayback
 ./internal/api/handlers TestQueuedTemplateBundleApplyLegacyPayloadStaysOff
 ./internal/scanner TestDavyFlixRelistKeepsOnlyCurrentCandidatesDB
+
+# DavyFlix Live: channels built from the library, who sees them, what is on.
+./internal/davyflixlive TestDavyFlixLiveChannelsDB

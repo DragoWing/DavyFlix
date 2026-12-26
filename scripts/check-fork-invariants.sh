@@ -396,11 +396,23 @@ if grep -q 'remote\.New(' internal/api/router.go \
   && grep -q 'registerRemotePlayback(reg)' internal/apiv2/playback.go \
   && grep -q 'record.LoginSessionID = ' internal/api/handlers/playback_v3.go \
   && grep -q 'tuningCommands(' internal/playback/remote/control.go \
-  && grep -q 'sameVirtualTitle(' internal/playback/remote/service.go \
+  && grep -q 'startedFile(' internal/playback/remote/service.go \
   && grep -q 'sameVirtualTitleSQL(' internal/playback/remote/capacity.go; then
   pass "DavyFlix Control wired"
 else
   reject "DavyFlix Control must stay wired (internal/playback/remote, internal/api/router.go)"
+fi
+
+# 27. DavyFlix Live: library channels are wired beside IPTV, and tuning in picks
+# the file at that moment instead of storing one in the timeline.
+if grep -q 'davyflixlive\.NewService(' internal/api/router.go \
+  && grep -q 'NewDavyFlixLiveChannelsTask(' cmd/silo/main.go \
+  && grep -q 'registerDavyFlixLive(reg)' internal/apiv2/document.go \
+  && grep -q 'Versions\[0\].FileID' internal/apiv2/davyflix_live.go \
+  && grep -q 'progressPersistence: "client"' web/src/livetv/libraryChannel.ts; then
+  pass "DavyFlix Live wired"
+else
+  reject "DavyFlix Live must stay wired (docs/architecture/live-tv.md)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
