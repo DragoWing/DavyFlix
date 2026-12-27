@@ -720,6 +720,18 @@ A later adoption of the Playback History rework should bring upstream's
 `admin_playback_history.go` and drop the duplicated helpers from
 `davyflix_insights_support.go`.
 
+## Wrapped on the fork's history
+
+The yearly recap (upstream #7124) reads `admin_playback_history`, where the fork
+merges sessions into plays. Upstream wins on a sync, except:
+
+- `queueHistoryMerge` never picks a play the profile removed from History, so
+  viewing after a removal is a new play and shows in the recap.
+- A finished film counts as a rewatch even when its file is gone, because a
+  virtual version leaves the catalog when the provider stops listing it.
+- The recap has no granted-app origins; the fork has no granted apps.
+- The story and the saved image use the DavyFlix icon and file name.
+
 ## 2026-12-03 sync: adopted and kept
 
 
