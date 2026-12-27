@@ -195,7 +195,7 @@ func (reg *Registry) wrappedInvitation(server bool) func(context.Context, *Wrapp
 		if err != nil {
 			return nil, wrappedProblem(err)
 		}
-		return &WrappedInvitationOutput{CacheControl: "no-store", Body: WrappedInvitation{State: state}}, nil
+		return &WrappedInvitationOutput{CacheControl: chatGPTCacheControl, Body: WrappedInvitation{State: state}}, nil
 	}
 }
 

@@ -18,7 +18,7 @@ import (
 
 // A stop can resolve its file on either side of a catalog move. No session
 // has reached the retained log yet when the viewer removes the source.
-func TestWrappedLateStopDB(t *testing.T) {
+func TestWrappedLateStopDB(t *testing.T) { //nolint:funlen // upstream test: one DB fixture covers every recap rule
 	ctx, pool, userID := lifecycleTestDB(t)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -125,7 +125,7 @@ func TestWrappedLateStopDB(t *testing.T) {
 	}
 }
 
-func TestWrappedProfileHistoryDB(t *testing.T) {
+func TestWrappedProfileHistoryDB(t *testing.T) { //nolint:funlen,gocyclo // upstream test: one DB fixture covers every recap rule
 	ctx := t.Context()
 	pool := davyflixInsightsTestPool(t)
 	_, err := pool.Exec(ctx, `
@@ -342,7 +342,7 @@ func checkWrappedEpisodeLink(t *testing.T, svc *WrappedService) {
 
 // The recording crosses the spring clock change. The two full watches
 // overlap a duplicate stream and a resume, neither of which is a new watch.
-func checkWrappedHighlights(t *testing.T, svc *WrappedService) {
+func checkWrappedHighlights(t *testing.T, svc *WrappedService) { //nolint:gocyclo // upstream test: one DB fixture covers every recap rule
 	t.Helper()
 	ctx := t.Context()
 	_, err := svc.Pool.Exec(ctx, `

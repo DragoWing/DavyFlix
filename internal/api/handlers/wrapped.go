@@ -234,7 +234,7 @@ func wrappedVisibleSessionsSQL(access catalog.AccessFilter, args *[]any) string 
 // Removal hides past sessions. Marking unwatched leaves them in History.
 // Time includes every positive session. A brief start alone doesn't count
 // a distinct title, but multiple sittings of the same title can qualify it.
-func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) ([]wrappedPick, error) {
+func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) ([]wrappedPick, error) { //nolint:funlen // upstream keeps the whole report in one query; refactor belongs upstream
 	args := []any{viewer.UserID, viewer.ProfileID, win.From, win.To, win.TZ, insightsMinPlaySeconds, models.PersonKindActor}
 	visible := wrappedVisibleSessionsSQL(viewer.Access, &args)
 	known, idx := []string{"TRUE"}, len(args)+1
@@ -511,11 +511,11 @@ func (s *WrappedService) present(ctx context.Context, access catalog.AccessFilte
 			report.StreakTitle = &title
 		case "premiere":
 			report.PremiereTitle = &title
-		case "season":
+		case "season": //nolint:goconst // names a recap pick, not an item type
 			report.SeasonTitle = &title
-		case "movie":
+		case "movie": //nolint:goconst // names a recap pick, not an item type
 			report.TopMovies = append(report.TopMovies, title)
-		case "series":
+		case "series": //nolint:goconst // names a recap pick, not an item type
 			report.TopSeries = append(report.TopSeries, title)
 		case "month":
 			report.MonthlyWinners = append(report.MonthlyWinners, title)

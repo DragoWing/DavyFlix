@@ -345,8 +345,8 @@ func TestWrappedInvitationAccess(t *testing.T) {
 		Prefix + "/admin/insights/capabilities":  bearer(adminToken),
 	} {
 		rec := do(t, h, http.MethodGet, path, "", headers)
-		var cap struct{ Invitations bool }
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &cap) != nil || cap.Invitations {
+		var caps struct{ Invitations bool }
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &caps) != nil || caps.Invitations {
 			t.Errorf("ineligible session on %s: %d %s", path, rec.Code, rec.Body.String())
 		}
 	}
