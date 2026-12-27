@@ -61,6 +61,16 @@ func queueHistoryMerge(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 		  AND p.ended_at >= $5::timestamptz - make_interval(secs => $7)
 		  -- A finished play that starts again from the beginning is a rewatch.
 		  AND NOT (p.completed AND $6::double precision IS NOT NULL AND $6::double precision < p.watched_seconds * 0.5)
+		  -- A play the profile removed from History stays removed, and what it
+		  -- watches afterwards is a new play.
+		  AND NOT p.history_removed
+		  AND NOT EXISTS (SELECT 1 FROM user_history_removed_files rf
+		    WHERE rf.user_id = p.user_id AND rf.profile_id = p.profile_id
+		      AND rf.media_file_id = p.media_file_id AND p.started_at <= rf.removed_before)
+		  AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hi
+		    WHERE hi.user_id = p.user_id AND hi.profile_id = p.profile_id
+		      AND hi.media_item_id = p.media_item_id
+		      AND p.started_at <= COALESCE(hi.removed_before, hi.hidden_before))
 		  AND NOT EXISTS (SELECT 1 FROM admin_playback_history own WHERE own.session_id = $1)
 		ORDER BY p.ended_at DESC, p.session_id DESC
 		LIMIT 1

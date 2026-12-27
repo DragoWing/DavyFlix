@@ -218,3 +218,8 @@ export function formatDateTime(
   const timePart = formatTime(date, (options?.seconds ?? true) ? { second: "2-digit" } : undefined);
   return `${datePart}, ${timePart}`;
 }
+
+/** The IANA zone this device is set to, `UTC` when the browser names none. */
+export function deviceTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}

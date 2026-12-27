@@ -14,7 +14,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { markAdminInsightsRefresh } from "@/hooks/queries/admin/insights";
+import { SeasonalWrapped } from "@/components/wrapped/SeasonalWrapped";
+import { WrappedLauncher } from "@/components/wrapped/WrappedLauncher";
+import {
+  markAdminInsightsRefresh,
+  useAdminInsightsCapabilities,
+} from "@/hooks/queries/admin/insights";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
@@ -71,6 +76,12 @@ export default function AdminInsights() {
   );
   const detail = useMemo(() => parseInsightsDetailState(searchParams), [searchParams]);
 
+  const { data: capabilities, isError: capabilitiesFailed } = useAdminInsightsCapabilities();
+  const hasWrapped =
+    !capabilitiesFailed &&
+    capabilities?.state === "available" &&
+    capabilities.allowed &&
+    capabilities.breakdowns;
   const { data: libraries = [] } = useAdminLibraries();
   const { data: users = [] } = useAdminUsers();
   const { refetch: refetchSessions } = useAdminSessions();
@@ -218,6 +229,12 @@ export default function AdminInsights() {
           subtitle={t("web.admin.insights.subtitle")}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              {hasWrapped ? (
+                <WrappedLauncher
+                  serverInvitations={capabilities?.invitations}
+                  serverTitle={t("web.admin.insights.wrapped.serverTitle")}
+                />
+              ) : null}
               <Button variant="ghost" size="sm" asChild>
                 <Link to="/admin/history">
                   <History className="h-3.5 w-3.5" />
@@ -249,6 +266,15 @@ export default function AdminInsights() {
           }
         />
 
+        <SeasonalWrapped
+          admin={{
+            title: (year) => t("web.admin.insights.wrapped.inviteTitle", { year }),
+            description: t("web.admin.insights.wrapped.inviteDescription"),
+            watch: t("web.admin.insights.wrapped.inviteWatch"),
+            storyTitle: t("web.admin.insights.wrapped.serverTitle"),
+          }}
+          ready={hasWrapped && !!capabilities?.invitations && !detail.titleId && !detail.person}
+        />
         <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
           <div
             ref={tabStrip}

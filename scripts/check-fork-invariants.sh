@@ -429,6 +429,18 @@ else
   reject "titles must be prepared before playback (internal/apiv2/davyflix_prepare.go)"
 fi
 
+# 29. DavyFlix Wrapped shows our own icon and never revives a removed play.
+if grep -q 'v2deps.Wrapped = ' internal/api/router.go \
+  && grep -q '<SeasonalWrapped' web/src/pages/Home.tsx \
+  && grep -q '<WrappedLauncher' web/src/pages/Catalog.tsx \
+  && grep -q 'davyflix-wrapped-' web/src/components/wrapped/wrappedCard.ts \
+  && ! grep -rq 'silo-mark' web/src/components/wrapped \
+  && grep -q 'NOT p.history_removed' internal/api/handlers/playback_history_merge.go; then
+  pass "DavyFlix Wrapped"
+else
+  reject "DavyFlix Wrapped must keep its wiring and icon (web/src/components/wrapped, playback_history_merge.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

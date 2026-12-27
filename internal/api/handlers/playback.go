@@ -2418,6 +2418,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		ProfileName:     profileName,
 		MediaItemID:     targetID,
 		MediaFileID:     requestedMediaFileID(session),
+		StreamedFileID:  session.MediaFileID,
 		PlayMethod:      string(semanticPlayMethod(session)),
 		StartedAt:       session.StartedAt.UTC().Format(time.RFC3339Nano),
 		EndedAt:         time.Now().UTC().Format(time.RFC3339Nano),

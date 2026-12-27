@@ -25,6 +25,7 @@ import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useWatchlistTitles } from "@/hooks/queries/watchlistTitles";
 import WatchlistTabs, { WatchlistTabPanel } from "@/components/watchlist/WatchlistTabs";
 import WatchlistTitlesTab from "@/components/watchlist/WatchlistTitlesTab";
+import { WrappedLauncher } from "@/components/wrapped/WrappedLauncher";
 import {
   parseWatchlistTab,
   WATCHLIST_NOT_IN_LIBRARY_TAB,
@@ -370,6 +371,7 @@ function CatalogResults({
             <h1 className="page-title text-[clamp(2rem,5vw,3.5rem)]">{title}</h1>
             {subtitle ? <p className="page-subtitle text-sm sm:text-base">{subtitle}</p> : null}
           </div>
+          {isHistorySource ? <WrappedLauncher /> : null}
           {/* The rule sets the count apart, so the column goes when the count does. */}
           {showResultCount ? (
             <div className="flex flex-col items-start gap-3 sm:items-end">

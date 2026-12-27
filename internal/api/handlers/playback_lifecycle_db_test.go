@@ -100,6 +100,39 @@ func TestPlaybackLifecycleTransitionsDB(t *testing.T) {
 	if late, ok := start(early, LifecycleFrontendNative); ok {
 		t.Fatalf("a start after the end was announced: %+v", late)
 	}
+
+	// The requested version can leave the catalog before the play is recorded.
+	// The version that streamed then names the title, also after a merge.
+	t.Run("stop follows a moved streamed file", func(t *testing.T) {
+		from, to := uuid.NewString(), uuid.NewString()
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id, type, title) VALUES ($1, 'movie', 'Destination')`, to); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, to) })
+		requested, streamed := lifecycleTestFile(t, ctx, pool), lifecycleTestFile(t, ctx, pool)
+		if _, err := pool.Exec(ctx, `DELETE FROM media_files WHERE id = $1`, requested); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = $1 WHERE id = $2`, to, streamed); err != nil {
+			t.Fatal(err)
+		}
+		id := uuid.NewString()
+		if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+			SessionID: id, UserID: account, ProfileID: "p-1", MediaItemID: from, MediaFileID: requested, StreamedFileID: streamed,
+			PlayMethod: "direct_play", StartedAt: started.Format(time.RFC3339), EndedAt: started.Add(time.Hour).Format(time.RFC3339),
+			Watch: playback.WatchTime{Measured: true, PlayedSeconds: 60},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var item string
+		var file int
+		if err := pool.QueryRow(ctx, `SELECT media_item_id, media_file_id FROM admin_playback_history WHERE session_id = $1`, id).Scan(&item, &file); err != nil {
+			t.Fatal(err)
+		}
+		if item != to || file != requested {
+			t.Fatalf("history = %s on file %d, want destination %s and requested file %d", item, file, to, requested)
+		}
+	})
 }
 
 // TestNativeSessionsListLifecycleDB pins the native list's lifecycle

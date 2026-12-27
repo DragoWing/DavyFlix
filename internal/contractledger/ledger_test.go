@@ -900,6 +900,9 @@ var mutationWithoutLegacyRow = map[string]string{
 	"deleteIPTVFavorite": "DavyFlix-only IPTV favorite removal (no v1 equivalent): removing an absent favorite deletes nothing, so a replay converges.",
 	"addIPTVRecent":      "DavyFlix-only IPTV watch history (no v1 equivalent): recording a channel again only moves it to the front, so a replay converges.",
 	"clearIPTVRecents":   "DavyFlix-only IPTV watch history removal (no v1 equivalent): clearing an empty list deletes nothing, so a replay converges.",
+	// Wrapped (upstream #7124).
+	"updateWrappedInvitation":      "v2-only recap invitation (no v1 equivalent): a replayed claim answers hidden, because the first one already used up the year's prompt.",
+	"updateAdminWrappedInvitation": "v2-only server recap invitation (no v1 equivalent): a replayed claim answers hidden, because the first one already used up the year's prompt.",
 	// DavyFlix Live: 24/7 channels built from the library (fork-only).
 	"createDavyFlixLiveChannel":       "DavyFlix-only channel creation (no v1 equivalent): a replay creates a second channel, so it is not retry safe.",
 	"updateDavyFlixLiveChannel":       "DavyFlix-only channel save (no v1 equivalent): it replaces the whole channel, so a replay converges.",

@@ -485,6 +485,9 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 		"syncRemotePlayback", "requestRemotePlayback", "respondRemotePlayback"} {
 		profileToken[id] = true
 	}
+	for _, id := range []string{"getWrapped", "getWrappedCapabilities", "updateWrappedInvitation", opAdminWrappedInvitation} {
+		profileToken[id] = true
+	}
 	seen := map[string]bool{}
 	for path, item := range doc["paths"].(map[string]any) {
 		for method, raw := range item.(map[string]any) {
