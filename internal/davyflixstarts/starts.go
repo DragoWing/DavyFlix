@@ -22,6 +22,10 @@ type Start struct {
 	Client    string
 	ContentID string
 	Title     string
+	// Version, Resolution and Size describe the stream that was played.
+	Version    string
+	Resolution string
+	Size       int64
 	// Server is the server's whole share: from the request to the plan.
 	Server time.Duration
 	// Listing, Link and Probe are its provider parts: asking the provider for

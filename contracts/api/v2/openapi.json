@@ -8567,8 +8567,18 @@
             "format": "int64",
             "type": "integer"
           },
+          "resolution": {
+            "examples": [
+              "1080p"
+            ],
+            "type": "string"
+          },
           "server_ms": {
             "description": "From the start request to the playback plan",
+            "format": "int64",
+            "type": "integer"
+          },
+          "size_bytes": {
             "format": "int64",
             "type": "integer"
           },
@@ -8591,6 +8601,10 @@
               "1"
             ],
             "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "description": "The release that was played",
             "type": "string"
           }
         },
