@@ -418,6 +418,18 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// On an empty episodes table every index costs the same, so the lookup key
+	// would depend on what earlier tests left behind.
+	for _, seed := range []string{
+		`INSERT INTO media_items (content_id, type, title) VALUES ('plan-pin-series', 'series', 'Plan pin')`,
+		`INSERT INTO episodes (content_id, series_id, season_number, episode_number)
+		 SELECT 'plan-pin-' || n, 'plan-pin-series', 1, n FROM generate_series(1, 5000) n`,
+		`ANALYZE episodes`,
+	} {
+		if _, err := tx.Exec(ctx, seed); err != nil {
+			t.Fatal(err)
+		}
+	}
 	def := QueryDefinition{
 		MediaScope: "episode",
 		Groups:     []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "watched", Op: "is", Value: true}}}},
