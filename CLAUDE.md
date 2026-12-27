@@ -371,9 +371,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 
 ## DavyFlix Wrapped (overgenomen van Silo)
 
-- Jaaroverzicht per profiel (Silo Wrapped, upstream #7124), alleen in de web-UI: knop bij Geschiedenis en één keer per
+- Jaaroverzicht per profiel (Silo Wrapped, upstream #7124) in de web-UI: knop bij Geschiedenis en één keer per
   jaar een uitnodiging op Home (17 december t/m 16 januari). Admin → Insights heeft "Server Wrapped" over alle profielen.
   De deelbare afbeelding bevat geen namen, titels of datums.
+- De Android-apps (telefoon en TV) tonen dezelfde scènes en delen de uitnodiging: `davyflix/kotlin/eu/dragowing/davyflix/wrapped/`
+  in DragoWing/DavyFlix-Android. Wijzig je de API of `wrappedStyle.ts`, werk dan ook de app bij.
 - Upstream-bestanden: `internal/api/handlers/wrapped*.go`, `internal/apiv2/wrapped.go`, `web/src/components/wrapped/`,
   `web/src/pages/admin-insights/ServerWrapped*.tsx`; API en regels in `docs/history-api.md`. Bij een sync wint upstream,
   behalve de punten hieronder.
