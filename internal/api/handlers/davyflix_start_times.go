@@ -43,12 +43,23 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 		start.UserID = claims.UserID
 	}
 	ctx := context.WithoutCancel(r.Context())
+	// Read the handler's lookups here, not in the goroutine, which outlives the
+	// request.
+	files, names := h.fileResolver, davyflixTitleNames{items: h.DavyFlixTitleLookup, episodes: h.EpisodeLookup}
+	fileID := 0
+	if plan != nil {
+		fileID = plan.EffectiveMediaFileID
+	}
+	if names.items == nil {
+		davyflixstarts.Default.Add(start)
+		return
+	}
 	go func() {
 		lookupCtx, cancel := context.WithTimeout(ctx, davyflixTitleLookupTimeout)
 		defer cancel()
-		start.Title = h.davyflixTitle(lookupCtx, start.ContentID)
-		if plan != nil && h.fileResolver != nil {
-			if file, err := h.fileResolver.GetByID(lookupCtx, plan.EffectiveMediaFileID); err == nil && file != nil {
+		start.Title = names.title(lookupCtx, start.ContentID)
+		if fileID != 0 && files != nil {
+			if file, err := files.GetByID(lookupCtx, fileID); err == nil && file != nil {
 				start.Version, start.Resolution, start.Size = davyflixVersionName(file), file.Resolution, file.FileSize
 			}
 		}
@@ -67,20 +78,25 @@ func davyflixVersionName(file *models.MediaFile) string {
 	return ""
 }
 
-func (h *PlaybackHandler) davyflixTitle(ctx context.Context, contentID string) string {
-	if h.EpisodeLookup != nil {
-		if ep, err := h.EpisodeLookup.GetByID(ctx, contentID); err == nil && ep != nil {
-			return strings.TrimSpace(fmt.Sprintf("%s S%02dE%02d", h.davyflixItemTitle(ctx, ep.SeriesID), ep.SeasonNumber, ep.EpisodeNumber))
-		}
-	}
-	return h.davyflixItemTitle(ctx, contentID)
+type davyflixTitleNames struct {
+	items    PlaybackItemLookup
+	episodes PlaybackEpisodeLookup
 }
 
-func (h *PlaybackHandler) davyflixItemTitle(ctx context.Context, contentID string) string {
-	if h.DavyFlixTitleLookup == nil || contentID == "" {
+func (n davyflixTitleNames) title(ctx context.Context, contentID string) string {
+	if n.episodes != nil {
+		if ep, err := n.episodes.GetByID(ctx, contentID); err == nil && ep != nil {
+			return strings.TrimSpace(fmt.Sprintf("%s S%02dE%02d", n.itemTitle(ctx, ep.SeriesID), ep.SeasonNumber, ep.EpisodeNumber))
+		}
+	}
+	return n.itemTitle(ctx, contentID)
+}
+
+func (n davyflixTitleNames) itemTitle(ctx context.Context, contentID string) string {
+	if contentID == "" {
 		return ""
 	}
-	item, err := h.DavyFlixTitleLookup.GetByID(ctx, contentID)
+	item, err := n.items.GetByID(ctx, contentID)
 	if err != nil || item == nil {
 		return ""
 	}
