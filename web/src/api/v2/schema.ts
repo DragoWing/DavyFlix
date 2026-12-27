@@ -18470,11 +18470,15 @@ export interface components {
        * @description Reading the stream's tracks
        */
       probe_ms: number;
+      /** @example 1080p */
+      resolution?: string;
       /**
        * Format: int64
        * @description From the start request to the playback plan
        */
       server_ms: number;
+      /** Format: int64 */
+      size_bytes?: number;
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -18487,6 +18491,8 @@ export interface components {
        * @example 1
        */
       user_id: string;
+      /** @description The release that was played */
+      version?: string;
     };
     AdminDavyFlixStartList: {
       items: components["schemas"]["AdminDavyFlixStart"][];

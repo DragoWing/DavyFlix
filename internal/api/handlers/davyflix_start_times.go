@@ -10,6 +10,7 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // DavyFlix: keep the time each start of a virtual title took (Admin →
@@ -29,7 +30,7 @@ func (t *virtualResolveTrace) davyflixTraceStart(ctx context.Context, file *mode
 
 // davyflixRecordStart stores a finished start and names its title afterwards,
 // so the lookup costs the viewer nothing.
-func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, took time.Duration) {
+func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, plan *playback.PlanV3, took time.Duration) {
 	start, ok := trace.Finish()
 	if !ok || attemptID == "" {
 		return
@@ -46,8 +47,24 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 		lookupCtx, cancel := context.WithTimeout(ctx, davyflixTitleLookupTimeout)
 		defer cancel()
 		start.Title = h.davyflixTitle(lookupCtx, start.ContentID)
+		if plan != nil && h.fileResolver != nil {
+			if file, err := h.fileResolver.GetByID(lookupCtx, plan.EffectiveMediaFileID); err == nil && file != nil {
+				start.Version, start.Resolution, start.Size = davyflixVersionName(file), file.Resolution, file.FileSize
+			}
+		}
 		davyflixstarts.Default.Add(start)
 	}()
+}
+
+// davyflixVersionName is the release a file holds, on one line. A provider may
+// advertise a release as several lines of text.
+func davyflixVersionName(file *models.MediaFile) string {
+	for _, name := range []string{file.ProviderReleaseName, file.EditionRaw, file.ReleaseName} {
+		if name = strings.Join(strings.Fields(name), " "); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 func (h *PlaybackHandler) davyflixTitle(ctx context.Context, contentID string) string {
@@ -60,10 +77,10 @@ func (h *PlaybackHandler) davyflixTitle(ctx context.Context, contentID string) s
 }
 
 func (h *PlaybackHandler) davyflixItemTitle(ctx context.Context, contentID string) string {
-	if h.ItemLookup == nil || contentID == "" {
+	if h.DavyFlixTitleLookup == nil || contentID == "" {
 		return ""
 	}
-	item, err := h.ItemLookup.GetByID(ctx, contentID)
+	item, err := h.DavyFlixTitleLookup.GetByID(ctx, contentID)
 	if err != nil || item == nil {
 		return ""
 	}

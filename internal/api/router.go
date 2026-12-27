@@ -2282,6 +2282,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		playbackHandler.StreamTelemetry = deps.StreamTelemetry
 		playbackHandler.ItemAccess = itemRepo
+		playbackHandler.DavyFlixTitleLookup = itemRepo // DavyFlix: titles in Admin's start times
 		playbackHandler.EpisodeLookup = episodeRepo
 		playbackHandler.ExtraLookup = extraRepo
 		playbackHandler.OriginalLangLookup = itemRepo

@@ -2608,7 +2608,7 @@ func (h *PlaybackHandler) planWithoutLowerVersionV3(ctx context.Context, input p
 	return &alternateCandidateV3{file: input.EffectiveFile, request: input.Request, audioIndex: input.AudioTrackIndex, result: result, toneMapErr: toneMapErr}
 }
 
-func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byte) (playback.DecisionResponseV3, error) { //nolint:funlen,gocyclo // startPlaybackApplicationV3 exceeds Vio's 100-line and complexity-30 limits; refactor tracked separately
+func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byte) (davyflixDecision playback.DecisionResponseV3, davyflixErr error) { //nolint:funlen,gocyclo // startPlaybackApplicationV3 exceeds Vio's 100-line and complexity-30 limits; refactor tracked separately
 	r = r.WithContext(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3()))
 	timings := newPlaybackStartTimingsV3()
 	var req playback.StartRequestV3
@@ -2617,7 +2617,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	r = r.WithContext(startCtx)
 	defer func() {
 		timings.log(r.Context(), req.PlaybackAttemptID)
-		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, time.Since(timings.started))
+		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, davyflixDecision.PlaybackPlan, time.Since(timings.started))
 	}()
 	if err := json.Unmarshal(body, &req); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid protocol v3 request body")
