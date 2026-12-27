@@ -2030,3 +2030,10 @@
 ./internal/downloads TestHasQueuedWorkDB
 ./internal/metadata TestImageCacheHasDrainWorkDB
 ./internal/scanner TestHasUnmatchedMixedDB
+
+# A private recap must exclude removed, restricted and other profiles' viewing.
+./internal/api/handlers TestWrappedLateStopDB
+./internal/api/handlers TestWrappedProfileHistoryDB
+# Merging duplicate provider IDs must not bring a removed play back into the
+# profile's recap.
+./internal/metadata TestCanonicalizePreservesHistoryRemovalPostgres

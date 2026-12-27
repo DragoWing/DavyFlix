@@ -31,6 +31,7 @@ type AdminInsightsCapabilities struct {
 	ProfileFilter   bool `json:"profile_filter" doc:"Activity, Devices, Titles and title detail accept profile_id together with user_id"`
 	Library         bool `json:"library" doc:"The Library read (getAdminInsightsLibrary) is served"`
 	Breakdowns      bool `json:"breakdowns" doc:"Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles"`
+	Invitations     bool `json:"invitations,omitempty" doc:"True when this interactive login session can claim or dismiss the invitation for the active profile"`
 }
 
 type AdminInsightsCapabilitiesOutput struct {
@@ -578,7 +579,7 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		Operation: humaOp(http.MethodGet, Prefix+"/admin/insights/capabilities", "getAdminInsightsCapabilities", "admin-observability", "Discover Monitor -> Insights tabs and archival datasets supported by this server."),
 		Class:     ClassActingAdmin,
 	}
-	Register(reg, capOp, func(_ context.Context, _ *CapabilityInput) (*AdminInsightsCapabilitiesOutput, error) {
+	Register(reg, capOp, func(ctx context.Context, _ *CapabilityInput) (*AdminInsightsCapabilitiesOutput, error) {
 		out := new(AdminInsightsCapabilitiesOutput)
 		available := reg.deps.AdminInsights != nil
 		out.Body.State = configuredCapabilityState(available)
@@ -588,6 +589,9 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		out.Body.ProfileFilter = available
 		out.Body.Library = available
 		out.Body.Breakdowns = available
+		claims := claimsFrom(ctx)
+		out.Body.Invitations = available && reg.deps.Wrapped != nil && profileFrom(ctx) != "" &&
+			claims.IsOwnLoginSession()
 		return out, nil
 	})
 }

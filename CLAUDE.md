@@ -369,6 +369,20 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   opgegeven; `not_found`/`failed` met een nieuwe provider-sleutel begint opnieuw.
 - `scripts/check-fork-invariants.sh` (check 16) en `TestDavyFlixHistoryExportRetryQueueDB` bewaken dit.
 
+## DavyFlix Wrapped (overgenomen van Silo)
+
+- Jaaroverzicht per profiel (Silo Wrapped, upstream #7124), alleen in de web-UI: knop bij Geschiedenis en één keer per
+  jaar een uitnodiging op Home (17 december t/m 16 januari). Admin → Insights heeft "Server Wrapped" over alle profielen.
+  De deelbare afbeelding bevat geen namen, titels of datums.
+- Upstream-bestanden: `internal/api/handlers/wrapped*.go`, `internal/apiv2/wrapped.go`, `web/src/components/wrapped/`,
+  `web/src/pages/admin-insights/ServerWrapped*.tsx`; API en regels in `docs/history-api.md`. Bij een sync wint upstream,
+  behalve de punten hieronder.
+- Eigen aanpassingen: ons icoon en de bestandsnaam `davyflix-wrapped-<jaar>.png` (`WrappedStory.tsx`, `wrappedCard.ts`);
+  geen `Origins`/granted apps (bestaan hier niet); een voltooide film telt als opnieuw gekeken ook als zijn virtuele versie
+  uit de catalogus is; een sessie wordt nooit samengevoegd in een play die het profiel uit Geschiedenis verwijderde
+  (`playback_history_merge.go`). De teksten (`web.wrapped.*`) staan in `web/src/locales/`; `rebrand.ts` maakt er DavyFlix van.
+- `scripts/check-fork-invariants.sh` (check 29) bewaakt dit na een sync.
+
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
 
 - Now Playing (dashboard) en Live Activity (Insights) laten de afspeeltijd en de voortgangsbalk van elke spelende
