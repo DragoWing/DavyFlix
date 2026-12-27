@@ -27,6 +27,11 @@ function seconds(ms: number | undefined): string {
   return `${(ms / 1000).toLocaleString("nl-NL", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
 }
 
+function gigabytes(bytes: number | undefined): string {
+  if (!bytes) return "";
+  return `${(bytes / 1e9).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} GB`;
+}
+
 function median(starts: Start[]): number | undefined {
   const values = starts
     .flatMap((start) => (start.first_frame_ms === undefined ? [] : [start.first_frame_ms]))
@@ -63,8 +68,8 @@ export function StartTimesCard() {
             <TableHeader>
               <TableRow>
                 <TableHead>Titel</TableHead>
-                <TableHead>Stond klaar</TableHead>
                 <TableHead className="text-end">Eerste beeld</TableHead>
+                <TableHead>Stond klaar</TableHead>
                 <TableHead className="text-end">Server</TableHead>
                 <TableHead className="text-end">Streams zoeken</TableHead>
                 <TableHead className="text-end">Link ophalen</TableHead>
@@ -74,18 +79,26 @@ export function StartTimesCard() {
             <TableBody>
               {starts.slice(0, SHOWN).map((start) => (
                 <TableRow key={start.attempt_id} className="tabular-nums">
-                  <TableCell>
-                    <div className="max-w-72 truncate font-medium">
-                      {start.title || start.content_id}
-                    </div>
-                    <div className="text-muted-foreground text-xs">
-                      {[start.client, dutchAgo(start.started_at)].filter(Boolean).join(" · ")}
+                  <TableCell className="whitespace-normal">
+                    <div className="w-36 sm:w-96">
+                      <div className="font-medium">{start.title || start.content_id}</div>
+                      {start.version ? (
+                        <div className="text-xs break-all">{start.version}</div>
+                      ) : null}
+                      <div className="text-muted-foreground text-xs">
+                        {[start.resolution, gigabytes(start.size_bytes)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        {[start.client, dutchAgo(start.started_at)].filter(Boolean).join(" · ")}
+                      </div>
                     </div>
                   </TableCell>
-                  <TableCell>{start.prepared ? "Ja" : "Nee"}</TableCell>
                   <TableCell className="text-end font-semibold">
                     {seconds(start.first_frame_ms)}
                   </TableCell>
+                  <TableCell>{start.prepared ? "Ja" : "Nee"}</TableCell>
                   <TableCell className="text-end">{seconds(start.server_ms)}</TableCell>
                   <TableCell className="text-end">{seconds(start.listing_ms)}</TableCell>
                   <TableCell className="text-end">{seconds(start.link_ms)}</TableCell>
