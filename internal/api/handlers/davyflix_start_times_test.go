@@ -23,9 +23,9 @@ func (davyflixEpisodes) GetByID(_ context.Context, id string) (*models.Episode, 
 }
 
 func TestDavyFlixStartNamesTheTitleAndVersion(t *testing.T) {
-	h := &PlaybackHandler{EpisodeLookup: davyflixEpisodes{}, DavyFlixTitleLookup: davyflixTitles{"series": "Show", "movie": "Film"}}
+	names := davyflixTitleNames{episodes: davyflixEpisodes{}, items: davyflixTitles{"series": "Show", "movie": "Film"}}
 	for id, want := range map[string]string{"episode": "Show S10E09", "movie": "Film"} {
-		if got := h.davyflixTitle(t.Context(), id); got != want {
+		if got := names.title(t.Context(), id); got != want {
 			t.Errorf("title of %s = %q, want %q", id, got, want)
 		}
 	}
