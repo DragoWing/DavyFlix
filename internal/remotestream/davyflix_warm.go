@@ -52,6 +52,10 @@ const (
 	// a request for.
 	davyflixWarmMinServe = 64 << 10
 	davyflixWarmTotalMax = 96 << 20
+	// davyflixWarmHeadWait bounds how long a probe waits for the head. A slower
+	// source is probed beside it.
+	davyflixWarmHeadWait        = 4 * time.Second
+	davyflixWarmForProbeTimeout = 45 * time.Second
 
 	rangeUnitPrefix = "bytes="
 )
@@ -288,6 +292,37 @@ func (w *davyflixWarmJoin) Flush() {
 // makes the provider produce its download link. An error means the provider
 // does not serve this source; a file whose parts can't be kept is not an error.
 func (r *Relay) DavyFlixWarm(ctx context.Context, relayURL string, starts []float64) error {
+	return r.davyflixWarm(ctx, relayURL, starts, func() {})
+}
+
+// DavyFlixWarmForProbe reads the head and the index of a registered source and
+// returns as soon as the head is in, or could not be read. The probe that
+// follows then reads the head from memory, over a download link that is already
+// known, and the index arrives while it runs: a player that starts right after
+// the probe waits for neither. The registration must stay until done closes.
+func (r *Relay) DavyFlixWarmForProbe(ctx context.Context, relayURL string) (done <-chan struct{}) {
+	head, all := make(chan struct{}), make(chan struct{})
+	// A probe its caller gave up on still leaves the parts for the next start.
+	warmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), davyflixWarmForProbeTimeout)
+	go func() {
+		defer close(all)
+		defer cancel()
+		headRead := sync.OnceFunc(func() { close(head) })
+		defer headRead()
+		// The probe reports a source that can't be read.
+		_ = r.davyflixWarm(warmCtx, relayURL, nil, headRead)
+	}()
+	wait := time.NewTimer(davyflixWarmHeadWait)
+	defer wait.Stop()
+	select {
+	case <-head:
+	case <-wait.C:
+	case <-ctx.Done():
+	}
+	return all
+}
+
+func (r *Relay) davyflixWarm(ctx context.Context, relayURL string, starts []float64, headRead func()) error {
 	token, ok := relayTokenFromURL(relayURL)
 	target, err := url.Parse(relayURL)
 	if r == nil || !ok || err != nil {
@@ -302,6 +337,7 @@ func (r *Relay) DavyFlixWarm(ctx context.Context, relayURL string, starts []floa
 	ctx = davyflixUpstreamOnly(ctx)
 
 	known, err := r.davyflixWarmHead(ctx, target, contentKey)
+	headRead()
 	if err != nil || known == nil {
 		return err
 	}

@@ -22,6 +22,44 @@ type Start = V2Result<"GET /api/v2/admin/davyflix/start-times">["items"][number]
 
 const SHOWN = 20;
 
+const DELIVERIES: Record<string, string> = {
+  original_http: "Direct play",
+  server_remux_hls: "Remux",
+  server_remux_progressive: "Remux",
+  server_transcode_hls: "Transcode",
+};
+
+/** The stages of the server's log line; one without a name here shows its own. */
+const STEPS: Record<string, string> = {
+  file_load_probe: "stream kiezen en controleren",
+  planner_settings: "instellingen lezen",
+  audio_capabilities: "geluid kiezen",
+  planning: "afspeelplan maken",
+  post_plan_recovery: "andere versie proberen",
+  session_transport_commit: "beeld klaarzetten",
+  transport_anchor: "hervatpunt zoeken",
+  transport_upstream: "bron opnieuw openen",
+  transport_queue: "wachten op vorige start",
+  transport_route: "server kiezen",
+  transport_spawn: "FFmpeg starten",
+  transport_readiness: "wachten op eerste beeld van FFmpeg",
+  transport_remote_ready: "wachten op transcode-server",
+  transport_capability: "GPU controleren",
+  transport_manifest: "wachten op eerste beeld van FFmpeg",
+  response_ready: "opnieuw proberen",
+};
+
+function delivery(start: Start): string {
+  const name = DELIVERIES[start.delivery ?? ""] ?? start.delivery;
+  return [name, start.decision_reason?.replaceAll("_", " ")].filter(Boolean).join(", ");
+}
+
+function steps(start: Start): string {
+  return start.steps
+    .map((step) => `${STEPS[step.name] ?? step.name} ${seconds(step.ms)}`)
+    .join(", ");
+}
+
 function seconds(ms: number | undefined): string {
   if (ms === undefined) return "–";
   return `${(ms / 1000).toLocaleString("nl-NL", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
@@ -93,10 +131,14 @@ export function StartTimesCard() {
                       <div className="text-muted-foreground text-xs">
                         {[start.client, dutchAgo(start.started_at)].filter(Boolean).join(" · ")}
                       </div>
+                      <div className="text-xs">{delivery(start)}</div>
                       {/* A phone has no room for the columns on the right. */}
                       <div className="text-xs sm:hidden">
                         {`Server ${seconds(start.server_ms)}: zoeken ${seconds(start.listing_ms)}, link ${seconds(start.link_ms)}, controleren ${seconds(start.probe_ms)}`}
                       </div>
+                      {start.steps.length > 0 ? (
+                        <div className="text-muted-foreground text-xs">{`Stappen: ${steps(start)}`}</div>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="text-end font-semibold">

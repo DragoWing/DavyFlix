@@ -18465,6 +18465,13 @@ export interface components {
       /** @example DavyFlix Android TV */
       client?: string;
       content_id: string;
+      /** @description Why the server chose that delivery */
+      decision_reason?: string;
+      /**
+       * @description How the stream is sent: as it is, repackaged or transcoded
+       * @example original_http
+       */
+      delivery?: string;
       /**
        * Format: int64
        * @description From pressing Play to the first picture, measured by the client; absent until it reports
@@ -18501,6 +18508,8 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       started_at: string;
+      /** @description The stages of server_ms that took noticeable time, in order. A stage and its own parts are both listed */
+      steps: components["schemas"]["AdminDavyFlixStartStep"][];
       /** @example American Horror Story S01E03 */
       title?: string;
       /**
@@ -18513,6 +18522,12 @@ export interface components {
     };
     AdminDavyFlixStartList: {
       items: components["schemas"]["AdminDavyFlixStart"][];
+    };
+    AdminDavyFlixStartStep: {
+      /** Format: int64 */
+      ms: number;
+      /** @example transport_readiness */
+      name: string;
     };
     AdminDeviceCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */

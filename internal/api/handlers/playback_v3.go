@@ -2617,7 +2617,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	r = r.WithContext(startCtx)
 	defer func() {
 		timings.log(r.Context(), req.PlaybackAttemptID)
-		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, davyflixDecision.PlaybackPlan, time.Since(timings.started))
+		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, davyflixDecision.PlaybackPlan, timings)
 	}()
 	if err := json.Unmarshal(body, &req); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid protocol v3 request body")

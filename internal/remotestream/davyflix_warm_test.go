@@ -132,11 +132,18 @@ func TestDavyFlixWarmStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
+	probeCtx, probeDone := context.WithCancel(context.Background())
+	warmed := relay.DavyFlixWarmForProbe(probeCtx, relayURL)
+	probeDone() // a probe that ends early leaves the index coming
+	<-warmed
+	if got := provider.requests(); len(got) != 2 {
+		t.Fatalf("the probe's preparation asked for %q, want the head and the index", got)
+	}
 	if err := relay.DavyFlixWarm(context.Background(), relayURL, []float64{33}); err != nil {
 		t.Fatal(err)
 	}
-	if got := provider.requests(); len(got) != 3 {
-		t.Fatalf("preparation asked for %q, want the head, the index and the resume point", got)
+	if got := provider.requests(); len(got) != 2 {
+		t.Fatalf("preparation asked for %q, want a check of the link and the resume point", got)
 	}
 
 	size := int64(len(film))

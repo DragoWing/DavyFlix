@@ -12,21 +12,32 @@ import (
 
 // AdminDavyFlixStart is one start of a virtual title.
 type AdminDavyFlixStart struct {
-	AttemptID    string  `json:"attempt_id"`
-	StartedAt    Instant `json:"started_at"`
-	UserID       ID      `json:"user_id"`
-	Client       string  `json:"client,omitempty" example:"DavyFlix Android TV"`
-	ContentID    string  `json:"content_id"`
-	Title        string  `json:"title,omitempty" example:"American Horror Story S01E03"`
-	Version      string  `json:"version,omitempty" doc:"The release that was played"`
-	Resolution   string  `json:"resolution,omitempty" example:"1080p"`
-	SizeBytes    int64   `json:"size_bytes,omitempty"`
-	Prepared     bool    `json:"prepared" doc:"The server had listed and probed the stream before the viewer pressed Play"`
-	ServerMS     int64   `json:"server_ms" doc:"From the start request to the playback plan"`
-	ListingMS    int64   `json:"listing_ms" doc:"Asking the provider for streams"`
-	LinkMS       int64   `json:"link_ms" doc:"Resolving the chosen stream"`
-	ProbeMS      int64   `json:"probe_ms" doc:"Reading the stream's tracks"`
-	FirstFrameMS *int64  `json:"first_frame_ms,omitempty" doc:"From pressing Play to the first picture, measured by the client; absent until it reports"`
+	AttemptID  string  `json:"attempt_id"`
+	StartedAt  Instant `json:"started_at"`
+	UserID     ID      `json:"user_id"`
+	Client     string  `json:"client,omitempty" example:"DavyFlix Android TV"`
+	ContentID  string  `json:"content_id"`
+	Title      string  `json:"title,omitempty" example:"American Horror Story S01E03"`
+	Version    string  `json:"version,omitempty" doc:"The release that was played"`
+	Resolution string  `json:"resolution,omitempty" example:"1080p"`
+	SizeBytes  int64   `json:"size_bytes,omitempty"`
+	Prepared   bool    `json:"prepared" doc:"The server had listed and probed the stream before the viewer pressed Play"`
+	ServerMS   int64   `json:"server_ms" doc:"From the start request to the playback plan"`
+	ListingMS  int64   `json:"listing_ms" doc:"Asking the provider for streams"`
+	LinkMS     int64   `json:"link_ms" doc:"Resolving the chosen stream"`
+	ProbeMS    int64   `json:"probe_ms" doc:"Reading the stream's tracks"`
+	Delivery   string  `json:"delivery,omitempty" example:"original_http" doc:"How the stream is sent: as it is, repackaged or transcoded"`
+	Reason     string  `json:"decision_reason,omitempty" doc:"Why the server chose that delivery"`
+
+	Steps []AdminDavyFlixStartStep `json:"steps" nullable:"false" doc:"The stages of server_ms that took noticeable time, in order. A stage and its own parts are both listed"`
+
+	FirstFrameMS *int64 `json:"first_frame_ms,omitempty" doc:"From pressing Play to the first picture, measured by the client; absent until it reports"`
+}
+
+// AdminDavyFlixStartStep is one stage of a start.
+type AdminDavyFlixStartStep struct {
+	Name string `json:"name" example:"transport_readiness"`
+	MS   int64  `json:"ms"`
 }
 
 // AdminDavyFlixStartList lists the latest starts of virtual titles on this
@@ -58,6 +69,10 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 			Version: s.Version, Resolution: s.Resolution, SizeBytes: s.Size,
 			ServerMS: s.Server.Milliseconds(), ListingMS: s.Listing.Milliseconds(),
 			LinkMS: s.Link.Milliseconds(), ProbeMS: s.Probe.Milliseconds(),
+			Delivery: s.Delivery, Reason: s.Reason, Steps: make([]AdminDavyFlixStartStep, 0, len(s.Steps)),
+		}
+		for _, step := range s.Steps {
+			item.Steps = append(item.Steps, AdminDavyFlixStartStep{Name: step.Name, MS: step.Took.Milliseconds()})
 		}
 		if s.FirstFrame > 0 {
 			ms := s.FirstFrame.Milliseconds()

@@ -33,11 +33,24 @@ type Start struct {
 	Listing time.Duration
 	Link    time.Duration
 	Probe   time.Duration
+	// Delivery and Reason are how the stream is sent and why the planner chose
+	// that: as it is, repackaged or transcoded.
+	Delivery string
+	Reason   string
+	// Steps are the stages of Server in order, without the ones that took no
+	// noticeable time. A stage and its own parts are both listed.
+	Steps []Step
 	// Prepared marks a start that needed no listing and no probe.
 	Prepared bool
 	// FirstFrame is the client's own measurement from pressing Play to the
 	// first picture; zero until it reports.
 	FirstFrame time.Duration
+}
+
+// Step is one stage of a start, by its name in the server log.
+type Step struct {
+	Name string
+	Took time.Duration
 }
 
 // Store is safe for concurrent use.

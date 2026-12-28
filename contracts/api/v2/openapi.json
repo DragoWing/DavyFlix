@@ -8543,6 +8543,17 @@
           "content_id": {
             "type": "string"
           },
+          "decision_reason": {
+            "description": "Why the server chose that delivery",
+            "type": "string"
+          },
+          "delivery": {
+            "description": "How the stream is sent: as it is, repackaged or transcoded",
+            "examples": [
+              "original_http"
+            ],
+            "type": "string"
+          },
           "first_frame_ms": {
             "description": "From pressing Play to the first picture, measured by the client; absent until it reports",
             "format": "int64",
@@ -8589,6 +8600,13 @@
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
           },
+          "steps": {
+            "description": "The stages of server_ms that took noticeable time, in order. A stage and its own parts are both listed",
+            "items": {
+              "$ref": "#/components/schemas/AdminDavyFlixStartStep"
+            },
+            "type": "array"
+          },
           "title": {
             "examples": [
               "American Horror Story S01E03"
@@ -8617,7 +8635,8 @@
           "server_ms",
           "listing_ms",
           "link_ms",
-          "probe_ms"
+          "probe_ms",
+          "steps"
         ],
         "type": "object"
       },
@@ -8633,6 +8652,26 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "AdminDavyFlixStartStep": {
+        "additionalProperties": false,
+        "properties": {
+          "ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "examples": [
+              "transport_readiness"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ms"
         ],
         "type": "object"
       },

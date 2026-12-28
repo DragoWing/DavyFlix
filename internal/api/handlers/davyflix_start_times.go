@@ -30,14 +30,15 @@ func (t *virtualResolveTrace) davyflixTraceStart(ctx context.Context, file *mode
 
 // davyflixRecordStart stores a finished start and names its title afterwards,
 // so the lookup costs the viewer nothing.
-func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, plan *playback.PlanV3, took time.Duration) {
+func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, plan *playback.PlanV3, timings *playbackStartTimingsV3) {
 	start, ok := trace.Finish()
 	if !ok || attemptID == "" {
 		return
 	}
 	start.AttemptID = attemptID
 	start.At = time.Now()
-	start.Server = took
+	start.Server = time.Since(timings.started)
+	start.Steps = davyflixStartSteps(timings.attrs)
 	start.Client = strings.TrimSpace(r.Header.Get("X-Silo-Client"))
 	if claims := apimw.GetClaims(r.Context()); claims != nil {
 		start.UserID = claims.UserID
@@ -49,6 +50,7 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 	fileID := 0
 	if plan != nil {
 		fileID = plan.EffectiveMediaFileID
+		start.Delivery, start.Reason = string(plan.Delivery), plan.DecisionReason
 	}
 	if names.items == nil {
 		davyflixstarts.Default.Add(start)
@@ -65,6 +67,23 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 		}
 		davyflixstarts.Default.Add(start)
 	}()
+}
+
+// davyflixStepMin leaves out the stages that say nothing about a slow start.
+const davyflixStepMin = 100 * time.Millisecond
+
+// davyflixStartSteps reads the stages from the attributes of the start's timing
+// line in the log ("planning_ms", 12).
+func davyflixStartSteps(attrs []any) []davyflixstarts.Step {
+	var steps []davyflixstarts.Step
+	for i := 0; i+1 < len(attrs); i += 2 {
+		name, _ := attrs[i].(string)
+		ms, _ := attrs[i+1].(int64)
+		if took := time.Duration(ms) * time.Millisecond; took >= davyflixStepMin {
+			steps = append(steps, davyflixstarts.Step{Name: strings.TrimSuffix(name, "_ms"), Took: took})
+		}
+	}
+	return steps
 }
 
 // davyflixVersionName is the release a file holds, on one line. A provider may

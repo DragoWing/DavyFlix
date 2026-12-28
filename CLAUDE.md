@@ -245,6 +245,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de provider voor het vervolg en stuurt hij pas iets als die antwoordt, zodat een geweigerde stream nog door een andere
   vervangen kan worden (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 96 MB; elk gelezen
   byte telt bij de provider, dus maak de stukken niet zomaar groter.
+- Ook een niet klaargezette start haalt het begin en de index op tijdens de controle, niet erna (`DavyFlixWarmForProbe`, haak in de
+  virtuele prober in `internal/api/router.go`): eerst het begin, dan leest ffprobe dat uit het geheugen terwijl de index binnenkomt.
 - Verzin nooit een ETag als de provider er geen geeft. Met een ETag haalt de Android-speler (`ParallelRange`) een film met 4
   verbindingen tegelijk op; weigert de debrid-dienst er een, dan wisselt de server halverwege van stream en blijft de eerste
   start laden (28 december 2026).
@@ -258,7 +260,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - `virtual_library.discover_before_playback` staat daarom standaard aan (upstream uit); een migratie zette hem één keer aan.
   Uitzetten (Admin → Streaming, "Prepare titles before playback") stopt alles.
 - `GET /watch/{id}` wacht niet meer op een zoekopdracht als de versie al gecontroleerd is (was tot 5 seconden).
-- Admin → Insights → Playback, "Starttijd per titel": de laatste starts met titel, afgespeelde versie, de tijd tot het eerste beeld en per stap
+- Admin → Insights → Playback, "Starttijd per titel": de laatste starts met titel, afgespeelde versie, de tijd tot het eerste beeld, hoe
+  hij speelt (Direct play, Remux, Transcode, met de reden) en per stap
   (`internal/davyflixstarts`, in het geheugen; `GET /api/v2/admin/davyflix/start-times`; web `web/src/davyflix/starts/`).
 - `scripts/check-fork-invariants.sh` (check 28) bewaakt de bedrading na een sync.
 

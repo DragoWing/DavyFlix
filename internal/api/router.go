@@ -2162,7 +2162,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 					if relayErr != nil {
 						return probeFile, relayErr
 					}
-					defer release()
+					// DavyFlix: read what the player asks for first along with
+					// the check, instead of after it.
+					warmed := remoteStreamRelay.DavyFlixWarmForProbe(probeCtx, relayURL)
+					defer func() {
+						go func() {
+							<-warmed
+							release()
+						}()
+					}()
 					probed, probeErr := scanner.ProbeVirtualSource(
 						probeCtx,
 						ffprobePath,
