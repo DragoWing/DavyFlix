@@ -273,7 +273,7 @@ func (w *davyflixWarmJoin) writeWarm() error {
 	w.started = true
 	maps.Copy(w.ResponseWriter.Header(), w.warmHeader)
 	w.ResponseWriter.WriteHeader(http.StatusPartialContent)
-	_, err := w.ResponseWriter.Write(w.warm)
+	_, err := w.ResponseWriter.Write(w.warm) //nolint:gosec // G705: film bytes from the provider, sent with its media type.
 	return err
 }
 
