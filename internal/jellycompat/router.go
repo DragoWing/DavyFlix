@@ -134,6 +134,9 @@ func NewRouter(deps Dependencies) chi.Router {
 		sf := sections.NewFetcher(deps.DB)
 		sf.StoreProvider = deps.UserStoreProvider
 		sf.AdminDefaults = deps.AdminDefaults
+		if deps.SettingsRepo != nil {
+			sf.WatchSettings = deps.SettingsRepo // DavyFlix
+		}
 		itemsHandler.sectionsFetcher = sf
 	}
 	itemsHandler.posterPresigner = deps.PosterPresigner

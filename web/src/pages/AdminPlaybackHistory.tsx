@@ -25,13 +25,19 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
-import type { AdminPlaybackHistoryItem } from "@/api/types";
+import type { AdminPlaybackHistoryItem, AdminSession } from "@/api/types";
 import { useT, type Translate } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
 
 import { episodeCode } from "./admin-users/detail/format";
-import { formatDecisionLabel } from "./adminActivityPresentation";
+import { useAdminSessions } from "@/hooks/queries/admin/stats";
+import { mergeLivePlays } from "@/davyflix/history/livePlays";
+import { useHistoryText } from "@/davyflix/history/messages";
+import { SilentPlayerNote } from "@/davyflix/history/SilentPlayerNote";
+import { activityMethodMeta, classifyActivityMethod } from "./adminActivityPresentation";
+import { useLiveAdminSessions } from "./davyflixLiveSessions";
 
+const NO_SESSIONS: AdminSession[] = [];
 const ALL_USERS = "all";
 const ALL_PROFILES = "all";
 const ALL_COMPLETION = "all";
@@ -128,7 +134,20 @@ export default function AdminPlaybackHistory() {
     setSearchParams(new URLSearchParams(), { replace: true });
   }
 
-  const allRows = history.data ?? [];
+  // DavyFlix: a play that is still going is listed live; the server records it
+  // only once it ends.
+  const liveText = useHistoryText();
+  const sessionsQuery = useAdminSessions();
+  const sessions = useLiveAdminSessions(
+    sessionsQuery.data ?? NO_SESSIONS,
+    sessionsQuery.dataUpdatedAt,
+  );
+  const allRows = mergeLivePlays(history.data ?? [], sessions, {
+    userId: selectedUserId,
+    profileId: selectedProfile !== ALL_PROFILES ? selectedProfile : undefined,
+    mediaItemId: selectedMediaItemId || undefined,
+    completed: selectedCompleted,
+  });
   const total = allRows.length;
   const paginatedRows = allRows.slice(page * pageSize, (page + 1) * pageSize);
   const activeMediaItemLabel = allRows[0] ? historyRowLabel(allRows[0], t) : selectedMediaItemId;
@@ -238,11 +257,11 @@ export default function AdminPlaybackHistory() {
         <InfoCard label={t("web.admin.history.stats.visibleRows")} value={String(allRows.length)} />
         <InfoCard
           label={t("web.admin.history.stats.completed")}
-          value={String(allRows.filter((row) => row.completed).length)}
+          value={String(allRows.filter((row) => row.completed && !row.live).length)}
         />
         <InfoCard
           label={t("web.admin.history.stats.partial")}
-          value={String(allRows.filter((row) => !row.completed).length)}
+          value={String(allRows.filter((row) => !row.completed && !row.live).length)}
         />
       </div>
 
@@ -301,7 +320,10 @@ export default function AdminPlaybackHistory() {
                   </TableHeader>
                   <TableBody>
                     {paginatedRows.map((row) => {
-                      const watch = watchTime(row);
+                      const live = row.live;
+                      const watch = live
+                        ? { seconds: live.position_seconds, estimated: false }
+                        : watchTime(row);
                       const { title, detail } = historyRowTitle(row, t);
                       const titleBlock = (
                         <>
@@ -356,7 +378,11 @@ export default function AdminPlaybackHistory() {
                           </TableCell>
                           <TableCell>
                             <Badge variant="secondary">
-                              {formatDecisionLabel(row.play_method)}
+                              {
+                                activityMethodMeta(
+                                  classifyActivityMethod(live ?? historyDelivery(row)),
+                                ).label
+                              }
                             </Badge>
                           </TableCell>
                           <TableCell>
@@ -382,15 +408,24 @@ export default function AdminPlaybackHistory() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant={row.completed ? "default" : "outline"}>
-                              {row.completed
-                                ? t("web.admin.history.row.completed")
-                                : t("web.admin.history.row.partial")}
-                            </Badge>
+                            {live ? (
+                              <div className="space-y-1">
+                                <Badge variant="secondary">
+                                  {liveText(live.is_paused ? "paused" : "playing")}
+                                </Badge>
+                                <SilentPlayerNote session={live} className="text-xs" />
+                              </div>
+                            ) : (
+                              <Badge variant={row.completed ? "default" : "outline"}>
+                                {row.completed
+                                  ? t("web.admin.history.row.completed")
+                                  : t("web.admin.history.row.partial")}
+                              </Badge>
+                            )}
                           </TableCell>
                           <TableCell>
                             <div className="space-y-1">
-                              <div>{formatDateTime(row.ended_at)}</div>
+                              <div>{live ? liveText("now") : formatDateTime(row.ended_at)}</div>
                               <div className="text-muted-foreground text-xs">
                                 {t("web.admin.history.row.started", {
                                   time: formatRelative(row.started_at),
@@ -514,6 +549,16 @@ function InfoCard({ label, value }: { label: string; value: string }) {
       <div className="mt-1 text-2xl font-extrabold tracking-tight">{value}</div>
     </div>
   );
+}
+
+// What was delivered, as the live overview labels it: a repackaged file whose
+// video is copied is not a transcode, though its play method says so.
+function historyDelivery(row: AdminPlaybackHistoryItem) {
+  return {
+    play_method: row.play_method,
+    video_decision: row.video_decision ?? undefined,
+    audio_decision: row.audio_decision ?? undefined,
+  };
 }
 
 // Measured watch time, or for a play recorded before it was measured the

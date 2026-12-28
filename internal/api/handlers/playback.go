@@ -2404,14 +2404,15 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 
 	var durationPtr *float64
 	completed := false
+	watchedSeconds := session.Position
 	if file != nil {
 		duration := h.progressDurationSeconds(ctx, file)
 		durationPtr = &duration
-		if expiry := nativeStopFromContext(ctx).expiry; expiry == nil || expiry.Sequence > 0 {
-			if userstore.IsWatchedPosition(session.Position, duration, h.playbackThresholds(ctx).WithCredits(file.CreditsStart)) {
-				completed = true
-			}
-		}
+		// DavyFlix: a play that reached its end stays completed when the
+		// viewer starts it again or rewinds before leaving.
+		expiry := nativeStopFromContext(ctx).expiry
+		watchedSeconds, completed = historyPlayOutcome(session, duration,
+			h.playbackThresholds(ctx).WithCredits(file.CreditsStart), expiry == nil || expiry.Sequence > 0)
 	}
 
 	entry := &AdminPlaybackHistoryEntry{
@@ -2425,7 +2426,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		PlayMethod:      string(semanticPlayMethod(session)),
 		StartedAt:       session.StartedAt.UTC().Format(time.RFC3339Nano),
 		EndedAt:         time.Now().UTC().Format(time.RFC3339Nano),
-		WatchedSeconds:  session.Position,
+		WatchedSeconds:  watchedSeconds,
 		DurationSeconds: durationPtr,
 		Completed:       completed,
 		ClientIP:        session.ClientIP,

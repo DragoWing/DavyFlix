@@ -99,7 +99,10 @@ type AdminPlaybackHistoryEntry struct {
 //
 // The device, client and stream decisions are filled once: a finalization
 // records any the row lacks, whether or not it advanced the counters, and
-// never replaces one. The end reason is the latest finalization's: one that
+// never replaces one. DavyFlix: a later stretch or merged session that played
+// longer than the whole play before it does replace the play method and stream
+// decisions, so a short transcode at the start does not label a film that
+// played directly. The end reason is the latest finalization's: one that
 // ended no earlier than the finalization that recorded the current reason
 // replaces it, and one without a reason leaves it. That order is kept apart
 // from ended_at, which only moves when a finalization gets further.
@@ -142,6 +145,10 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 	// ended, so it watched a different stretch of the play.
 	const laterStretch = `(EXCLUDED.measured AND admin_playback_history.measured
 		AND EXCLUDED.measured_since > admin_playback_history.measured_until)`
+	// longerStretch: this session is another stretch of the play and played
+	// more than everything before it, so its delivery describes the play.
+	const longerStretch = `(EXCLUDED.measured AND ($1 <> admin_playback_history.session_id OR ` + laterStretch + `)
+		AND EXCLUDED.played_seconds > admin_playback_history.played_seconds)`
 	// Repeat loadFileByPreferredID under a lock. If the requested version
 	// disappeared, lock the streamed file instead. A merge either sees
 	// this play or commits first and gives it the new item. Keep the
@@ -174,6 +181,9 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 				THEN COALESCE(EXCLUDED.duration_seconds, admin_playback_history.duration_seconds)
 				ELSE admin_playback_history.duration_seconds END,
 			completed = admin_playback_history.completed OR EXCLUDED.completed,
+			play_method = CASE WHEN `+longerStretch+` THEN EXCLUDED.play_method ELSE admin_playback_history.play_method END,
+			video_decision = CASE WHEN `+longerStretch+` THEN EXCLUDED.video_decision ELSE admin_playback_history.video_decision END,
+			audio_decision = CASE WHEN `+longerStretch+` THEN EXCLUDED.audio_decision ELSE admin_playback_history.audio_decision END,
 			ended_at = GREATEST(admin_playback_history.ended_at, EXCLUDED.ended_at),
 			start_position_seconds = CASE
 				WHEN NOT admin_playback_history.measured THEN EXCLUDED.start_position_seconds

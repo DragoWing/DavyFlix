@@ -161,6 +161,15 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 			userID, ep.id, now.Add(time.Duration(i)*time.Minute))
 	}
 
+	// A title stopped seconds after it started is not something to continue,
+	// whatever wrote the row (DavyFlix).
+	started := prefix + "started-movie"
+	exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', $1, 'matched')`, started)
+	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, now())`, started, library)
+	exec(`INSERT INTO media_files (content_id, media_folder_id, file_path) VALUES ($1, $2, $3)`, started, library, "/"+started+".mkv")
+	exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, 'p1', $2, 12, 6480, $3)`,
+		userID, started, now)
+
 	fetcher := NewFetcher(pool)
 	checkPicks := func(filter catalog.AccessFilter, want ...string) {
 		t.Helper()

@@ -3007,6 +3007,8 @@ export interface AdminSession {
   updated_at: string;
   position_seconds: number;
   is_paused: boolean;
+  /** DavyFlix: seconds since the player last reported, once it stays silent. */
+  silent_seconds?: number;
   has_playback_control?: boolean;
   client_ip?: string;
   /** Server classification used to select the local or remote stream bitrate policy. */
@@ -3589,6 +3591,9 @@ export interface AdminPlaybackHistoryItem {
   completed: boolean;
   /** Measured watch time; null for a play recorded before it was measured. */
   played_seconds: number | null;
+  /** How the video and audio were delivered; null when unknown. */
+  video_decision?: string | null;
+  audio_decision?: string | null;
   series_title: string;
   season_number: number | null;
   episode_number: number | null;
