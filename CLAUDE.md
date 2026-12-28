@@ -467,6 +467,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   spoelen), `WatchPage.tsx` en `usePlaybackSession.ts` (start van een ander scherm).
 - `scripts/check-fork-invariants.sh` (check 26) bewaakt de bedrading na een sync.
 
+## Herobanner niet dubbel in de apps (DavyFlix-afwijking)
+
+- De apps hebben geen herobanner en tonen die rij als gewone rij. Een starterpack maakt een eigen herorij voor een lijst die
+  vaak al als rij op de pagina staat, dus de apps toonden hem twee keer (bijv. "Trending Movies This Week"). Staat dezelfde
+  lijst ook als gewone rij op de pagina, dan krijgen de apps de herorij niet; de website houdt beide.
+- Code: `internal/sections/davyflix_hero_twin.go`, haak in `ForClient`; `TestDavyFlixForClientDropsHeroThatRepeatsARow`
+  bewaakt dit na een sync.
+
 ## Echte seizoensnamen (DavyFlix-afwijking)
 
 - Een echte seizoensnaam (American Horror Story: "Murder House", "Asylum") wint altijd van een genummerde

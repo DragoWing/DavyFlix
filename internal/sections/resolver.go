@@ -223,7 +223,11 @@ func PickHero(rows []ResolvedSection) {
 // web's alone. The input slice is never modified.
 func ForClient(resolved []ResolvedSection, web bool) []ResolvedSection {
 	hero := slices.IndexFunc(resolved, func(s ResolvedSection) bool { return s.Featured })
-	if web || hero < 0 || !resolved[hero].WebOnly {
+	if web || hero < 0 {
+		return resolved
+	}
+	// DavyFlix: a hero that repeats a row of the page is the web's alone too.
+	if !resolved[hero].WebOnly && !davyflixHeroRepeatsRow(resolved, hero) {
 		return resolved
 	}
 	return slices.Delete(slices.Clone(resolved), hero, hero+1)
