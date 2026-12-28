@@ -7,8 +7,8 @@ import type { DavyFlixHolidayId } from "./holidays";
 /**
  * DavyFlix fork: the holiday's light effect, drawn over the pages and menus:
  * six-armed snowflakes falling and turning at Christmas, four-pointed gold
- * stars twinkling over drifting glitter at New Year, bats flapping across
- * over rising embers at Halloween.
+ * stars twinkling over small falling stars at New Year, bats flapping across
+ * over small rising bats at Halloween.
  *
  * Kept cheap on purpose: a few dozen small elements animated with transform
  * and opacity only (composited by the GPU, no layout or paint per frame, no
@@ -48,14 +48,16 @@ function HolidayParticles({ holiday, light }: { holiday: DavyFlixHolidayId; ligh
     >
       {particles.map(({ kind, style }, index) => (
         <span key={index} className="davyflix-holiday-particle" data-kind={kind} style={style}>
-          {kind === "bat" ? <span className="davyflix-holiday-wings" /> : null}
+          {kind === "bat" || kind === "bat-rise" ? (
+            <span className="davyflix-holiday-wings" />
+          ) : null}
         </span>
       ))}
     </div>
   );
 }
 
-type ParticleKind = "snow" | "star" | "glitter" | "bat" | "ember";
+type ParticleKind = "snow" | "star" | "star-fall" | "bat" | "bat-rise";
 
 interface ParticleSpec {
   kind: ParticleKind;
@@ -67,31 +69,30 @@ interface ParticleSpec {
 
 /**
  * What each holiday draws. Christmas: six-armed snowflakes. New Year:
- * four-pointed gold stars that twinkle and turn, with fine gold glitter
+ * four-pointed gold stars that twinkle and turn, with small stars
  * drifting down. Halloween: a few bats flapping across the screen over
- * slow rising embers.
+ * small bats rising slowly. Only the holiday's own figure, no dots.
  */
 const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   christmas: [{ kind: "snow", count: 36, size: [7, 16], duration: [14, 28] }],
   "new-year": [
     { kind: "star", count: 18, size: [10, 20], duration: [3, 7] },
-    { kind: "glitter", count: 16, size: [2, 3.5], duration: [16, 28] },
+    { kind: "star-fall", count: 16, size: [10, 15], duration: [16, 28] },
   ],
   halloween: [
     { kind: "bat", count: 6, size: [26, 42], duration: [16, 26] },
-    { kind: "ember", count: 14, size: [2, 5], duration: [16, 30] },
+    { kind: "bat-rise", count: 14, size: [14, 22], duration: [16, 30] },
   ],
 };
 
 /**
- * The light mode: each holiday's own figure (one cached SVG texture), without
- * glitter, embers or glow. Snowflakes fall without turning, New Year stars
- * twinkle in place, Halloween bats fly across.
+ * The light mode: only the moving layer (one cached SVG texture), without
+ * turning or glow. Snowflakes and New Year stars fall, Halloween bats rise.
  */
 const LIGHT_SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   christmas: [{ kind: "snow", count: 12, size: [8, 14], duration: [16, 28] }],
-  "new-year": [{ kind: "star", count: 12, size: [10, 18], duration: [3, 7] }],
-  halloween: [{ kind: "bat", count: 6, size: [26, 40], duration: [16, 26] }],
+  "new-year": [{ kind: "star-fall", count: 12, size: [11, 18], duration: [16, 28] }],
+  halloween: [{ kind: "bat-rise", count: 12, size: [14, 24], duration: [16, 30] }],
 };
 
 /** A small seeded generator, so the layout is the same on every render. */
