@@ -200,6 +200,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`DavyFlixProbeBeforeStart`, `internal/api/handlers/davyflix_probe_before_start.go`). Upstream gokte na 3 s op wat de
   streamlijst zegt, met H.264/AAC als invulling, waardoor de eerste keer Afspelen een transcode werd en de tweede keer direct
   play. Loopt de controle dan nog, dan krijgt de speler een 503 om het opnieuw te proberen. De upstream-tests draaien zonder.
+- De controle van een virtuele stream leest alleen de sporen. De extra scans van upstream (H.264-parametersets, Dolby Vision-RPU)
+  lazen elk een stuk van de film, tot 30 en 15 s, en een mislukte scan dwong een transcode af. Hun uitslag wordt nooit bewaard,
+  dus alleen de allereerste start had er last van (`ProbeVirtualSource` in `internal/api/router.go`).
 - Lege provider-antwoorden worden nooit gecached (resolver `storeCandidateCache` en de handler), en een
   start negeert de failure-backoff van andere listings (`davyflix_listing_failures.go`).
 - De versielijst toont alleen wat de provider nu aanbiedt: een geslaagde (niet-lege) listing verwijdert elke opgeslagen
@@ -246,7 +249,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Code: `internal/apiv2/davyflix_prepare.go` (wachtrij en triggers) en `internal/api/handlers/davyflix_prepare.go` (probe
   en link). Bedrading: `home.go`, `catalog_items.go`, `media_candidates.go`, `watch.go`, `davyflix_presence.go`,
   `router.go`. De apps lezen details van kaarten vooruit, dus bij hen telt alleen de presence-melding (`item_id`).
-- Grenzen (nooit de hele bibliotheek): 2 tegelijk, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
+- Grenzen (nooit de hele bibliotheek): 2 tegelijk en 1 extra voor een geopende titel, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
   account 15 zoekopdrachten ineens, daarna 3 per minuut (5 gereserveerd voor geopende titels); server 40, daarna 12 per minuut.
 - `virtual_library.discover_before_playback` staat daarom standaard aan (upstream uit); een migratie zette hem één keer aan.
   Uitzetten (Admin → Streaming, "Prepare titles before playback") stopt alles.

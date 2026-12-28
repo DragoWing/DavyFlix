@@ -93,6 +93,10 @@ export function StartTimesCard() {
                       <div className="text-muted-foreground text-xs">
                         {[start.client, dutchAgo(start.started_at)].filter(Boolean).join(" · ")}
                       </div>
+                      {/* A phone has no room for the columns on the right. */}
+                      <div className="text-xs sm:hidden">
+                        {`Server ${seconds(start.server_ms)}: zoeken ${seconds(start.listing_ms)}, link ${seconds(start.link_ms)}, controleren ${seconds(start.probe_ms)}`}
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell className="text-end font-semibold">

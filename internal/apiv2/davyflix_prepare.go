@@ -34,8 +34,8 @@ import (
 // so their detail reads say nothing about intent; their presence reports do.
 //
 // The work is bounded, because every listing is a scrape at the provider and
-// every link a debrid request: two workers, a short queue in which an opened
-// title goes first, one preparation per title and
+// every link a debrid request: two workers and one more for opened titles, a
+// short queue in which an opened title goes first, one preparation per title and
 // profile per davyflixPrepareWindow, and a listing budget per account and per
 // server. It never warms the library at large.
 
@@ -48,8 +48,10 @@ type DavyFlixPrepareService interface {
 }
 
 const (
-	davyflixPrepareWorkers  = 2
-	davyflixPrepareQueueMax = 12
+	davyflixPrepareWorkers = 2
+	// davyflixPrepareOpenedWorkers are extra, for titles the viewer opened.
+	davyflixPrepareOpenedWorkers = 1
+	davyflixPrepareQueueMax      = 12
 	// davyflixPrepareWindow equals the time the stream relay remembers a
 	// download link (remotestream's davyflixRedirectTTL).
 	davyflixPrepareWindow = 20 * time.Minute
@@ -216,7 +218,12 @@ func (d *davyflixPreparer) push(job davyflixPrepareJob, now time.Time) (startWor
 	} else {
 		d.queue = append(d.queue, job)
 	}
-	if d.running >= davyflixPrepareWorkers {
+	// An opened title never waits behind cards somebody only scrolled past.
+	limit := davyflixPrepareWorkers
+	if job.opened {
+		limit += davyflixPrepareOpenedWorkers
+	}
+	if d.running >= limit {
 		return false
 	}
 	d.running++
@@ -227,7 +234,7 @@ func (d *davyflixPreparer) push(job davyflixPrepareJob, now time.Time) (startWor
 func (d *davyflixPreparer) pop() (davyflixPrepareJob, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if len(d.queue) == 0 {
+	if len(d.queue) == 0 || (d.running > davyflixPrepareWorkers && !d.queue[0].opened) {
 		d.running--
 		return davyflixPrepareJob{}, false
 	}

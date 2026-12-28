@@ -2166,12 +2166,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 					probed, probeErr := scanner.ProbeVirtualSource(
 						probeCtx,
 						ffprobePath,
-						deps.Config.Playback.FFmpegPath,
+						// DavyFlix: only read the tracks. Upstream also scans the
+						// opening seconds of an H.264 or Dolby Vision film here, up
+						// to 30 and 15 seconds, and a scan that fails forces a
+						// transcode. Neither verdict is stored, so only the first
+						// start of a title paid for them.
+						"",
 						relayURL,
 						probeFile,
-						func(dvCtx context.Context, input string) bool {
-							return playback.DVRPUStrippable(dvCtx, deps.Config.Playback.FFmpegPath, input)
-						},
+						nil,
 					)
 					// A successful ffprobe through any Stremio manifest proves
 					// the release is streamable. Record it indefinitely so Vio

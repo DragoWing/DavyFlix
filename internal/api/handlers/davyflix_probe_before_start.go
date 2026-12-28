@@ -42,3 +42,12 @@ func (h *PlaybackHandler) davyflixStartProbeBudget(budget time.Duration, startPa
 func (h *PlaybackHandler) davyflixProbeStillRunning(probeErr error, startPath bool) bool {
 	return h.DavyFlixProbeBeforeStart && startPath && errors.Is(probeErr, context.DeadlineExceeded)
 }
+
+// davyflixRetrySoon lets the client ask again after a second: the probe it
+// waited for is still running, and the next attempt joins it.
+func (h *PlaybackHandler) davyflixRetrySoon(err *PlaybackOperationError) *PlaybackOperationError {
+	if h.DavyFlixProbeBeforeStart && err != nil {
+		err.RetryAfter = 1
+	}
+	return err
+}

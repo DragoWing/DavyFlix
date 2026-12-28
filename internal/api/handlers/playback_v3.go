@@ -2842,7 +2842,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 					"resolve_budget_ms", virtualStartResolveBudget.Milliseconds(),
 					"phase_budget_ms", virtualStartPhaseBudget.Milliseconds(),
 					"error", resolveErr)
-				return playback.DecisionResponseV3{}, startBudgetExhaustedOperationErrorV3()
+				return playback.DecisionResponseV3{}, h.davyflixRetrySoon(startBudgetExhaustedOperationErrorV3())
 			}
 			if errors.Is(resolveErr, virtuallibrary.ErrProviderPending) {
 				// The release is still importing after the bounded hold. A
