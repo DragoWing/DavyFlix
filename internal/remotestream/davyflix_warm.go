@@ -7,8 +7,10 @@ package remotestream
 // title, the place to resume from. Each of those used to be a new round trip to
 // the debrid service's CDN after the viewer pressed Play. The preparation of a
 // title (internal/api/handlers/davyflix_prepare.go) reads them beforehand, and
-// the relay then answers those ranges at once and fetches only what follows
-// them, on a request it opens in the same moment.
+// the relay then answers those ranges from memory. For a range that runs on past
+// the prepared part it first opens the provider for the rest, and sends nothing
+// until that answers: a response that already started can no longer turn to
+// another stream when the provider refuses this one.
 
 import (
 	"bytes"
@@ -18,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -50,8 +53,7 @@ const (
 	davyflixWarmMinServe = 64 << 10
 	davyflixWarmTotalMax = 96 << 20
 
-	davyflixETagPrefix = `"dfx-`
-	rangeUnitPrefix    = "bytes="
+	rangeUnitPrefix = "bytes="
 )
 
 var errDavyFlixWarmChanged = errors.New("remote stream changed behind its prepared part")
@@ -148,24 +150,6 @@ func davyflixUpstreamOnly(ctx context.Context) context.Context {
 	return context.WithValue(ctx, davyflixUpstreamOnlyKey{}, true)
 }
 
-// davyflixEnsureETag gives a media response without a strong ETag one made of
-// the file's size. The Android player reads a film in parallel pieces only when
-// it can tell that they belong to the same file; without an ETag it threw its
-// first response away and asked again.
-func davyflixEnsureETag(ctx context.Context, response *http.Response) {
-	if davyflixIsRelayReference(ctx) || isHLSPlaylistResponse(response) ||
-		(response.StatusCode != http.StatusOK && response.StatusCode != http.StatusPartialContent) ||
-		strings.HasPrefix(response.Header.Get(headerETag), `"`) {
-		return
-	}
-	if total := davyflixResponseTotalSize(response); total > 0 {
-		response.Header.Set(headerETag, davyflixETagPrefix+strconv.FormatInt(total, 16)+`"`)
-	}
-}
-
-// davyflixOwnETag reports a condition on an ETag the provider never issued.
-func davyflixOwnETag(value string) bool { return strings.HasPrefix(value, davyflixETagPrefix) }
-
 // davyflixParseRange reads a single byte range. open reports a range without an end.
 func davyflixParseRange(value string, total int64) (start, end int64, open, ok bool) {
 	spec, found := strings.CutPrefix(strings.TrimSpace(value), rangeUnitPrefix)
@@ -224,86 +208,77 @@ func (r *Relay) davyflixServeWarm(w http.ResponseWriter, request *http.Request, 
 	} else if len(data) < davyflixWarmMinServe {
 		return false, nil
 	}
-	for key, values := range file.header {
-		w.Header()[key] = slices.Clone(values)
-	}
-	w.Header().Set(headerAcceptRanges, "bytes")
-	w.Header().Set(headerContentRange, fmt.Sprintf("bytes %d-%d/%d", start, end, file.total))
-	w.Header().Set(headerContentLength, strconv.FormatInt(length, 10))
-	w.WriteHeader(http.StatusPartialContent)
-	slog.InfoContext(ctx, "davyflix: relay served a prepared part", "component", "remotestream",
-		"content_key", contentKey, "range", request.Header.Get("Range"), "bytes", len(data), "complete", int64(len(data)) == length)
+	header := file.header.Clone()
+	header.Set(headerAcceptRanges, "bytes")
+	header.Set(headerContentRange, fmt.Sprintf("bytes %d-%d/%d", start, end, file.total))
+	header.Set(headerContentLength, strconv.FormatInt(length, 10))
 	next := start + int64(len(data))
+	slog.InfoContext(ctx, "davyflix: relay serves a prepared part", "component", "remotestream",
+		"content_key", contentKey, "range", request.Header.Get("Range"), "bytes", len(data), "complete", next > end)
+	joined := &davyflixWarmJoin{ResponseWriter: w, warm: data, warmHeader: header, header: make(http.Header),
+		wantRange: fmt.Sprintf("bytes %d-%d/%d", next, end, file.total)}
 	if next > end {
-		_, err := w.Write(data)
-		return true, err
+		return true, joined.writeWarm()
 	}
 
-	restCtx, cancel := context.WithCancel(davyflixUpstreamOnly(ctx))
-	defer cancel()
-	rest := request.Clone(restCtx)
+	rest := request.Clone(davyflixUpstreamOnly(ctx))
 	rest.Header.Del("If-Range")
 	restEnd := ""
 	if !open {
 		restEnd = strconv.FormatInt(end, 10)
 	}
 	rest.Header.Set("Range", rangeUnitPrefix+strconv.FormatInt(next, 10)+"-"+restEnd)
-	written := make(chan struct{})
-	var writeErr error
-	go func() {
-		defer close(written)
-		if _, writeErr = w.Write(data); writeErr != nil {
-			cancel()
-			return
-		}
-		if flusher, ok := w.(http.Flusher); ok {
-			flusher.Flush()
-		}
-	}()
-	follow := &davyflixWarmFollower{ResponseWriter: w, after: written, header: make(http.Header),
-		wantRange: fmt.Sprintf("bytes %d-%d/%d", next, end, file.total)}
-	err = r.proxyWithClient(follow, rest, source, relayToken, client, extraHeaders)
-	<-written
-	if writeErr != nil {
-		return true, writeErr
+	err = r.proxyWithClient(joined, rest, source, relayToken, client, extraHeaders)
+	if joined.started || ctx.Err() != nil {
+		return true, err
 	}
-	if err != nil && ctx.Err() == nil && !follow.started {
-		// The provider no longer has the rest. The next request takes the normal
-		// route, where the start can still turn to another stream.
-		r.warm.drop(contentKey)
+	r.warm.drop(contentKey)
+	if errors.Is(err, errDavyFlixWarmChanged) {
+		return false, nil // the file is another one now: read it all from the provider
 	}
 	return true, err
 }
 
-// davyflixWarmFollower appends an upstream response to the warm bytes written
-// before it.
-type davyflixWarmFollower struct {
+// davyflixWarmJoin writes the warm bytes before an upstream response that
+// carries on exactly where they end, and refuses any other response.
+type davyflixWarmJoin struct {
 	http.ResponseWriter
-	after     <-chan struct{}
-	header    http.Header
-	wantRange string
-	matches   bool
-	started   bool
+	warm       []byte
+	warmHeader http.Header
+	header     http.Header // of the upstream response
+	wantRange  string
+	matches    bool
+	started    bool
 }
 
-func (w *davyflixWarmFollower) Header() http.Header { return w.header }
+func (w *davyflixWarmJoin) Header() http.Header { return w.header }
 
-func (w *davyflixWarmFollower) WriteHeader(status int) {
+func (w *davyflixWarmJoin) WriteHeader(status int) {
 	w.matches = status == http.StatusPartialContent && w.header.Get(headerContentRange) == w.wantRange
 }
 
-func (w *davyflixWarmFollower) Write(body []byte) (int, error) {
+func (w *davyflixWarmJoin) Write(body []byte) (int, error) {
 	if !w.matches {
 		return 0, errDavyFlixWarmChanged
 	}
-	<-w.after
-	w.started = true
+	if !w.started {
+		if err := w.writeWarm(); err != nil {
+			return 0, err
+		}
+	}
 	return w.ResponseWriter.Write(body)
 }
 
-func (w *davyflixWarmFollower) Flush() {
-	<-w.after
-	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+func (w *davyflixWarmJoin) writeWarm() error {
+	w.started = true
+	maps.Copy(w.ResponseWriter.Header(), w.warmHeader)
+	w.ResponseWriter.WriteHeader(http.StatusPartialContent)
+	_, err := w.ResponseWriter.Write(w.warm)
+	return err
+}
+
+func (w *davyflixWarmJoin) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok && w.started {
 		flusher.Flush()
 	}
 }

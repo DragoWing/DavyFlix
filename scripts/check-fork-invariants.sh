@@ -424,7 +424,6 @@ if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
   && grep -q 'reg.watchVersionReady(' internal/apiv2/watch.go \
   && grep -q 'RemoteStreamRelay.DavyFlixWarm(' internal/api/handlers/davyflix_prepare.go \
   && grep -q 'r.davyflixServeWarm(' internal/remotestream/relay.go \
-  && grep -q 'davyflixEnsureETag(' internal/remotestream/relay.go \
   && grep -q 'useReportOpenedVersion(' web/src/pages/ItemDetail/MovieContent.tsx \
   && grep -q 'useReportOpenedVersion(' web/src/pages/ItemDetail/EpisodeContent.tsx \
   && grep -q 'davyflixRecordStart(' internal/api/handlers/playback_v3.go \

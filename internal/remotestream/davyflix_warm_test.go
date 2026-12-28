@@ -101,16 +101,13 @@ func (c *davyflixCDN) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 }
 
 // davyflixGet reads a relay URL. complete is false for a response cut short.
-func davyflixGet(t *testing.T, rawURL, byteRange, ifRange string) (got relayFetch, complete bool) {
+func davyflixGet(t *testing.T, rawURL, byteRange string) (got relayFetch, complete bool) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Range", byteRange)
-	if ifRange != "" {
-		req.Header.Set("If-Range", ifRange)
-	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +140,6 @@ func TestDavyFlixWarmStart(t *testing.T) {
 	}
 
 	size := int64(len(film))
-	tag := ""
 	for _, tc := range []struct {
 		name, byteRange string
 		start, end      int64
@@ -156,7 +152,7 @@ func TestDavyFlixWarmStart(t *testing.T) {
 		{"whole film", "bytes=1000-", 1000, size, "bytes=4194304-"},
 		{"not prepared", "bytes=5000000-5000999", 5000000, 5001000, "bytes=5000000-5000999"},
 	} {
-		res, complete := davyflixGet(t, relayURL, tc.byteRange, tag)
+		res, complete := davyflixGet(t, relayURL, tc.byteRange)
 		if !complete || res.status != http.StatusPartialContent {
 			t.Fatalf("%s: status %d, complete %v", tc.name, res.status, complete)
 		}
@@ -169,18 +165,17 @@ func TestDavyFlixWarmStart(t *testing.T) {
 		if got := strings.Join(provider.requests(), " "); got != tc.upstream {
 			t.Fatalf("%s: provider asked for %q, want %q", tc.name, got, tc.upstream)
 		}
-		// Every response names the same file, also one straight from the provider.
-		if got := res.header.Get("ETag"); !strings.HasPrefix(got, `"`) || (tag != "" && got != tag) {
-			t.Fatalf("%s: ETag %q, want %q", tc.name, got, tag)
+		// The provider sent no ETag, so none may be made up: it would let the
+		// Android player open several connections for one film, which debrid
+		// services refuse.
+		if got := res.header.Get("ETag"); got != "" {
+			t.Fatalf("%s: ETag %q", tc.name, got)
 		}
-		tag = res.header.Get("ETag")
 	}
 
 	provider.dropFilm()
-	if res, complete := davyflixGet(t, relayURL, "bytes=0-", ""); complete {
-		t.Fatalf("a cut film read as complete (%d bytes)", len(res.body))
-	}
-	if res, _ := davyflixGet(t, relayURL, "bytes=0-", ""); res.status != http.StatusBadGateway {
+	// Nothing was sent yet, so the start can still turn to another stream.
+	if res, _ := davyflixGet(t, relayURL, "bytes=0-"); res.status != http.StatusBadGateway {
 		t.Fatalf("status %d after the provider dropped the film, want 502", res.status)
 	}
 	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err == nil {

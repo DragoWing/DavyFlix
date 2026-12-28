@@ -1351,7 +1351,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return errors.New("prepare remote stream request")
 	}
 	for _, header := range []string{"Range", "If-Range", "If-Modified-Since", "If-None-Match", "If-Match", "If-Unmodified-Since", headerAccept, headerUserAgent} {
-		if value := request.Header.Get(header); value != "" && !davyflixOwnETag(value) {
+		if value := request.Header.Get(header); value != "" {
 			upstream.Header.Set(header, value)
 		}
 	}
@@ -1539,9 +1539,6 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return errProviderErrorVideo
 	}
 	r.davyflixRememberRedirect(source, response)
-	if contentKey != "" {
-		davyflixEnsureETag(request.Context(), response) // DavyFlix
-	}
 	if isDASHManifestResponse(response, nil) {
 		return errors.New("remote DASH manifests are not supported")
 	}
