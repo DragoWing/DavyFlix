@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/davyflixpresence"
@@ -28,6 +29,7 @@ type DavyFlixPresenceReport struct {
 	Title          string `json:"title,omitempty" maxLength:"300" doc:"Title of the item, person, channel or search the status is about" example:"American Horror Story"`
 	Path           string `json:"path,omitempty" maxLength:"500" doc:"Client route, for diagnostics" example:"/item/abc"`
 	ItemID         string `json:"item_id,omitempty" maxLength:"200" doc:"Content id the status is about: the opened or playing title, or the card the focus rests on. The server prepares it for playback" example:"tmdb-tv-1413"`
+	FileID         ID     `json:"file_id,omitempty" doc:"The version Play would open on the opened title, or on the next episode of an opened series. The server prepares that version; without it the last played or default one" example:"5123"`
 	DeviceID       string `json:"device_id,omitempty" maxLength:"128" doc:"Stable device identifier; falls back to X-Silo-Device-Id, then the login session" example:"8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50"`
 	DeviceName     string `json:"device_name,omitempty" maxLength:"200" doc:"Device name; falls back to X-Silo-Device-Name" example:"SHIELD Android TV"`
 	DevicePlatform string `json:"device_platform,omitempty" maxLength:"80" doc:"Platform; falls back to X-Silo-Device-Platform" example:"Android TV"`
@@ -149,7 +151,11 @@ func (reg *Registry) reportDavyFlixPresence(ctx context.Context, in *DavyFlixPre
 		Path:           body.Path,
 		ItemID:         body.ItemID,
 	})
-	reg.prepareFromPresence(ctx, claims.UserID, deviceID, body.Activity, body.ItemID)
+	fileID, err := strconv.Atoi(string(body.FileID))
+	if err != nil || fileID < 0 {
+		fileID = 0
+	}
+	reg.prepareFromPresence(ctx, claims.UserID, deviceID, body.Activity, body.ItemID, fileID)
 	return nil, nil
 }
 

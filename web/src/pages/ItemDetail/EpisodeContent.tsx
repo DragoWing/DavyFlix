@@ -57,6 +57,7 @@ import {
 } from "@/lib/permissions";
 import { isEpisodeUnwatched } from "@/lib/episodeSpoilers";
 import { buildItemHref } from "@/lib/mediaNavigation";
+import { useReportOpenedVersion } from "@/davyflix/presence/presenceStore";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useQualityPreference } from "@/hooks/queries/qualityPreference";
 import {
@@ -250,6 +251,8 @@ export default function EpisodeContent({
     [defaultSelectedVersion, explicitPickFileId, persistedSelectedFileId, versionsWithPlayability],
   );
   const selectedVersion = versionSelection.version;
+  // DavyFlix: the server prepares this version before Play.
+  useReportOpenedVersion(item.content_id, selectedVersion?.file_id);
   const versionFallback = versionSelection.fallback;
   // A row the page did not keep must not keep naming itself to the detail read;
   // only a row the catalog still carries and the viewer asked for is a

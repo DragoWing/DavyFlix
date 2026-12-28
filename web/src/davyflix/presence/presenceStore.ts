@@ -29,6 +29,41 @@ export function usePresenceWatchingState(): PresenceWatching | null {
   );
 }
 
+let opened: { itemId: string; fileId: number } | null = null;
+
+/** The version Play opens on the detail page of this title, if that page says. */
+export function openedVersion(itemId: string | undefined): number | undefined {
+  return opened !== null && opened.itemId === itemId ? opened.fileId : undefined;
+}
+
+/**
+ * Reports which version Play opens on a detail page, so the server prepares
+ * that one (CLAUDE.md, "Titels vooraf klaarzetten").
+ */
+export function useReportOpenedVersion(itemId: string, fileId: number | undefined) {
+  useEffect(() => {
+    if (fileId === undefined) return;
+    const mine = { itemId, fileId };
+    opened = mine;
+    emit();
+    return () => {
+      if (opened === mine) opened = null;
+    };
+  }, [itemId, fileId]);
+}
+
+/** The opened version as state, so a change is reported at once. */
+export function useOpenedVersionKey(): string {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => (opened === null ? "" : `${opened.itemId}|${opened.fileId}`),
+    () => "",
+  );
+}
+
 /** Reports what this player plays while it is mounted. */
 export function useReportWatching(watching: PresenceWatching | null) {
   const title = watching?.title ?? "";

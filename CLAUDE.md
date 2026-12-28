@@ -225,6 +225,18 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de debrid-link al vóór Afspelen: de eerste 3 kaarten van Verder kijken / Next Up bij elke startschermlezing, de geopende
   titel (bij een serie de volgende aflevering), de kaart waar op TV de focus op rust, en na 3 minuten kijken de volgende
   aflevering. Een titel die al gecontroleerd is, krijgt alleen zijn link opnieuw (1 byte via de relay).
+- Klaargezet wordt de versie die Afspelen echt opent: die de client meldt (`file_id` in de presence-melding van een
+  geopende titel), anders de laatst gespeelde, anders de standaardversie.
+- De relay leest daarna ook wat een start als eerste nodig heeft en bewaart het 25 minuten in het geheugen: de eerste 4 MB,
+  de index aan het eind (Matroska Cues of MP4 moov, hooguit 6 MB) en 4 MB vanaf het hervatpunt (met en zonder de 7 s die de apps
+  teruggaan). Zo'n verzoek krijgt direct antwoord; wat erna komt haalt de relay tegelijk bij de provider op
+  (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 96 MB; elk gelezen byte telt bij de
+  provider, dus maak de stukken niet zomaar groter. Levert de provider het vervolg niet, dan vervalt het bewaarde stuk en kan
+  de start een andere stream kiezen.
+- Geeft de provider geen (sterke) ETag, dan zet de relay er een op basis van de bestandsgrootte: zonder ETag gooide de
+  Android-speler (`ParallelRange`) zijn eerste antwoord weg en vroeg hij alles opnieuw.
+- Een stream gaat bewust altijd via de server, nooit met een 302 naar de debrid-dienst (keuze van Davy, 28 december 2026):
+  Real-Debrid kan een account blokkeren dat vanaf meer IP-adressen tegelijk kijkt.
 - Code: `internal/apiv2/davyflix_prepare.go` (wachtrij en triggers) en `internal/api/handlers/davyflix_prepare.go` (probe
   en link). Bedrading: `home.go`, `catalog_items.go`, `media_candidates.go`, `watch.go`, `davyflix_presence.go`,
   `router.go`. De apps lezen details van kaarten vooruit, dus bij hen telt alleen de presence-melding (`item_id`).

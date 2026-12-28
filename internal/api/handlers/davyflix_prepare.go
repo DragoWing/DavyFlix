@@ -3,9 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -30,9 +28,9 @@ const davyflixProbeWaitTurn = time.Second
 
 const davyflixPrepareTrigger = "davyflix:prepare"
 
-// davyflixOpenLinkTimeout bounds the one-byte read that makes the provider
-// produce its download link.
-const davyflixOpenLinkTimeout = 30 * time.Second
+// davyflixOpenLinkTimeout bounds opening a download link and reading the parts
+// a start needs.
+const davyflixOpenLinkTimeout = 45 * time.Second
 
 // errDavyFlixLinkRefused reports a provider that answered with an error, or
 // with an error video, instead of the prepared release.
@@ -100,9 +98,10 @@ func (h *PlaybackHandler) davyflixRunProbe(ctx context.Context, contentID string
 }
 
 // DavyFlixOpenDefaultLink makes the provider produce the download link of the
-// title's probed default version, by reading one byte through the stream
-// relay. The relay remembers that link, so the start and its seeks go straight
-// to it. An error means the provider no longer serves this release.
+// title's probed version and reads the parts a start needs (the head, the index
+// and the place to resume) into the stream relay. The start and its seeks then
+// go straight to that link, and its first reads need no provider at all. An
+// error means the provider no longer serves this release.
 func (h *PlaybackHandler) DavyFlixOpenDefaultLink(ctx context.Context, contentID string, filter catalog.AccessFilter) error {
 	row := h.davyflixDefaultRow(ctx, contentID, filter)
 	if row == nil || h.RemoteStreamRelay == nil {
@@ -127,25 +126,40 @@ func (h *PlaybackHandler) DavyFlixOpenDefaultLink(ctx context.Context, contentID
 		return err
 	}
 	defer release()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, relayURL, nil)
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Range", "bytes=0-0")
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
+	if err := h.RemoteStreamRelay.DavyFlixWarm(ctx, relayURL, h.davyflixResumeStarts(ctx, contentID, filter)); err != nil {
 		slog.DebugContext(ctx, "davyflix: prepared link could not be opened", "component", "api",
 			contentIDKey, contentID, "error", logredact.SanitizeURLError(err))
 		return errDavyFlixLinkRefused
 	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusPartialContent {
-		return errDavyFlixLinkRefused
-	}
-	if _, err := io.CopyN(io.Discard, response.Body, 1); err != nil {
-		return errDavyFlixLinkRefused
-	}
 	return nil
+}
+
+// davyflixResumeRewind is how far before the resume point the apps start
+// (DefaultResumeRewindSeconds), for positions from davyflixResumeRewindFrom on.
+const (
+	davyflixResumeRewind     = 7
+	davyflixResumeRewindFrom = 30
+)
+
+// davyflixResumeStarts are the positions, in seconds, a resumed start may open:
+// the apps go back a few seconds, the website does not.
+func (h *PlaybackHandler) davyflixResumeStarts(ctx context.Context, contentID string, filter catalog.AccessFilter) []float64 {
+	if h.StoreProvider == nil || filter.UserID == 0 || filter.ProfileID == "" {
+		return nil
+	}
+	store, err := h.StoreProvider.ForUser(ctx, filter.UserID)
+	if err != nil {
+		return nil
+	}
+	progress, err := store.GetProgress(ctx, filter.ProfileID, contentID)
+	if err != nil || progress == nil || progress.Completed || progress.PositionSeconds <= 0 {
+		return nil
+	}
+	at := progress.PositionSeconds
+	if at < davyflixResumeRewindFrom {
+		return []float64{at}
+	}
+	return []float64{at - davyflixResumeRewind, at}
 }
 
 // davyflixDefaultRow reads the version a neutral start plays, or nil when the
