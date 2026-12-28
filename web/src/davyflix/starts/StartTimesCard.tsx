@@ -62,6 +62,22 @@ function versionSearch(search: NonNullable<Start["version_search"]>): string {
   return `Andere versies: ${search.listed}, waarvan ${search.eligible} even goed en ${search.opened} geprobeerd`;
 }
 
+type CheckedVersion = NonNullable<Start["version_search"]>["checked"][number];
+
+const CHECK_RESULT: Record<CheckedVersion["result"], string> = {
+  plays: "speelt zonder omzetten",
+  converts: "moet ook worden omgezet",
+  unplayable: "speelt niet op dit apparaat",
+  lacks_subtitle: "mist de gekozen ondertitel",
+  worse: "andere audiotaal of resolutie",
+  unavailable: "niet te openen",
+};
+
+function checkedVersion(version: CheckedVersion): string {
+  const name = [version.video, gigabytes(version.size_bytes)].filter(Boolean).join(", ");
+  return `${name || "Onbekend"}: ${CHECK_RESULT[version.result]}${version.detail ? ` (${version.detail})` : ""}`;
+}
+
 function steps(start: Start): string {
   return start.steps
     .map((step) => `${STEPS[step.name] ?? step.name} ${seconds(step.ms)}`)
@@ -162,7 +178,14 @@ export function StartTimesCard() {
                       </div>
                       <div className="text-xs">{delivery(start)}</div>
                       {start.version_search ? (
-                        <div className="text-xs">{versionSearch(start.version_search)}</div>
+                        <div className="text-xs">
+                          {versionSearch(start.version_search)}
+                          <ul className="text-muted-foreground">
+                            {start.version_search.checked.map((version, i) => (
+                              <li key={i}>{checkedVersion(version)}</li>
+                            ))}
+                          </ul>
+                        </div>
                       ) : null}
                       {/* A phone has no room for the columns on the right. */}
                       <div className="text-xs sm:hidden">

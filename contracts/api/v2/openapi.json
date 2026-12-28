@@ -8402,6 +8402,42 @@
         ],
         "type": "object"
       },
+      "AdminDavyFlixCheckedVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "The reason behind the result",
+            "type": "string"
+          },
+          "result": {
+            "description": "worse means another resolution or audio language",
+            "enum": [
+              "plays",
+              "converts",
+              "unplayable",
+              "lacks_subtitle",
+              "worse",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "video": {
+            "description": "The codec and dynamic range; absent when they were not read",
+            "examples": [
+              "hevc, hdr10"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
       "AdminDavyFlixPresence": {
         "additionalProperties": false,
         "properties": {
@@ -8729,6 +8765,13 @@
       "AdminDavyFlixVersionSearch": {
         "additionalProperties": false,
         "properties": {
+          "checked": {
+            "description": "The considered versions, with what came of each",
+            "items": {
+              "$ref": "#/components/schemas/AdminDavyFlixCheckedVersion"
+            },
+            "type": "array"
+          },
           "eligible": {
             "description": "Those of the same resolution and audio language",
             "format": "int64",
@@ -8753,7 +8796,8 @@
           "picked",
           "listed",
           "eligible",
-          "opened"
+          "opened",
+          "checked"
         ],
         "type": "object"
       },

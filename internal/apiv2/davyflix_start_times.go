@@ -46,6 +46,16 @@ type AdminDavyFlixVersionSearch struct {
 	Listed   int  `json:"listed" doc:"The other versions of the title"`
 	Eligible int  `json:"eligible" doc:"Those of the same resolution and audio language"`
 	Opened   int  `json:"opened" doc:"Those that were opened to check them"`
+
+	Checked []AdminDavyFlixCheckedVersion `json:"checked" nullable:"false" doc:"The considered versions, with what came of each"`
+}
+
+// AdminDavyFlixCheckedVersion is another version and what came of it.
+type AdminDavyFlixCheckedVersion struct {
+	Video     string `json:"video,omitempty" example:"hevc, hdr10" doc:"The codec and dynamic range; absent when they were not read"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
+	Result    string `json:"result" enum:"plays,converts,unplayable,lacks_subtitle,worse,unavailable" doc:"worse means another resolution or audio language"`
+	Detail    string `json:"detail,omitempty" doc:"The reason behind the result"`
 }
 
 // AdminDavyFlixStartStep is one stage of a start.
@@ -97,6 +107,12 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 		if s.Search != nil {
 			item.VersionSearch = &AdminDavyFlixVersionSearch{
 				Picked: s.Search.Picked, Listed: s.Search.Listed, Eligible: s.Search.Eligible, Opened: s.Search.Opened,
+				Checked: make([]AdminDavyFlixCheckedVersion, 0, len(s.Search.Checked)),
+			}
+			for _, version := range s.Search.Checked {
+				item.VersionSearch.Checked = append(item.VersionSearch.Checked, AdminDavyFlixCheckedVersion{
+					Video: version.Video, SizeBytes: version.Size, Result: string(version.Result), Detail: version.Detail,
+				})
 			}
 		}
 		for _, step := range s.Steps {

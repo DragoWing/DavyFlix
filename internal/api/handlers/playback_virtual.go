@@ -3130,6 +3130,10 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 		fingerprint = deviceCaps.Fingerprint()
 	}
 	stickyKey := bestResultCacheKey(file.ContentID, virtualPlaybackNeutralKey(file.FilePath), file.VirtualOwnerInstallationID, fingerprint)
+	onlyThisVersion := davyflixOnlyThisVersion(r.Context()) // DavyFlix (davyflix_direct_version.go)
+	if onlyThisVersion {
+		stickyKey = ""
+	}
 	pinnedURI := h.peekVirtualSticky(stickyKey)
 	// The durable-resume gate below reads the provider's release verdict, and
 	// those native statuses are not persisted with the provider snapshot. Force
@@ -3467,6 +3471,9 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	}
 	if len(candidates) > maxAttempts {
 		candidates = candidates[:maxAttempts]
+	}
+	if onlyThisVersion && len(candidates) > 1 {
+		candidates = candidates[:1] // DavyFlix
 	}
 	trace.candidates = len(candidates)
 	// The attempt loop, its probes, its retries and the stale-source fallback
@@ -4040,7 +4047,7 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 		// row replacement, result-id rotation, and restart before deciding to
 		// probe again. This preserves verified audio/subtitle tracks.
 		h.applyVirtualReleaseEvidence(attemptCtx, &transient, cand)
-		probeAllowed := h.virtualCandidateProbeAffordable(attemptCtx, cand.URI, oid, i == 0 && !options.startPathProbe)
+		probeAllowed := h.virtualCandidateProbeAffordable(attemptCtx, cand.URI, oid, i == 0 && (!options.startPathProbe || onlyThisVersion)) // DavyFlix: onlyThisVersion
 		substituteNeedsVerification := false
 		if !probeAllowed && (options.startPathProbe || !sameVirtualReleaseIdentity(file.FilePath, cand.URI)) &&
 			!h.virtualReleaseSignalKnown(attemptCtx, cand.URI, oid) &&
@@ -4899,6 +4906,9 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	}
 	if attemptErr == nil {
 		attemptErr = errors.New("virtual playback provider returned no usable stream")
+	}
+	if onlyThisVersion {
+		return resolvedVirtualPlaybackSource{}, attemptErr // DavyFlix
 	}
 	// When the primary resolution fails — commonly because a previously
 	// persisted "result=" candidate has rotated or expired at the provider —

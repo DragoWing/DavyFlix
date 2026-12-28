@@ -18403,6 +18403,22 @@ export interface components {
       /** Format: int64 */
       sync_runs_24h: number;
     };
+    AdminDavyFlixCheckedVersion: {
+      /** @description The reason behind the result */
+      detail?: string;
+      /**
+       * @description worse means another resolution or audio language
+       * @enum {string}
+       */
+      result: "plays" | "converts" | "unplayable" | "lacks_subtitle" | "worse" | "unavailable";
+      /** Format: int64 */
+      size_bytes?: number;
+      /**
+       * @description The codec and dynamic range; absent when they were not read
+       * @example hevc, hdr10
+       */
+      video?: string;
+    };
     AdminDavyFlixPresence: {
       /** @enum {string} */
       activity:
@@ -18561,6 +18577,8 @@ export interface components {
       name: string;
     };
     AdminDavyFlixVersionSearch: {
+      /** @description The considered versions, with what came of each */
+      checked: components["schemas"]["AdminDavyFlixCheckedVersion"][];
       /**
        * Format: int64
        * @description Those of the same resolution and audio language

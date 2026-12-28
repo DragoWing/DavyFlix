@@ -69,7 +69,31 @@ type VersionSearch struct {
 	// Listed counts the other versions, Eligible those of the same resolution
 	// and audio language, and Opened the ones that were opened to check them.
 	Listed, Eligible, Opened int
+	// Checked are the versions that were considered, with what came of each.
+	Checked []CheckedVersion
 }
+
+// CheckedVersion is another version and what came of it.
+type CheckedVersion struct {
+	// Video is the picture, as in Start.Video; empty when it was not read.
+	Video  string
+	Size   int64
+	Result VersionResult
+	// Detail is the planner's reason, or why the version could not be read.
+	Detail string
+}
+
+// VersionResult says whether another version could replace the default one.
+type VersionResult string
+
+const (
+	VersionPlays         VersionResult = "plays"
+	VersionConverts      VersionResult = "converts"
+	VersionUnplayable    VersionResult = "unplayable"
+	VersionLacksSubtitle VersionResult = "lacks_subtitle"
+	VersionWorse         VersionResult = "worse" // resolution or audio language
+	VersionUnavailable   VersionResult = "unavailable"
+)
 
 // Step is one stage of a start, by its name in the server log.
 type Step struct {

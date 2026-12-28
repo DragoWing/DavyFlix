@@ -2,8 +2,12 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,16 +43,26 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 		name     string
 		versions []*models.MediaFile
 		picked   bool
-		want     int
+		// unchecked versions have no known tracks; reading them finds the real ones.
+		unchecked bool
+		want      int
 	}{
 		{name: "same resolution plays directly", versions: []*models.MediaFile{source, hevc, small, direct}, want: direct.ID},
+		{name: "found by reading unchecked versions", versions: []*models.MediaFile{source, hevc, direct}, unchecked: true, want: direct.ID},
 		{name: "only a lower resolution plays directly", versions: []*models.MediaFile{source, hevc, small}, want: source.ID},
 		{name: "viewer picked the version", versions: []*models.MediaFile{source, direct}, picked: true, want: source.ID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			byURI := map[string]*models.MediaFile{}
-			for _, file := range tc.versions {
+			byURI, listed := map[string]*models.MediaFile{}, map[string]*models.MediaFile{}
+			versions := slices.Clone(tc.versions)
+			for i, file := range versions {
 				byURI[file.FilePath] = file
+				if tc.unchecked && file != source {
+					bare := *file
+					bare.CodecVideo, bare.CodecAudio, bare.VideoTracks, bare.AudioTracks, bare.ProbeUpdatedAt = "", "", nil, nil, nil
+					versions[i] = &bare
+				}
+				listed[file.FilePath] = versions[i]
 			}
 			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 			h.DavyFlixProbeBeforeStart = true
@@ -56,15 +70,23 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 				{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
 				{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
 			}))
-			h.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: tc.versions}}
-			h.VirtualFileLookup = func(_ context.Context, uri string) (*models.MediaFile, error) { return byURI[uri], nil }
+			h.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: versions}}
+			h.VirtualFileLookup = func(_ context.Context, uri string) (*models.MediaFile, error) { return listed[uri], nil }
 			h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(_ context.Context, uri string, _ int, _ int, _ string, _ bool, _ []string, _ string) (ResolvedVirtualMedia, error) {
-				return ResolvedVirtualMedia{URL: "https://93.184.216.34/stream", URI: uri, OwnerID: 5}, nil
+				return ResolvedVirtualMedia{URL: "https://93.184.216.34/stream?" + strconv.Itoa(byURI[uri].ID), URI: uri, OwnerID: 5}, nil
 			})
 			h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 				return "https://93.184.216.34/stream", nil
 			})
-			h.VirtualPlaybackSourceProber = func(_ context.Context, _ string, file *models.MediaFile) (*models.MediaFile, error) { return file, nil }
+			h.VirtualPlaybackSourceProber = func(_ context.Context, url string, _ *models.MediaFile) (*models.MediaFile, error) {
+				for _, file := range byURI {
+					if strings.HasSuffix(url, "?"+strconv.Itoa(file.ID)) {
+						read := *file
+						return &read, nil
+					}
+				}
+				return nil, errors.New("unknown stream")
+			}
 
 			start := v3HandlerStartRequest()
 			start.QualityPreference = "auto"
@@ -82,6 +104,9 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 			}
 			settings := playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}
 			r := httptest.NewRequest(http.MethodPost, "/api/v2/playback/start", nil)
+			// The default version has used the start's one check.
+			r = r.WithContext(withVirtualPlayProbeBudget(r.Context()))
+			claimVirtualPlayProbeBudget(r.Context())
 			planned, _ := h.planStartV3(r, start, source, source, source, 0, settings, nil, "profile-1", ProbeProvenanceVerified)
 			if planned.result.PlayMethod != playback.PlayTranscode {
 				t.Fatalf("default version plans %q (%+v), want a transcode", planned.result.PlayMethod, planned.result.Terminal)

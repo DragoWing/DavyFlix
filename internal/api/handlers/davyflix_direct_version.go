@@ -3,16 +3,19 @@ package handlers
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/stream"
@@ -31,12 +34,54 @@ import (
 // audio language. A version the viewer picked is never replaced.
 
 const (
-	// davyflixDirectVersionTries bounds how many versions are opened, and
+	// davyflixDirectVersionTries bounds how many versions are opened,
+	// davyflixDirectVersionAtOnce of them at the same time, and
 	// davyflixDirectVersionBudget how long that may take together. After that
 	// the conversion plays.
-	davyflixDirectVersionTries  = 5
+	davyflixDirectVersionTries  = 6
+	davyflixDirectVersionAtOnce = 3
 	davyflixDirectVersionBudget = 8 * time.Second
 )
+
+type davyflixOnlyThisVersionKey struct{}
+
+// davyflixOnlyThisVersion reports a resolve that checks one version to see
+// whether it may replace another. It reads the tracks of that version and no
+// other. Upstream allows one check per start, which the default version has
+// used by then, and plans every other version on what its listing says; for a
+// listing that names no codec that is never a version the device plays as it
+// is. It also leaves the title's sticky choice alone, because most of the
+// checked versions are not the one that plays.
+func davyflixOnlyThisVersion(ctx context.Context) bool {
+	return ctx.Value(davyflixOnlyThisVersionKey{}) != nil
+}
+
+// davyflixOpenedVersion is a version whose tracks were read.
+type davyflixOpenedVersion struct {
+	file       *models.MediaFile
+	provenance ProbeProvenance
+	err        error
+}
+
+// davyflixOpenVersions reads the tracks of a few versions at the same time.
+func (h *PlaybackHandler) davyflixOpenVersions(ctx context.Context, r *http.Request, versions []*models.MediaFile, profileID string) []davyflixOpenedVersion {
+	opened := make([]davyflixOpenedVersion, len(versions))
+	var wait sync.WaitGroup
+	for i, version := range versions {
+		wait.Go(func() {
+			own := withFreshVirtualPlayProbeBudget(context.WithValue(ctx, davyflixOnlyThisVersionKey{}, true))
+			o := &opened[i]
+			o.file, o.provenance, o.err = h.prepareVirtualAlternateFileV3(r.WithContext(own), version, profileID, true)
+			if o.err == nil && (o.file == nil || o.provenance != ProbeProvenanceVerified) {
+				o.err = errDavyflixVersionUnchecked
+			}
+		})
+	}
+	wait.Wait()
+	return opened
+}
+
+var errDavyflixVersionUnchecked = errors.New("the tracks of this version could not be read")
 
 // davyflixPreferDirectVersion returns a plan for another version when planned
 // would convert the picture only because of the version, else planned.
@@ -61,10 +106,14 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 	ctx, cancel := context.WithTimeout(r.Context(), davyflixDirectVersionBudget)
 	defer cancel()
 
+	// planAs plans file alone and records in the search what came of it.
 	planAs := func(file *models.MediaFile, provenance ProbeProvenance) (alternateCandidateV3, bool) {
+		checked := davyflixstarts.CheckedVersion{Video: davyflixVideoFacts(playback.SourceDescriptorFromFileV3(file, -1)), Size: file.FileSize}
+		defer func() { search.Checked = append(search.Checked, checked) }()
 		candidateReq := req
 		// Another release may not have the subtitle the viewer picked.
 		if dropped, err := h.remapSubtitleSelectionV3(r.Context(), requestedFile, file, &candidateReq); err != nil || dropped {
+			checked.Result = davyflixstarts.VersionLacksSubtitle
 			return alternateCandidateV3{}, false
 		}
 		never := false
@@ -72,42 +121,79 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 		candidate, warnings := h.planStartV3(r, candidateReq, requestedFile, alternateBase, file, remapAudioIndexV3(requestedFile, file, audioIndex), settings, nil, profileID, provenance)
 		candidate.request.AllowAlternateVersions = req.AllowAlternateVersions
 		candidate.substitutionReason = substitutionReasonVersionNotPlayableV3
-		return candidate, candidate.result.Terminal == nil && candidate.result.Plan != nil && len(warnings) == 0 &&
-			candidate.result.PlayMethod != playback.PlayTranscode
+		switch result := candidate.result; {
+		case result.Terminal != nil:
+			checked.Result, checked.Detail = davyflixstarts.VersionUnplayable, result.Terminal.Reason
+		case result.Plan == nil || len(warnings) > 0:
+			checked.Result = davyflixstarts.VersionUnplayable
+		case result.PlayMethod == playback.PlayTranscode:
+			checked.Result, checked.Detail = davyflixstarts.VersionConverts, result.Plan.DecisionReason
+		default:
+			checked.Result = davyflixstarts.VersionPlays
+			return candidate, true
+		}
+		return candidate, false
 	}
 
 	versions := davyflixDirectVersionOrder(planned.file, alternates, pref)
 	search.Listed, search.Eligible = len(alternates), len(versions)
-	tries := 0
-	for _, alternate := range versions {
-		if alternate.ProbeUpdatedAt != nil {
-			// Its tracks are known: don't open a version that converts too.
-			if _, ok := planAs(alternate, ProbeProvenanceVerified); !ok {
-				continue
-			}
+	// The tracks of a checked version are known: don't open one that converts too.
+	versions = slices.DeleteFunc(versions, func(f *models.MediaFile) bool {
+		if f.ProbeUpdatedAt == nil {
+			return false
 		}
-		if tries == davyflixDirectVersionTries || ctx.Err() != nil {
+		_, ok := planAs(f, ProbeProvenanceVerified)
+		return !ok
+	})
+	versions = versions[:min(len(versions), davyflixDirectVersionTries)]
+	for batch := range slices.Chunk(versions, davyflixDirectVersionAtOnce) {
+		if ctx.Err() != nil {
 			break
 		}
-		tries++
-		search.Opened = tries
-		file, provenance, err := h.prepareVirtualAlternateFileV3(r.WithContext(ctx), alternate, profileID, true)
-		if err != nil || file == nil || !catalog.FileAllowedByAccess(file, filter) ||
-			!davyflixReplacesVersion(planned.file, file, pref) ||
-			preflightPlaybackFile(r.Context(), file, h.MissingMarker, h.EventsHub) != nil {
-			continue
-		}
-		if candidate, ok := planAs(file, provenance); ok {
-			slog.InfoContext(r.Context(), "davyflix: start plays another version instead of converting", "component", "api",
-				"file_id", planned.file.ID, "alternate_file_id", file.ID, "tries", tries,
-				"video", davyflixVideoFacts(planned.result.Plan.Source), "duration_ms", time.Since(started).Milliseconds())
-			return candidate
+		search.Opened += len(batch)
+		for i, opened := range h.davyflixOpenVersions(ctx, r, batch, profileID) {
+			file, err := opened.file, opened.err
+			if err == nil {
+				err = preflightPlaybackFile(r.Context(), file, h.MissingMarker, h.EventsHub)
+			}
+			if err != nil {
+				search.Checked = append(search.Checked, davyflixstarts.CheckedVersion{
+					Size: batch[i].FileSize, Result: davyflixstarts.VersionUnavailable, Detail: davyflixVersionFailure(err),
+				})
+				slog.WarnContext(r.Context(), "davyflix: another version could not be checked", "component", "api",
+					"file_id", batch[i].ID, "error", logredact.SanitizeURLError(err))
+				continue
+			}
+			if !catalog.FileAllowedByAccess(file, filter) || !davyflixReplacesVersion(planned.file, file, pref) {
+				search.Checked = append(search.Checked, davyflixstarts.CheckedVersion{
+					Video: davyflixVideoFacts(playback.SourceDescriptorFromFileV3(file, -1)), Size: file.FileSize, Result: davyflixstarts.VersionWorse,
+				})
+				continue
+			}
+			if candidate, ok := planAs(file, opened.provenance); ok {
+				slog.InfoContext(r.Context(), "davyflix: start plays another version instead of converting", "component", "api",
+					"file_id", planned.file.ID, "alternate_file_id", file.ID, "opened", search.Opened,
+					"video", davyflixVideoFacts(planned.result.Plan.Source), "duration_ms", time.Since(started).Milliseconds())
+				return candidate
+			}
 		}
 	}
 	slog.InfoContext(r.Context(), "davyflix: start converts, no other version plays as it is", "component", "api",
-		"file_id", planned.file.ID, "versions", len(alternates), "eligible", len(versions), "tries", tries,
+		"file_id", planned.file.ID, "versions", search.Listed, "eligible", search.Eligible, "opened", search.Opened,
+		"checked", search.Checked,
 		"video", davyflixVideoFacts(planned.result.Plan.Source), "duration_ms", time.Since(started).Milliseconds())
 	return planned
+}
+
+// davyflixVersionFailure names why a version could not be checked.
+func davyflixVersionFailure(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, errDavyflixVersionUnchecked):
+		return "unreadable"
+	}
+	return "no_link"
 }
 
 // davyflixConvertsForDevice reports a plan that re-encodes the picture because
