@@ -1836,6 +1836,7 @@
 ./internal/auth TestDeviceSignInMigrationMarksKeptRequestsDB
 ./internal/api/handlers TestAdminHistoryMergesPlaysDB
 ./internal/api/handlers TestDavyFlixInsightsReadsForkHistoryDB
+./internal/api/handlers TestDavyFlixLiveChannelLeavesNoHistoryDB
 ./migrations TestMergeAdminPlaybackHistoryPlaysMigrationPostgres
 
 ./internal/scanner TestBulkLinkEpisodesByFileNumbersDB
