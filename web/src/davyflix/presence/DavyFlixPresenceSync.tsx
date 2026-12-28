@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { APP_DOCUMENT_TITLE } from "@/lib/documentTitle";
 
 import { presenceFromLocation, watchingStatus, type PresenceStatus } from "./presenceStatus";
-import { usePresenceWatchingState } from "./presenceStore";
+import { openedVersion, useOpenedVersionKey, usePresenceWatchingState } from "./presenceStore";
 
 /** Heartbeat while the tab is open; the server counts 45 s as online. */
 export const PRESENCE_HEARTBEAT_MS = 15_000;
@@ -49,6 +49,7 @@ export function DavyFlixPresenceSync() {
   const { user, profile } = useAuth();
   const location = useLocation();
   const watching = usePresenceWatchingState();
+  const openedVersionKey = useOpenedVersionKey();
   const signedIn = Boolean(user);
   const statusRef = useRef<() => PresenceStatus>(() => ({ activity: "other", label: "" }));
   const watchingRef = useRef(watching);
@@ -74,7 +75,8 @@ export function DavyFlixPresenceSync() {
       if (document.visibilityState === "hidden" && !watchingRef.current) return;
       const status = statusRef.current();
       const path = window.location.pathname;
-      const fingerprint = `${status.activity}|${status.label}|${path}`;
+      const fileId = status.activity === "detail" ? openedVersion(status.itemId) : undefined;
+      const fingerprint = `${status.activity}|${status.label}|${path}|${fileId ?? ""}`;
       const now = Date.now();
       if (!force && fingerprint === lastSent && now - lastSentAt < PRESENCE_HEARTBEAT_MS - 1_000) {
         return;
@@ -87,6 +89,7 @@ export function DavyFlixPresenceSync() {
           label: status.label,
           title: status.title,
           item_id: status.itemId,
+          file_id: fileId?.toString(),
           path,
           ...deviceFields(),
         },
@@ -163,7 +166,7 @@ export function DavyFlixPresenceSync() {
     if (!signedIn || !bootedRef.current) return;
     const timer = window.setTimeout(() => sendRef.current(), CHANGE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [signedIn, location.pathname, location.search, watchingKey]);
+  }, [signedIn, location.pathname, location.search, watchingKey, openedVersionKey]);
 
   return null;
 }

@@ -642,6 +642,8 @@ type Relay struct {
 	// redirects remembers where a provider source redirected to (DavyFlix,
 	// davyflix_provider_redirects.go).
 	redirects davyflixRedirectCache
+	// warm holds the prepared parts of files (DavyFlix, davyflix_warm.go).
+	warm davyflixWarmCache
 	// readAhead bounds the aggregate read-ahead bytes queued across every
 	// active stream on this relay. See relayReadAheadBudgetBytes.
 	readAhead *readAheadBudget
@@ -1349,7 +1351,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return errors.New("prepare remote stream request")
 	}
 	for _, header := range []string{"Range", "If-Range", "If-Modified-Since", "If-None-Match", "If-Match", "If-Unmodified-Since", headerAccept, headerUserAgent} {
-		if value := request.Header.Get(header); value != "" {
+		if value := request.Header.Get(header); value != "" && !davyflixOwnETag(value) {
 			upstream.Header.Set(header, value)
 		}
 	}
@@ -1378,6 +1380,10 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 			}
 		}
 		r.mu.Unlock()
+	}
+	// DavyFlix: a part read before the viewer pressed Play.
+	if handled, warmErr := r.davyflixServeWarm(w, request, source, relayToken, contentKey, client, extraHeaders); handled {
+		return warmErr
 	}
 	cacheKey := ""
 	if request.Method == http.MethodGet && relayToken != "" &&
@@ -1533,6 +1539,9 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return errProviderErrorVideo
 	}
 	r.davyflixRememberRedirect(source, response)
+	if contentKey != "" {
+		davyflixEnsureETag(request.Context(), response) // DavyFlix
+	}
 	if isDASHManifestResponse(response, nil) {
 		return errors.New("remote DASH manifests are not supported")
 	}

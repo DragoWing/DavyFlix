@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +26,8 @@ type fakePrepare struct {
 	linkErr error
 	calls   []string
 	done    chan struct{}
+	// didProbe: a failing link ends a preparation only after its probe.
+	didProbe atomic.Bool
 }
 
 func (f *fakePrepare) record(call string) {
@@ -69,23 +73,35 @@ func (f *fakePrepare) DiscoverVirtualCandidates(_ context.Context, _ int, _, id 
 	return nil, nil
 }
 
-func (f *fakePrepare) DavyFlixDefaultVersionProbed(_ context.Context, id string, _ catalogpkg.AccessFilter) (bool, bool) {
-	return f.probed[id], true
+// versionName is "id" for the default version and "id#file" for a named one.
+func versionName(id string, filter catalogpkg.AccessFilter) string {
+	if filter.SelectedFileID == 0 {
+		return id
+	}
+	return id + "#" + strconv.Itoa(filter.SelectedFileID)
 }
 
-func (f *fakePrepare) DavyFlixProbeDefaultVersion(_ context.Context, id string, _ catalogpkg.AccessFilter) bool {
-	f.record("probe:" + id)
-	f.done <- struct{}{}
+func (f *fakePrepare) DavyFlixDefaultVersionProbed(_ context.Context, id string, filter catalogpkg.AccessFilter) (bool, bool) {
+	name := versionName(id, filter)
+	return f.probed[name], filter.SelectedFileID != goneVersion
+}
+
+func (f *fakePrepare) DavyFlixProbeDefaultVersion(_ context.Context, id string, filter catalogpkg.AccessFilter) bool {
+	f.record("probe:" + versionName(id, filter))
+	f.didProbe.Store(true)
 	return true
 }
 
-func (f *fakePrepare) DavyFlixOpenDefaultLink(_ context.Context, id string, _ catalogpkg.AccessFilter) error {
-	f.record("link:" + id)
-	if f.linkErr == nil {
+func (f *fakePrepare) DavyFlixOpenDefaultLink(_ context.Context, id string, filter catalogpkg.AccessFilter) error {
+	f.record("link:" + versionName(id, filter))
+	if f.linkErr == nil || f.didProbe.Load() {
 		f.done <- struct{}{}
 	}
 	return f.linkErr
 }
+
+// goneVersion is a version the provider no longer offers.
+const goneVersion = 99
 
 func (f *fakePrepare) wait(t *testing.T) {
 	t.Helper()
@@ -139,7 +155,7 @@ func TestOpenedSeriesPreparesItsNextEpisodeOnce(t *testing.T) {
 	reportOpened(t, h, "s1e3")
 	reportOpened(t, h, "movie")
 	f.wait(t)
-	if got := f.log(); got != "list:s1e3 probe:s1e3 list:movie probe:movie" {
+	if got := f.log(); got != "list:s1e3 probe:s1e3 link:s1e3 list:movie probe:movie link:movie" {
 		t.Fatalf("calls = %q", got)
 	}
 }
@@ -157,8 +173,34 @@ func TestProbedTitleOnlyOpensItsLinkUnlessTheProviderDroppedIt(t *testing.T) {
 	f.probed["s1e3"], f.linkErr = true, errors.New("gone")
 	reportOpened(t, newTestHandler(t, deps), "s1e3")
 	f.wait(t)
-	if got := f.log(); got != "link:s1e3 list:s1e3 probe:s1e3" {
+	if got := f.log(); got != "link:s1e3 list:s1e3 probe:s1e3 link:s1e3" {
 		t.Fatalf("calls = %q", got)
+	}
+}
+
+// The version Play opens is prepared: the one the client reports, else the one
+// the profile played last, else the default.
+func TestPreparesTheVersionPlayOpens(t *testing.T) {
+	last := 7
+	for _, tc := range []struct{ name, file, want string }{
+		{"reported by the client", "5", "link:movie#5"},
+		{"last played", "", "link:movie#7"},
+		{"reported but no longer offered", strconv.Itoa(goneVersion), "link:movie"},
+	} {
+		f, deps := prepareFixture(t)
+		f.details["movie"] = catalogpkg.ItemDetail{ContentID: "movie", Type: "movie", SeasonUserData: &catalogpkg.SeasonUserData{LastFileID: &last}}
+		f.probed = map[string]bool{"movie": true, "movie#5": true, "movie#7": true}
+		body := `{"activity":"detail","label":"x","item_id":"movie","file_id":"` + tc.file + `"}`
+		if tc.file == "" {
+			body = `{"activity":"detail","label":"x","item_id":"movie"}`
+		}
+		if rec := do(t, newTestHandler(t, deps), http.MethodPut, presencePath, body, viewerHeaders()); rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", tc.name, rec.Code, rec.Body.String())
+		}
+		f.wait(t)
+		if got := f.log(); got != tc.want {
+			t.Errorf("%s: calls = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -173,7 +215,7 @@ func TestAppDetailReadAheadPreparesNothing(t *testing.T) {
 	}
 	reportOpened(t, h, "movie")
 	f.wait(t)
-	if got := f.log(); got != "list:movie probe:movie" {
+	if got := f.log(); got != "list:movie probe:movie link:movie" {
 		t.Fatalf("calls = %q, want only the opened title", got)
 	}
 	if rec := do(t, h, http.MethodGet, path, "", viewerHeaders()); rec.Code != http.StatusOK {

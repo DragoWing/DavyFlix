@@ -23,8 +23,12 @@ import (
 // Prepared are the first Continue Watching and Next Up cards of a home read,
 // the title somebody opened or rests on (for a series or season its next
 // episode), and the episode after the one that is playing. A preparation lists
-// the provider's streams, probes the default version and opens its download
-// link. A title that is already probed only gets its link opened again.
+// the provider's streams, probes the version Play would open, opens its download
+// link and keeps the parts a start reads first in memory. A title that is already
+// probed only gets the last two again.
+//
+// The version Play would open is the one the client reports, else the version
+// the profile played last, else the title's default.
 //
 // The apps read the detail of every card around the focused one ahead of time,
 // so their detail reads say nothing about intent; their presence reports do.
@@ -77,6 +81,8 @@ type davyflixPrepareJob struct {
 	ctx    context.Context //nolint:containedctx // the queued job keeps the caller's identity; it is detached from cancellation.
 	claims *auth.Claims
 	itemID string
+	// fileID is the version the client says it would play; 0 when it said nothing.
+	fileID int
 	// leaf marks an item id that is known to be a movie or an episode.
 	leaf bool
 	// next prepares the episode after itemID instead of itemID.
@@ -242,7 +248,8 @@ func (reg *Registry) prepareTitle(ctx context.Context, job davyflixPrepareJob) {
 	}
 	job.claims = claims
 	job.ctx = context.WithoutCancel(ctx)
-	job.key = strconv.Itoa(claims.UserID) + "\x00" + profileFrom(ctx) + "\x00" + strconv.FormatBool(job.next) + "\x00" + job.itemID
+	job.key = strconv.Itoa(claims.UserID) + "\x00" + profileFrom(ctx) + "\x00" + strconv.FormatBool(job.next) + "\x00" + job.itemID +
+		"\x00" + strconv.Itoa(job.fileID)
 	if reg.davyflixPreparer.push(job, time.Now()) {
 		go func() {
 			for {
@@ -286,14 +293,17 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 	}
 	// The same episode is reached from the home card, its series page and the
 	// episode before it.
-	targetKey := job.key
-	if contentID != job.itemID {
-		targetKey = strconv.Itoa(job.claims.UserID) + "\x00" + viewer.ProfileID + "\x00false\x00" + contentID
+	fileID := job.fileID
+	if fileID == 0 {
+		fileID = reg.lastPlayedVersion(ctx, viewer, contentID)
+	}
+	targetKey := strconv.Itoa(job.claims.UserID) + "\x00" + viewer.ProfileID + "\x00false\x00" + contentID + "\x00" + strconv.Itoa(fileID)
+	if targetKey != job.key {
 		if !reg.davyflixPreparer.claim(targetKey, davyflixPrepareWindow, started) {
 			return
 		}
 	}
-	outcome := reg.prepareVersion(ctx, job, viewer.ProfileID, contentID, viewer.Access)
+	outcome := reg.prepareVersion(ctx, job, viewer.ProfileID, contentID, fileID, viewer.Access)
 	switch outcome {
 	case "":
 		return
@@ -313,15 +323,42 @@ const (
 	davyflixPrepareNoBudget = "listing_budget_spent"
 )
 
-// prepareVersion readies the default version of one movie or episode. The
-// empty outcome means there was nothing to prepare.
-func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob, profileID, contentID string, filter catalogpkg.AccessFilter) string {
+// lastPlayedVersion is the version a start without a choice resumes, or 0. The
+// detail read already leaves out one that loses to the preferred audio language.
+func (reg *Registry) lastPlayedVersion(ctx context.Context, viewer handlers.ItemViewer, contentID string) int {
+	svc, p := reg.catalogItems()
+	if p != nil {
+		return 0
+	}
+	detail, err := svc.ItemDetail(ctx, viewer, contentID)
+	if err != nil || detail == nil || detail.SeasonUserData == nil || detail.SeasonUserData.LastFileID == nil {
+		return 0
+	}
+	return *detail.SeasonUserData.LastFileID
+}
+
+// prepareVersion readies version fileID of one movie or episode, or its default
+// version when fileID is 0 or no longer offered. The empty outcome means there
+// was nothing to prepare.
+func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob, profileID, contentID string, fileID int, filter catalogpkg.AccessFilter) string {
+	svc := reg.deps.DavyFlixPrepare
+	version := func() (catalogpkg.AccessFilter, bool) {
+		if fileID > 0 {
+			picked := filter
+			picked.SelectedFileID = fileID
+			if probed, virtual := svc.DavyFlixDefaultVersionProbed(ctx, contentID, picked); virtual {
+				return picked, probed
+			}
+		}
+		probed, _ := svc.DavyFlixDefaultVersionProbed(ctx, contentID, filter)
+		return filter, probed
+	}
 	virtual, err := reg.deps.VirtualCandidatesDiscovery.HasVirtualSource(ctx, contentID)
 	if err != nil || !virtual {
 		return ""
 	}
-	if probed, _ := reg.deps.DavyFlixPrepare.DavyFlixDefaultVersionProbed(ctx, contentID, filter); probed {
-		if reg.deps.DavyFlixPrepare.DavyFlixOpenDefaultLink(ctx, contentID, filter) == nil {
+	if picked, probed := version(); probed {
+		if svc.DavyFlixOpenDefaultLink(ctx, contentID, picked) == nil {
 			return davyflixPrepareLink
 		}
 		// The provider dropped this release: list again.
@@ -338,9 +375,12 @@ func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob,
 			return davyflixPrepareFailed
 		}
 	}
-	if !reg.deps.DavyFlixPrepare.DavyFlixProbeDefaultVersion(ctx, contentID, filter) {
+	picked, _ := version()
+	if !svc.DavyFlixProbeDefaultVersion(ctx, contentID, picked) {
 		return davyflixPrepareFailed
 	}
+	// The probe already opened the link; this keeps what the start reads.
+	_ = svc.DavyFlixOpenDefaultLink(ctx, contentID, picked)
 	return davyflixPrepareProbed
 }
 
@@ -462,10 +502,10 @@ func (reg *Registry) preplayDiscoveryIsRunning(key string) bool {
 
 // prepareFromPresence prepares the title a client reports: the one that is
 // open, the card the focus rests on, or the episode after the one that plays.
-func (reg *Registry) prepareFromPresence(ctx context.Context, userID int, deviceID, activity, itemID string) {
+func (reg *Registry) prepareFromPresence(ctx context.Context, userID int, deviceID, activity, itemID string, fileID int) {
 	switch activity {
 	case "detail":
-		reg.prepareTitle(ctx, davyflixPrepareJob{itemID: itemID, opened: true})
+		reg.prepareTitle(ctx, davyflixPrepareJob{itemID: itemID, fileID: fileID, opened: true})
 	case "home", "browse":
 		reg.prepareTitle(ctx, davyflixPrepareJob{itemID: itemID})
 	case "watching":

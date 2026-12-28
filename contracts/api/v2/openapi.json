@@ -38243,6 +38243,14 @@
             "maxLength": 80,
             "type": "string"
           },
+          "file_id": {
+            "description": "The version Play would open on the opened title, or on the next episode of an opened series. The server prepares that version; without it the last played or default one",
+            "examples": [
+              "5123"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
           "item_id": {
             "description": "Content id the status is about: the opened or playing title, or the card the focus rests on. The server prepares it for playback",
             "examples": [

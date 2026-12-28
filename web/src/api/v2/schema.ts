@@ -30293,6 +30293,11 @@ export interface components {
        */
       device_platform?: string;
       /**
+       * @description The version Play would open on the opened title, or on the next episode of an opened series. The server prepares that version; without it the last played or default one
+       * @example 5123
+       */
+      file_id?: string;
+      /**
        * @description Content id the status is about: the opened or playing title, or the card the focus rests on. The server prepares it for playback
        * @example tmdb-tv-1413
        */
