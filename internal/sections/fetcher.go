@@ -140,6 +140,10 @@ type Fetcher struct {
 	// shared *config.AdminDefaults). Nil uses the contract defaults.
 	AdminDefaults settingsresolve.ServerSettings
 
+	// WatchSettings holds the admin's "Show in Continue Watching after"
+	// (DavyFlix). Nil uses the default.
+	WatchSettings userstore.SettingsReader
+
 	// CollectionOwners limits a row of another profile's shared personal
 	// collection to its owner's access. Without it such a row fails.
 	CollectionOwners catalog.PersonalCollectionAccess
@@ -666,6 +670,7 @@ func (f *Fetcher) collectContinueProgressItems(
 	for _, item := range orderedItems {
 		seen[item.ContentID] = struct{}{}
 	}
+	thresholds := userstore.ThresholdsFromSettings(ctx, f.WatchSettings)
 	for offset := 0; len(orderedItems) < limit && offset < continueProgressMaxScanned; offset += continueProgressPageSize {
 		pageLimit := continueProgressPageSize
 		if remaining := continueProgressMaxScanned - offset; remaining < pageLimit {
@@ -684,6 +689,12 @@ func (f *Fetcher) collectContinueProgressItems(
 			slog.ErrorContext(ctx, "filtering dropped series from continue watching", "component", "sections", "profile_id", profileID, "error", err)
 		} else {
 			progressEntries = filtered
+		}
+
+		if continueType == ContinueTypeWatching {
+			progressEntries = slices.DeleteFunc(progressEntries, func(entry userstore.WatchProgress) bool {
+				return thresholds.BelowMinResume(entry.PositionSeconds, entry.DurationSeconds)
+			})
 		}
 
 		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, continueType, libraryID, libraryIDs, filter, completedCache)

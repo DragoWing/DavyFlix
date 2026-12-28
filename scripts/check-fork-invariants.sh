@@ -214,7 +214,9 @@ fi
 if grep -q 'queueHistoryMerge(batch, entry)' internal/api/handlers/playback_admin_store.go \
   && grep -q 'isShortPlaybackAttempt(entry)' internal/api/handlers/playback_admin_store.go \
   && grep -q 'historyPlayKeySQL' internal/api/handlers/playback_lifecycle.go \
-  && grep -q 'adminTopActivityPlaysCTE' internal/api/handlers/admin_stats_top.go; then
+  && grep -q 'adminTopActivityPlaysCTE' internal/api/handlers/admin_stats_top.go \
+  && grep -q 'historyPlayOutcome(session' internal/api/handlers/playback.go \
+  && grep -q 'mergeLivePlays(' web/src/pages/AdminPlaybackHistory.tsx; then
   pass "admin playback history merges sessions into plays"
 else
   reject "play merging missing from historyBatch, RecordEnd or the top-activity plays count"
@@ -327,6 +329,8 @@ fi
 # (internal/userstore/davyflix_watched_rule.go).
 if grep -q 'completed = IsWatchedPosition(position, duration, t)' internal/userstore/threshold.go \
   && grep -q 'WithCredits(file.CreditsStart)' internal/api/handlers/playback.go \
+  && grep -q 'thresholds.BelowMinResume(' internal/watchsync/service.go \
+  && grep -q 'thresholds.BelowMinResume(' internal/sections/fetcher.go \
   && ! grep -q 'WatchedFraction(thresholds.WatchedPct)' internal/watchstate/service.go; then
   pass "watched near the end (credits marker or end tail)"
 else

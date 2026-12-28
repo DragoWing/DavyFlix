@@ -372,6 +372,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `internal/api/handlers/playback_history_merge.go`, aangeroepen vanuit `historyBatch`.
 - Top titles en Most active profiles tellen een voltooiing binnen 3 uur na de vorige van hetzelfde
   profiel en dezelfde titel niet opnieuw (`adminTopActivityPlaysCTE`).
+- Of een play Completed is, volgt uit het verste punt dat door kijken bereikt is (`WatchTime.FurthestPosition`), niet alleen
+  uit de laatste positie: een film die uit was en daarna opnieuw begon of terugspoelde blijft Completed
+  (`internal/api/handlers/davyflix_history_outcome.go`). Doorspoelen naar het einde telt daarbij niet als kijken.
+- De afspeelmethode van een samengevoegde rij is die van de langste kijksessie (`longerStretch` in `playback_admin_store.go`),
+  zodat een afgebroken transcode van een minuut niet het label van een hele film bepaalt.
+- De pagina Playback History toont lopende sessies bovenaan, met "Speelt nu" of "Gepauzeerd" (`web/src/davyflix/history/`). Ze staan
+  nog niet in de database en tellen niet mee in Completed en Partial; dat gebeurt bij het stoppen.
 - `scripts/check-fork-invariants.sh` (check 12) en `TestAdminHistoryMergesPlaysDB` bewaken dit na een sync.
 
 ## Bekeken bij het einde (DavyFlix-afwijking)
@@ -389,6 +396,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De migratie `20261209070000_davyflix_watched_near_end.sql` paste de regel eenmalig toe op bestaande
   admin-geschiedenis, de bijbehorende kijkgeschiedenis en hervatpunten, met hun oude datum: trackers krijgen
   ze als geschiedenis op de dag van kijken, niet als nieuwe scrobble.
+- Minimum voor Continue Watching ("Show in Continue Watching after", standaard 5%): `ResolveProgressState` slaat eronder niets
+  op. Een tracker als Simkl kreeg zo'n korte start wel als scrobble en gaf hem bij de voortgangsimport terug, dus de import
+  (`ImportProgress` in `internal/watchsync/service.go`) en de rij zelf (`collectContinueProgressItems` in
+  `internal/sections/fetcher.go`) passen het minimum ook toe (`ProgressThresholds.BelowMinResume`).
 - `scripts/check-fork-invariants.sh` (check 21) bewaakt dit na een sync.
 
 ## Sync naar Simkl en andere trackers (DavyFlix-afwijking)
@@ -434,6 +445,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/api/handlers/davyflix_live_progress.go`) synchroniseren direct.
 - Clients sturen voortgang elke 3 s en direct bij play/pauze/seek: web `useWatchProgress.ts`, Android en TV in
   DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
+- Meldt een speler zich een minuut of langer niet, dan toont zijn kaart "Al N min geen signaal" (`SilentPlayerNote`). Een speler
+  meldt zich ook tijdens pauze elke paar seconden, dus Paused zonder die melding is een echte pauze.
 - Series: `/admin/sessions` geeft `series_name`/`episode_name`; `web/src/api/v2/adminSessions.ts` zet ze om naar
   `series_title` en `media_title`, zodat kaart en detailvenster "American Horror Story" met "S01A03 · Murder House"
   tonen.

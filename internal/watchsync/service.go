@@ -35,6 +35,9 @@ type Service struct {
 	scrobbleQueues sync.Map
 	// DavyFlix: export catch-up state (davyflix_watched_catchup.go).
 	davyflixState davyflixState
+	// settings holds the admin's watch thresholds (DavyFlix). Nil uses the
+	// defaults.
+	settings userstore.SettingsReader
 }
 
 type scrobbleQueue struct {
@@ -109,6 +112,14 @@ func NewService(repo Repository, registry *Registry) *Service {
 		registry: registry,
 		now:      func() time.Time { return time.Now().UTC() },
 	}
+}
+
+// WithSettings gives progress imports the admin's watch thresholds (DavyFlix).
+func (s *Service) WithSettings(settings userstore.SettingsReader) *Service {
+	if s != nil {
+		s.settings = settings
+	}
+	return s
 }
 
 func (s *Service) WithMatcher(matcher mediaMatcher) *Service {
@@ -1635,6 +1646,7 @@ func (s *Service) ImportProgress(
 	}
 	rows := batch.Rows
 	result := ImportProgressResult{Found: len(rows), Warnings: append([]string{}, batch.Warnings...)}
+	thresholds := userstore.ThresholdsFromSettings(ctx, s.settings)
 	for _, row := range rows {
 		match, reason, err := s.matcher.Match(ctx, row.HistoryRecord())
 		if err != nil {
@@ -1662,6 +1674,12 @@ func (s *Service) ImportProgress(
 			continue
 		}
 		position := duration * row.ProgressPercent / 100
+		// DavyFlix: a title stopped seconds after it started leaves no resume
+		// point here, but the stop is scrobbled and the tracker hands it back.
+		if thresholds.BelowMinResume(position, duration) {
+			result.Skipped++
+			continue
+		}
 		wrote, err := store.SetProgressIfNewer(ctx, conn.ProfileID, match.MediaItemID, position, duration, false, row.PausedAt)
 		if err != nil {
 			return result, err
