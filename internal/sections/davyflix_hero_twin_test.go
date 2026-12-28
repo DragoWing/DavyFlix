@@ -19,8 +19,7 @@ func TestDavyFlixForClientDropsHeroThatRepeatsARow(t *testing.T) {
 		"same collection":           {packHero, row("r", SectionCollection, `{"library_collection_id":"c1"}`, false), 1},
 		"other collection":          {packHero, row("r", SectionCollection, `{"library_collection_id":"c2"}`, false), 2},
 		"collections without a ref": {row("hero", SectionCollection, `{}`, true), row("r", SectionCollection, `{}`, false), 2},
-		"same recipe":               {row("hero", SectionTrendingDiscover, `{"source":"tmdb","window":"week"}`, true), row("r", SectionTrendingDiscover, `{"window":"week","source":"tmdb"}`, false), 1},
-		"same recipe, other week":   {row("hero", SectionTrendingDiscover, `{"window":"week"}`, true), row("r", SectionTrendingDiscover, `{"window":"day"}`, false), 2},
+		"not a collection":          {row("hero", SectionRecentlyAdded, `{}`, true), row("r", SectionRecentlyAdded, `{}`, false), 2},
 		"no hero":                   {row("a", SectionCollection, `{"library_collection_id":"c1"}`, false), row("r", SectionCollection, `{"library_collection_id":"c1"}`, false), 2},
 	} {
 		t.Run(name, func(t *testing.T) {
