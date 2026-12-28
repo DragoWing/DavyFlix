@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/remotestream"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/stream"
 )
 
@@ -58,27 +59,38 @@ func davyflixOnlyThisVersion(ctx context.Context) bool {
 
 // davyflixOpenedVersion is a version whose tracks were read.
 type davyflixOpenedVersion struct {
+	version    *models.MediaFile
 	file       *models.MediaFile
 	provenance ProbeProvenance
 	err        error
 }
 
-// davyflixOpenVersions reads the tracks of a few versions at the same time.
-func (h *PlaybackHandler) davyflixOpenVersions(ctx context.Context, r *http.Request, versions []*models.MediaFile, profileID string) []davyflixOpenedVersion {
-	opened := make([]davyflixOpenedVersion, len(versions))
-	var wait sync.WaitGroup
+// davyflixOpenVersions reads the tracks of a few versions at the same time and
+// hands each to the caller as soon as it is in. The channel holds them all, so
+// the caller may leave early; abandonOthers then stops every version but one.
+func (h *PlaybackHandler) davyflixOpenVersions(ctx context.Context, r *http.Request, versions []*models.MediaFile, profileID string) (opened <-chan davyflixOpenedVersion, abandonOthers func(keep *models.MediaFile)) {
+	results := make(chan davyflixOpenedVersion, len(versions))
+	abandons := make([]func(), len(versions))
 	for i, version := range versions {
-		wait.Go(func() {
-			own := withFreshVirtualPlayProbeBudget(context.WithValue(ctx, davyflixOnlyThisVersionKey{}, true))
-			o := &opened[i]
-			o.file, o.provenance, o.err = h.prepareVirtualAlternateFileV3(r.WithContext(own), version, profileID, true)
+		abandoned := make(chan struct{})
+		abandons[i] = sync.OnceFunc(func() { close(abandoned) })
+		go func() {
+			own := context.WithValue(remotestream.DavyFlixWithAbandon(ctx, abandoned), davyflixOnlyThisVersionKey{}, true)
+			o := davyflixOpenedVersion{version: version}
+			o.file, o.provenance, o.err = h.prepareVirtualAlternateFileV3(r.WithContext(withFreshVirtualPlayProbeBudget(own)), version, profileID, true)
 			if o.err == nil && (o.file == nil || o.provenance != ProbeProvenanceVerified) {
 				o.err = errDavyflixVersionUnchecked
 			}
-		})
+			results <- o
+		}()
 	}
-	wait.Wait()
-	return opened
+	return results, func(keep *models.MediaFile) {
+		for i, abandon := range abandons {
+			if versions[i] != keep {
+				abandon()
+			}
+		}
+	}
 }
 
 var errDavyflixVersionUnchecked = errors.New("the tracks of this version could not be read")
@@ -151,17 +163,19 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 			break
 		}
 		search.Opened += len(batch)
-		for i, opened := range h.davyflixOpenVersions(ctx, r, batch, profileID) {
+		results, abandonOthers := h.davyflixOpenVersions(ctx, r, batch, profileID)
+		for range batch {
+			opened := <-results
 			file, err := opened.file, opened.err
 			if err == nil {
 				err = preflightPlaybackFile(r.Context(), file, h.MissingMarker, h.EventsHub)
 			}
 			if err != nil {
 				search.Checked = append(search.Checked, davyflixstarts.CheckedVersion{
-					Size: batch[i].FileSize, Result: davyflixstarts.VersionUnavailable, Detail: davyflixVersionFailure(err),
+					Size: opened.version.FileSize, Result: davyflixstarts.VersionUnavailable, Detail: davyflixVersionFailure(err),
 				})
 				slog.WarnContext(r.Context(), "davyflix: another version could not be checked", "component", "api",
-					"file_id", batch[i].ID, "error", logredact.SanitizeURLError(err))
+					"file_id", opened.version.ID, "error", logredact.SanitizeURLError(err))
 				continue
 			}
 			if !catalog.FileAllowedByAccess(file, filter) || !davyflixReplacesVersion(planned.file, file, pref) {
@@ -171,6 +185,7 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 				continue
 			}
 			if candidate, ok := planAs(file, opened.provenance); ok {
+				abandonOthers(opened.version)
 				slog.InfoContext(r.Context(), "davyflix: start plays another version instead of converting", "component", "api",
 					"file_id", planned.file.ID, "alternate_file_id", file.ID, "opened", search.Opened,
 					"video", davyflixVideoFacts(planned.result.Plan.Source), "duration_ms", time.Since(started).Milliseconds())

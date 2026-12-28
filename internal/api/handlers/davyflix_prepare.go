@@ -32,6 +32,10 @@ const davyflixPrepareTrigger = "davyflix:prepare"
 // a start needs.
 const davyflixOpenLinkTimeout = 45 * time.Second
 
+// davyflixDVOnlyProfile is the Dolby Vision profile without a picture other
+// devices can show.
+const davyflixDVOnlyProfile = 5
+
 // errDavyFlixLinkRefused reports a provider that answered with an error, or
 // with an error video, instead of the prepared release.
 var errDavyFlixLinkRefused = errors.New("provider refused the prepared stream")
@@ -107,6 +111,45 @@ func (h *PlaybackHandler) DavyFlixOpenDefaultLink(ctx context.Context, contentID
 	if row == nil || h.RemoteStreamRelay == nil {
 		return nil
 	}
+	if err := h.davyflixOpenLink(ctx, contentID, row, filter); err != nil {
+		return err
+	}
+	h.davyflixPrepareDirectVersion(ctx, contentID, row, filter)
+	return nil
+}
+
+// davyflixPrepareDirectVersion also readies the version a device without Dolby
+// Vision gets, when row is one it can't show (davyflix_direct_version.go). A
+// start would otherwise check those versions while the viewer waits.
+func (h *PlaybackHandler) davyflixPrepareDirectVersion(ctx context.Context, contentID string, row *models.MediaFile, filter catalog.AccessFilter) {
+	if row.PrimaryDVProfile() != davyflixDVOnlyProfile {
+		return
+	}
+	alternates, err := h.findAlternateFiles(ctx, row, filter)
+	if err != nil {
+		return
+	}
+	pref := h.virtualAudioLanguagePreferenceFor(ctx, filter.UserID, filter.ProfileID, "", row)
+	versions := davyflixDirectVersionOrder(row, alternates, pref)
+	for _, version := range versions[:min(len(versions), davyflixDirectVersionAtOnce)] {
+		own := filter
+		own.SelectedFileID = version.ID
+		if !h.DavyFlixProbeDefaultVersion(ctx, contentID, own) {
+			continue
+		}
+		checked := h.davyflixDefaultRow(ctx, contentID, own)
+		if checked == nil || checked.ID != version.ID || checked.PrimaryDVProfile() == davyflixDVOnlyProfile ||
+			!davyflixReplacesVersion(row, checked, pref) {
+			continue
+		}
+		if h.davyflixOpenLink(ctx, contentID, checked, own) == nil {
+			return
+		}
+	}
+}
+
+// davyflixOpenLink opens the link of one version and reads what a start needs.
+func (h *PlaybackHandler) davyflixOpenLink(ctx context.Context, contentID string, row *models.MediaFile, filter catalog.AccessFilter) error {
 	cand := virtualPersistedSelectedProbeCandidate(row)
 	if cand == nil {
 		return nil

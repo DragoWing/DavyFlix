@@ -15,6 +15,25 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
+// readsVersionByURL reads the tracks of the version whose ID ends the URL; the
+// stuck one never answers.
+func readsVersionByURL(versions map[string]*models.MediaFile, stuck int) func(context.Context, string, *models.MediaFile) (*models.MediaFile, error) {
+	return func(ctx context.Context, url string, _ *models.MediaFile) (*models.MediaFile, error) {
+		for _, file := range versions {
+			if !strings.HasSuffix(url, "?"+strconv.Itoa(file.ID)) {
+				continue
+			}
+			if file.ID == stuck {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+			read := *file
+			return &read, nil
+		}
+		return nil, errors.New("unknown stream")
+	}
+}
+
 // The device plays H.264 but not the default version's HEVC. An automatic start
 // takes another version of the same resolution over converting, and nothing else.
 func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
@@ -45,10 +64,13 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 		picked   bool
 		// unchecked versions have no known tracks; reading them finds the real ones.
 		unchecked bool
-		want      int
+		// stuck never answers; the start may not wait for it.
+		stuck int
+		want  int
 	}{
 		{name: "same resolution plays directly", versions: []*models.MediaFile{source, hevc, small, direct}, want: direct.ID},
 		{name: "found by reading unchecked versions", versions: []*models.MediaFile{source, hevc, direct}, unchecked: true, want: direct.ID},
+		{name: "another version never answers", versions: []*models.MediaFile{source, hevc, direct}, unchecked: true, stuck: hevc.ID, want: direct.ID},
 		{name: "only a lower resolution plays directly", versions: []*models.MediaFile{source, hevc, small}, want: source.ID},
 		{name: "viewer picked the version", versions: []*models.MediaFile{source, direct}, picked: true, want: source.ID},
 	} {
@@ -78,15 +100,7 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 			h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
 				return "https://93.184.216.34/stream", nil
 			})
-			h.VirtualPlaybackSourceProber = func(_ context.Context, url string, _ *models.MediaFile) (*models.MediaFile, error) {
-				for _, file := range byURI {
-					if strings.HasSuffix(url, "?"+strconv.Itoa(file.ID)) {
-						read := *file
-						return &read, nil
-					}
-				}
-				return nil, errors.New("unknown stream")
-			}
+			h.VirtualPlaybackSourceProber = readsVersionByURL(byURI, tc.stuck)
 
 			start := v3HandlerStartRequest()
 			start.QualityPreference = "auto"
@@ -111,9 +125,13 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 			if planned.result.PlayMethod != playback.PlayTranscode {
 				t.Fatalf("default version plans %q (%+v), want a transcode", planned.result.PlayMethod, planned.result.Terminal)
 			}
+			began := time.Now()
 			got := h.davyflixPreferDirectVersion(r, start, planned, source, source, 0, settings, "profile-1")
 			if got.file.ID != tc.want {
 				t.Fatalf("plays version %d, want %d", got.file.ID, tc.want)
+			}
+			if time.Since(began) >= davyflixDirectVersionBudget {
+				t.Fatal("the start waited for a version that never answered")
 			}
 			if tc.want == direct.ID && got.result.PlayMethod == playback.PlayTranscode {
 				t.Fatal("the replacement is converted too")

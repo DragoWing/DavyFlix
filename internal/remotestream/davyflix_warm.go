@@ -304,9 +304,11 @@ func (r *Relay) DavyFlixWarmForProbe(ctx context.Context, relayURL string) (done
 	head, all := make(chan struct{}), make(chan struct{})
 	// A probe its caller gave up on still leaves the parts for the next start.
 	warmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), davyflixWarmForProbeTimeout)
+	warmCtx, abandoned := DavyFlixUntilAbandoned(warmCtx)
 	go func() {
 		defer close(all)
 		defer cancel()
+		defer abandoned()
 		headRead := sync.OnceFunc(func() { close(head) })
 		defer headRead()
 		// The probe reports a source that can't be read.
@@ -376,6 +378,31 @@ func (r *Relay) davyflixWarm(ctx context.Context, relayURL string, starts []floa
 		}
 	}
 	return nil
+}
+
+type davyflixAbandonKey struct{}
+
+// DavyFlixWithAbandon marks work on a stream that ends when abandoned closes.
+// The check of a stream and its reads outlive the request that started them;
+// this stops them when another stream was chosen, so that they do not take the
+// provider's bandwidth from the film that starts.
+func DavyFlixWithAbandon(ctx context.Context, abandoned <-chan struct{}) context.Context {
+	return context.WithValue(ctx, davyflixAbandonKey{}, abandoned)
+}
+
+// DavyFlixUntilAbandoned cancels ctx when the work it belongs to is abandoned.
+func DavyFlixUntilAbandoned(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	if abandoned, ok := ctx.Value(davyflixAbandonKey{}).(<-chan struct{}); ok {
+		go func() {
+			select {
+			case <-abandoned:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
+	return ctx, cancel
 }
 
 // davyflixWarmHead returns the kept head of a source after checking that the

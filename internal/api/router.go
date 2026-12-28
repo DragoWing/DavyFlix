@@ -2162,6 +2162,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 					if relayErr != nil {
 						return probeFile, relayErr
 					}
+					probeCtx, stopProbe := remotestream.DavyFlixUntilAbandoned(probeCtx) // DavyFlix
+					defer stopProbe()
 					// DavyFlix: read what the player asks for first along with
 					// the check, instead of after it.
 					warmed := remoteStreamRelay.DavyFlixWarmForProbe(probeCtx, relayURL)

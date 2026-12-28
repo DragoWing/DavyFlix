@@ -203,7 +203,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Moet de gekozen versie worden omgezet omdat het apparaat het beeld niet aankan (bijv. Dolby Vision profiel 5 op een telefoon
   zonder Dolby Vision), dan kiest een automatische start een andere versie met dezelfde resolutie en minstens even goede
   audiotaal die zonder omzetten speelt (een niet gecontroleerde versie zonder taalinfo doet mee, de controle beslist); hooguit 6 versies, 3 tegelijk, en 8 s, anders toch omzetten.
-  Elke versie krijgt daarbij haar eigen controle (`davyflixOnlyThisVersion`): upstream staat er één per start toe, die de standaardversie al opmaakt
+  Elke versie krijgt daarbij haar eigen controle (`davyflixOnlyThisVersion`): upstream staat er één per start toe, die de standaardversie al opmaakt.
+  De eerste die speelt start meteen; de controles en leesacties van de andere stoppen dan (`DavyFlixWithAbandon`), zodat ze de film niet afremmen.
+  Is de standaardversie Dolby Vision profiel 5, dan zet de server bij het klaarzetten ook zo'n andere versie klaar (`davyflixPrepareDirectVersion`)
   (`internal/api/handlers/davyflix_direct_version.go`, haak na `planStartV3`). Een zelf gekozen versie blijft staan.
   "Starttijd per titel" toont codec en HDR-soort van wat er speelde, en per andere versie of die speelt en zo niet, waarom.
 - De controle van een virtuele stream leest alleen de sporen. De extra scans van upstream (H.264-parametersets, Dolby Vision-RPU)
@@ -227,7 +229,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Mislukt een virtuele start toch, dan logt de server `davyflix: virtual playback start found no playable
   stream` met `cause`, `error` en de release.
 - Een AIOStreams-afspeel-URL vraagt bij elke GET de debrid-dienst om een link. De stream-relay onthoudt waar een bron
-  naartoe stuurde (20 minuten) en stuurt volgende verzoeken (ffprobe, seeks, ondertitels, AI) daar direct heen; anders
+  naartoe stuurde (20 minuten) en stuurt volgende verzoeken (ffprobe, seeks, ondertitels, AI) daar direct heen. Verzoeken die tegelijk binnenkomen wachten op de link van het
+  eerste (`davyflixRedirectCache.open`); anders
   haalde één klik de limiet van Real-Debrid en speelde de speler de foutvideo "Too many requests". Een foutvideo van de
   provider (`/static/429.mp4` enz., of een film/aflevering van 4 kB tot 40 MB, ook zonder redirect) weigert de relay, zodat de start een andere
   stream probeert (`internal/remotestream/davyflix_provider_redirects.go`, haken in `proxyWithClient`, `handle` en `register`).

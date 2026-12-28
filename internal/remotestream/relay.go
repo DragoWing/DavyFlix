@@ -1424,7 +1424,8 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	// DavyFlix: send the request straight to the download link this source
 	// redirected to before, instead of asking the provider (and its debrid
 	// service) again. A failure there forgets the link and asks the provider.
-	cachedTarget, useCachedTarget := r.redirects.get(source, time.Now())
+	cachedTarget, useCachedTarget, opened := r.redirects.open(request.Context(), source)
+	defer opened()
 	var servedViaCachedTarget bool
 	for attempt := 0; ; attempt++ {
 		// Clone per iteration: client.Do (via redirect handling) may mutate
@@ -1539,6 +1540,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return errProviderErrorVideo
 	}
 	r.davyflixRememberRedirect(source, response)
+	opened()
 	if isDASHManifestResponse(response, nil) {
 		return errors.New("remote DASH manifests are not supported")
 	}

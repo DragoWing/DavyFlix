@@ -1949,6 +1949,9 @@ func TestRelayRangeCacheConcurrentMissesServeCompleteBodies(t *testing.T) {
 	})}
 	relayURL, cleanup := registerRelayForTest(t, relay, "concurrent-miss", "https://1.1.1.1/media.mkv")
 	defer cleanup()
+	// DavyFlix: the source is known to hold the media itself, so the requests
+	// do not wait for the link of the first one.
+	relay.redirects.put("https://1.1.1.1/media.mkv", "", time.Now())
 
 	type result struct {
 		status int
