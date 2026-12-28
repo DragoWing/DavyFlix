@@ -2835,6 +2835,7 @@ func main() {
 		brandingStore = deps.Blobs.Assets
 	}
 	brandingSvc := branding.NewService(settingsRepo, brandingStore)
+	brandingSvc.SetDavyFlixDeviceProfiles(davyflixDeviceProfiles(pool)) // DavyFlix: davyflix_test_server.go
 	deps.EmailBrand = mail.NewBrandLoader(brandingSvc)
 
 	// User-facing release notifications. The system reads user state through

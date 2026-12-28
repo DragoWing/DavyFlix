@@ -9110,7 +9110,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read whether the signed-in account is a beta tester (DavyFlix). */
+    /** Read whether the active profile is a beta tester (DavyFlix). */
     get: operations["getDavyFlixBeta"];
     put?: never;
     post?: never;
@@ -29748,7 +29748,9 @@ export interface components {
       version?: string;
     };
     DavyFlixBeta: {
-      /** @description True when an administrator turned on Beta Tester for this account. False for an administrator who did not turn it on for their own account. */
+      /** @description True when this is the test server and the active profile is not a beta tester, so it belongs on the normal server. Never true for an administrator. */
+      blocked: boolean;
+      /** @description True when the app on this device becomes the beta: an administrator made the active profile a beta tester, and nobody else watched on this device in the last two weeks. False without an active profile. */
       tester: boolean;
     };
     DavyFlixHolidayTheme: {
@@ -123439,6 +123441,8 @@ export interface operations {
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
+        /** @description The stable device identifier; without it only the profile counts */
+        "X-Silo-Device-Id"?: string;
       };
       path?: never;
       cookie?: never;

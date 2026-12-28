@@ -11,9 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database"
@@ -73,19 +75,31 @@ func missingTestMigrations(statuses []database.MigrationStatus) error {
 		"a test server never changes the shared database", total, strings.Join(missing, ", "))
 }
 
-// limitDavyFlixTestAccess admits administrators and the accounts chosen in
-// Admin -> Users to this test server. The list is read on every check, so a
+// limitDavyFlixTestAccess admits administrators and accounts with a profile
+// that is a beta tester (Admin -> Users) to this test server. The list is read on every check, so a
 // change on either server applies at once.
 func limitDavyFlixTestAccess(settings interface {
 	Get(ctx context.Context, key string) (string, error)
 }) {
-	auth.SetDavyFlixTestAccess(func(ctx context.Context) ([]int, error) {
+	auth.SetDavyFlixTestAccess(func(ctx context.Context) ([]config.DavyFlixTestProfile, error) {
 		value, err := settings.Get(ctx, config.DavyFlixTestAccessSettingKey)
 		if err != nil {
 			return nil, err
 		}
 		return config.ParseDavyFlixTestAccess(value)
 	})
+}
+
+// davyflixDeviceProfiles reads who watched on a device in the last two weeks.
+func davyflixDeviceProfiles(pool *pgxpool.Pool) branding.DavyFlixDeviceProfiles {
+	return func(ctx context.Context, deviceID string) ([]config.DavyFlixTestProfile, error) {
+		rows, err := pool.Query(ctx, `SELECT DISTINCT user_id, profile_id FROM admin_playback_history
+			WHERE device_id = $1 AND ended_at > now() - interval '14 days' AND profile_id <> ''`, deviceID)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, pgx.RowToStructByPos[config.DavyFlixTestProfile])
+	}
 }
 
 // davyflixPresenceChannel carries heartbeats between servers that share Redis.

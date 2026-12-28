@@ -454,7 +454,9 @@ if grep -q 'requireDavyFlixTestSchema(ctx, pool)' cmd/silo/main.go \
   && grep -q 'limitDavyFlixTestAccess(settingsRepo)' cmd/silo/main.go \
   && grep -q 'shareDavyFlixPresence(appCtx' cmd/silo/main.go \
   && [ "$(grep -c 'DavyFlixTestAccessAllowed' internal/auth/service.go)" -ge 2 ] \
-  && grep -q 'DavyFlixTestAccessAllowed' internal/api/middleware/auth.go; then
+  && grep -q 'DavyFlixTestAccessAllowed' internal/api/middleware/auth.go \
+  && grep -q 'SetDavyFlixDeviceProfiles' cmd/silo/main.go \
+  && grep -q '<BetaProfileNotice />' web/src/App.tsx; then
   pass "DavyFlix test server"
 else
   reject "the test server must not migrate or work on the live database (cmd/silo/davyflix_test_server.go)"

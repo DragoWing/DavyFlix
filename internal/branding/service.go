@@ -55,6 +55,8 @@ type Service struct {
 	assetCacheMu sync.RWMutex
 	assetCache   map[AssetKind]cachedAsset
 	now          func() time.Time
+
+	davyflixDeviceProfiles DavyFlixDeviceProfiles // DavyFlix: davyflix_beta.go
 }
 
 func NewService(settings SettingsStore, store AssetStore) *Service {

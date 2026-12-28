@@ -36985,13 +36985,18 @@
       "DavyFlixBeta": {
         "additionalProperties": false,
         "properties": {
+          "blocked": {
+            "description": "True when this is the test server and the active profile is not a beta tester, so it belongs on the normal server. Never true for an administrator.",
+            "type": "boolean"
+          },
           "tester": {
-            "description": "True when an administrator turned on Beta Tester for this account. False for an administrator who did not turn it on for their own account.",
+            "description": "True when the app on this device becomes the beta: an administrator made the active profile a beta tester, and nobody else watched on this device in the last two weeks. False without an active profile.",
             "type": "boolean"
           }
         },
         "required": [
-          "tester"
+          "tester",
+          "blocked"
         ],
         "type": "object"
       },
@@ -188323,6 +188328,19 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "The stable device identifier; without it only the profile counts",
+            "in": "header",
+            "name": "X-Silo-Device-Id",
+            "schema": {
+              "description": "The stable device identifier; without it only the profile counts",
+              "examples": [
+                "tv-1"
+              ],
+              "maxLength": 128,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -188432,7 +188450,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Read whether the signed-in account is a beta tester (DavyFlix).",
+        "summary": "Read whether the active profile is a beta tester (DavyFlix).",
         "tags": [
           "branding"
         ],

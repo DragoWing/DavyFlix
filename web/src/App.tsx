@@ -42,6 +42,8 @@ import { DavyFlixHolidaySync } from "@/davyflix/theme/DavyFlixHolidaySync";
 import { DavyFlixControl } from "@/davyflix/control/DavyFlixControl";
 // DavyFlix: live online and browsing status for Admin.
 import { DavyFlixPresenceSync } from "@/davyflix/presence/DavyFlixPresenceSync";
+// DavyFlix: the test server is for beta tester profiles only.
+import { BetaProfileNotice } from "@/davyflix/testserver/BetaProfileNotice";
 import { DavyFlixThemeSync } from "@/davyflix/theme/DavyFlixThemeProvider";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
@@ -1038,6 +1040,7 @@ function AppShell() {
                         <WatchPlaybackHost />
                         <WatchPlaybackBar />
                         <DavyFlixControl />
+                        <BetaProfileNotice />
                         <Toaster />
                       </RealtimeEventsProvider>
                     </AudiobookPlaybackProvider>
