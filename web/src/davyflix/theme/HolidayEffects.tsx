@@ -77,11 +77,11 @@ const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   christmas: [{ kind: "snow", count: 36, size: [7, 16], duration: [14, 28] }],
   "new-year": [
     { kind: "star", count: 18, size: [10, 20], duration: [3, 7] },
-    { kind: "star-fall", count: 16, size: [6, 10], duration: [16, 28] },
+    { kind: "star-fall", count: 16, size: [10, 15], duration: [16, 28] },
   ],
   halloween: [
     { kind: "bat", count: 6, size: [26, 42], duration: [16, 26] },
-    { kind: "bat-rise", count: 14, size: [10, 18], duration: [16, 30] },
+    { kind: "bat-rise", count: 14, size: [14, 22], duration: [16, 30] },
   ],
 };
 
@@ -91,7 +91,7 @@ const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
  */
 const LIGHT_SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   christmas: [{ kind: "snow", count: 12, size: [8, 14], duration: [16, 28] }],
-  "new-year": [{ kind: "star-fall", count: 12, size: [9, 16], duration: [16, 28] }],
+  "new-year": [{ kind: "star-fall", count: 12, size: [11, 18], duration: [16, 28] }],
   halloween: [{ kind: "bat-rise", count: 12, size: [14, 24], duration: [16, 30] }],
 };
 
