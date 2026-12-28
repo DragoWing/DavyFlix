@@ -409,6 +409,8 @@ if grep -q 'davyflixlive\.NewService(' internal/api/router.go \
   && grep -q 'NewDavyFlixLiveChannelsTask(' cmd/silo/main.go \
   && grep -q 'registerDavyFlixLive(reg)' internal/apiv2/document.go \
   && grep -q 'Versions\[0\].FileID' internal/apiv2/davyflix_live.go \
+  && grep -q 'isLibraryChannelPlay(' internal/api/handlers/playback.go \
+  && grep -q 'progress_persistence_disabled' internal/api/handlers/playback_admin_store.go \
   && grep -q 'progressPersistence: "client"' web/src/livetv/libraryChannel.ts; then
   pass "DavyFlix Live wired"
 else

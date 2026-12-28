@@ -75,6 +75,9 @@ type AdminPlaybackHistoryEntry struct {
 	// EndReason is why this finalization ended the attempt; empty records
 	// none.
 	EndReason PlaybackEndReason
+	// LibraryChannel marks a DavyFlix Live channel, which records no row
+	// (davyflix_live_history.go).
+	LibraryChannel bool
 }
 
 // PlaybackAdminStore persists finalized playback history and manages the
@@ -117,7 +120,7 @@ func NewPGPlaybackAdminStore(pool *pgxpool.Pool, eventsHub *evt.Hub) *PGPlayback
 }
 
 func (s *PGPlaybackAdminStore) RecordHistory(ctx context.Context, entry AdminPlaybackHistoryEntry) error {
-	if s == nil || s.pool == nil {
+	if s == nil || s.pool == nil || entry.LibraryChannel {
 		return nil
 	}
 	if err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
@@ -246,7 +249,9 @@ func (s *PGPlaybackAdminStore) LiveSession(ctx context.Context, sessionID string
 			COALESCE(client_channel, ''), COALESCE(client_user_agent, ''),
 			COALESCE(device_id, ''), COALESCE(device_platform, ''),
 			COALESCE(transcode_audio, FALSE), COALESCE(target_video_codec, ''),
-			COALESCE(position_seconds, 0), COALESCE(compat_origin, FALSE)
+			COALESCE(position_seconds, 0), COALESCE(compat_origin, FALSE),
+			COALESCE((SELECT started.progress_persistence_disabled
+				FROM playback_session_lifecycle started WHERE started.session_id = $2::uuid), FALSE)
 		FROM (
 			SELECT 0 AS source, live.* FROM playback_sessions_sync live WHERE live.session_id = $1
 			UNION ALL
@@ -263,7 +268,7 @@ func (s *PGPlaybackAdminStore) LiveSession(ctx context.Context, sessionID string
 		&live.ClientChannel, &live.ClientUserAgent,
 		&live.DeviceID, &live.DevicePlatform,
 		&live.TranscodeAudio, &live.TargetVideoCodec,
-		&live.Position, &live.IsJellyfinCompat,
+		&live.Position, &live.IsJellyfinCompat, &live.DisableProgressPersistence,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, playback.ErrSessionNotFound
