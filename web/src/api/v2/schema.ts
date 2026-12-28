@@ -18521,6 +18521,11 @@ export interface components {
       user_id: string;
       /** @description The release that was played */
       version?: string;
+      /**
+       * @description The codec and dynamic range of the played version
+       * @example hevc, hdr10
+       */
+      video?: string;
     };
     AdminDavyFlixStartList: {
       items: components["schemas"]["AdminDavyFlixStart"][];

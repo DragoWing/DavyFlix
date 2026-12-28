@@ -433,6 +433,7 @@ if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
   && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go \
   && grep -q 'playbackHandler.DavyFlixProbeBeforeStart = true' internal/api/router.go \
   && grep -q 'davyflixProbeStillRunning(' internal/api/handlers/playback_virtual.go \
+  && grep -q 'h.davyflixPreferDirectVersion(' internal/api/handlers/playback_v3.go \
   && ! grep -q 'playback.DVRPUStrippable(dvCtx' internal/api/router.go \
   && grep -q 'versions = davyflixPreparedVersionsFirst(versions)' internal/catalog/detail.go \
   && grep -q 'davyflixFileSizeText(text)' internal/virtuallibrary/stream/stream.go; then

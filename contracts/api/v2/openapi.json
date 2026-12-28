@@ -8631,6 +8631,13 @@
           "version": {
             "description": "The release that was played",
             "type": "string"
+          },
+          "video": {
+            "description": "The codec and dynamic range of the played version",
+            "examples": [
+              "hevc, hdr10"
+            ],
+            "type": "string"
           }
         },
         "required": [

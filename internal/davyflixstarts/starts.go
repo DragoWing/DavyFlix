@@ -44,6 +44,9 @@ type Start struct {
 	// that: as it is, repackaged or transcoded.
 	Delivery string
 	Reason   string
+	// Video is what the picture of the played version is, such as
+	// "hevc, dolby vision profile 5".
+	Video string
 	// Steps are the stages of Server in order, without the ones that took no
 	// noticeable time. A stage and its own parts are both listed.
 	Steps []Step

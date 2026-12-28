@@ -1,0 +1,94 @@
+package handlers
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
+)
+
+// The device plays H.264 but not the default version's HEVC. An automatic start
+// takes another version of the same resolution over converting, and nothing else.
+func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
+	version := func(id int, result, codec, resolution string, width, height int) *models.MediaFile {
+		file := *v3HandlerFixtureFile(t)
+		probed := time.Now()
+		file.ID, file.FilePath, file.CodecVideo, file.Resolution = id, "virtual://movie/tt-direct?result="+result, codec, resolution
+		file.VirtualOwnerInstallationID, file.ProbeUpdatedAt = 5, &probed
+		profile := "high"
+		if codec == "hevc" {
+			profile = "main"
+		}
+		file.VideoTracks = []models.VideoTrack{{
+			Codec: codec, Profile: profile, Level: 51, Width: width, Height: height,
+			FrameRate: "24000/1001", Bitrate: 12_000, BitDepth: 8,
+			VideoRange: videoRangeSDR, VideoRangeType: videoRangeSDR,
+		}}
+		return &file
+	}
+	source := version(91, "a", "hevc", "2160p", 3840, 2160)
+	hevc := version(92, "b", "hevc", "2160p", 3840, 2160)
+	direct := version(93, "c", "h264", "2160p", 3840, 2160)
+	small := version(94, "d", "h264", "1080p", 1920, 1080)
+
+	for _, tc := range []struct {
+		name     string
+		versions []*models.MediaFile
+		picked   bool
+		want     int
+	}{
+		{name: "same resolution plays directly", versions: []*models.MediaFile{source, hevc, small, direct}, want: direct.ID},
+		{name: "only a lower resolution plays directly", versions: []*models.MediaFile{source, hevc, small}, want: source.ID},
+		{name: "viewer picked the version", versions: []*models.MediaFile{source, direct}, picked: true, want: source.ID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			byURI := map[string]*models.MediaFile{}
+			for _, file := range tc.versions {
+				byURI[file.FilePath] = file
+			}
+			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+			h.DavyFlixProbeBeforeStart = true
+			h.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: tc.versions}}
+			h.VirtualFileLookup = func(_ context.Context, uri string) (*models.MediaFile, error) { return byURI[uri], nil }
+			h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(_ context.Context, uri string, _ int, _ int, _ string, _ bool, _ []string, _ string) (ResolvedVirtualMedia, error) {
+				return ResolvedVirtualMedia{URL: "https://93.184.216.34/stream", URI: uri, OwnerID: 5}, nil
+			})
+			h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
+				return "https://93.184.216.34/stream", nil
+			})
+			h.VirtualPlaybackSourceProber = func(_ context.Context, _ string, file *models.MediaFile) (*models.MediaFile, error) { return file, nil }
+
+			start := v3HandlerStartRequest()
+			start.QualityPreference = "auto"
+			start.Capabilities.MaxResolution = "2160p"
+			start.Capabilities.VideoDecode[0].Levels = []int{52}
+			start.Capabilities.VideoDecode[0].MaxWidth = 3840
+			start.Capabilities.VideoDecode[0].MaxHeight = 2160
+			start.Capabilities.VideoDecode[0].MaxBitrateKbps = 50_000
+			start.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+				Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+				VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+			}
+			if tc.picked {
+				start.AllowAlternateVersions = new(false)
+			}
+			settings := playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}
+			r := httptest.NewRequest(http.MethodPost, "/api/v2/playback/start", nil)
+			planned, _ := h.planStartV3(r, start, source, source, source, 0, settings, nil, "profile-1", ProbeProvenanceVerified)
+			if planned.result.PlayMethod != playback.PlayTranscode {
+				t.Fatalf("default version plans %q (%+v), want a transcode", planned.result.PlayMethod, planned.result.Terminal)
+			}
+			got := h.davyflixPreferDirectVersion(r, start, planned, source, source, 0, settings, "profile-1")
+			if got.file.ID != tc.want {
+				t.Fatalf("plays version %d, want %d", got.file.ID, tc.want)
+			}
+			if tc.want == direct.ID && got.result.PlayMethod == playback.PlayTranscode {
+				t.Fatal("the replacement is converted too")
+			}
+		})
+	}
+}

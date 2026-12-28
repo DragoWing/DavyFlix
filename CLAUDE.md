@@ -200,6 +200,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`DavyFlixProbeBeforeStart`, `internal/api/handlers/davyflix_probe_before_start.go`). Upstream gokte na 3 s op wat de
   streamlijst zegt, met H.264/AAC als invulling, waardoor de eerste keer Afspelen een transcode werd en de tweede keer direct
   play. Loopt de controle dan nog, dan krijgt de speler een 503 om het opnieuw te proberen. De upstream-tests draaien zonder.
+- Moet de gekozen versie worden omgezet omdat het apparaat het beeld niet aankan (bijv. Dolby Vision profiel 5 op een telefoon
+  zonder Dolby Vision), dan kiest een automatische start een andere versie met dezelfde resolutie en minstens even goede
+  audiotaal die zonder omzetten speelt; hooguit 3 versies en 8 s, anders toch omzetten
+  (`internal/api/handlers/davyflix_direct_version.go`, haak na `planStartV3`). Een zelf gekozen versie blijft staan.
+  "Starttijd per titel" toont codec en HDR-soort van wat er speelde.
 - De controle van een virtuele stream leest alleen de sporen. De extra scans van upstream (H.264-parametersets, Dolby Vision-RPU)
   lazen elk een stuk van de film, tot 30 en 15 s, en een mislukte scan dwong een transcode af. Hun uitslag wordt nooit bewaard,
   dus alleen de allereerste start had er last van (`ProbeVirtualSource` in `internal/api/router.go`).
@@ -631,6 +636,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   groep en zou zijn bibliotheken en limieten verliezen.
 - Een apparaat heeft één app voor al zijn profielen. Keek er in de laatste 14 dagen iemand op die geen Beta Tester is, dan
   blijft dat apparaat helemaal op de gewone app en server (`DavyFlixBetaTester` in `internal/branding/davyflix_beta.go`).
+- Een transcode-node haalt een AIOStreams-stream altijd bij de gewone server (`SILO_CORE_URL`), en die kent de relay-link van de
+  testserver niet. Op het testadres zet daarom de testserver zelf zo'n stream om, zonder de GPU van de node.
 - De online-status gaat via Redis (`davyflix:presence`) naar beide servers (`shareDavyFlixPresence`).
 - Apps: de gewone Android-app van een profiel met "Beta Tester" aan wordt vanzelf de beta en gaat naar de testserver
   (`GET /api/v2/davyflix/beta`, `internal/apiv2/davyflix_beta.go`; zie "Beta voor testers" in CLAUDE.md van

@@ -54,6 +54,7 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 		}
 		fileID = plan.EffectiveMediaFileID
 		start.Delivery, start.Reason = string(plan.Delivery), plan.DecisionReason
+		start.Video = davyflixVideoFacts(plan.Source)
 	}
 	if names.items == nil {
 		davyflixstarts.Default.Add(start)
@@ -70,6 +71,20 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 		}
 		davyflixstarts.Default.Add(start)
 	}()
+}
+
+// davyflixVideoFacts describes a source's picture in a few words.
+func davyflixVideoFacts(source playback.SourceDescriptorV3) string {
+	facts := source.VideoCodec
+	if source.DVProfile > 0 {
+		facts += fmt.Sprintf(", dolby vision profile %d", source.DVProfile)
+		if source.DVBLCompatID > 0 {
+			facts += fmt.Sprintf(".%d", source.DVBLCompatID)
+		}
+	} else if source.DynamicRange != "" {
+		facts += ", " + source.DynamicRange
+	}
+	return facts
 }
 
 // davyflixStepMin leaves out the stages that say nothing about a slow start.

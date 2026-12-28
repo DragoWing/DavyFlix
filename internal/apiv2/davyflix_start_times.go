@@ -29,6 +29,8 @@ type AdminDavyFlixStart struct {
 	Delivery   string  `json:"delivery,omitempty" example:"original_http" doc:"How the stream is sent: as it is, repackaged or transcoded"`
 	Reason     string  `json:"decision_reason,omitempty" doc:"Why the server chose that delivery"`
 
+	Video string `json:"video,omitempty" example:"hevc, hdr10" doc:"The codec and dynamic range of the played version"`
+
 	Steps []AdminDavyFlixStartStep `json:"steps" nullable:"false" doc:"The stages of server_ms that took noticeable time, in order. A stage and its own parts are both listed"`
 
 	Requests []AdminDavyFlixStartRequest `json:"requests" nullable:"false" doc:"The first reads of the film by the player, in order. Only for a film that is sent as it is"`
@@ -79,7 +81,7 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 			Version: s.Version, Resolution: s.Resolution, SizeBytes: s.Size,
 			ServerMS: s.Server.Milliseconds(), ListingMS: s.Listing.Milliseconds(),
 			LinkMS: s.Link.Milliseconds(), ProbeMS: s.Probe.Milliseconds(),
-			Delivery: s.Delivery, Reason: s.Reason, Steps: make([]AdminDavyFlixStartStep, 0, len(s.Steps)),
+			Delivery: s.Delivery, Reason: s.Reason, Video: s.Video, Steps: make([]AdminDavyFlixStartStep, 0, len(s.Steps)),
 			Requests: make([]AdminDavyFlixStartRequest, 0, len(s.Requests)),
 		}
 		for _, step := range s.Steps {
