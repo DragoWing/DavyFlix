@@ -636,7 +636,7 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   }
 }
 
-/* New Year: four-pointed gold stars that twinkle and turn in place … */
+/* New Year: four-pointed gold stars that twinkle and turn in place. Nothing falls here. */
 .davyflix-holiday-particle[data-kind="star"] {
   top: var(--y);
   border-radius: 0;
@@ -648,20 +648,13 @@ html[data-davyflix-theme][data-high-contrast="true"] {
 }
 @keyframes davyflix-twinkle {
   0% {
-    transform: scale(0.25) rotate(0deg);
+    transform: scale(0.5) rotate(0deg);
     opacity: 0.05;
   }
   100% {
     transform: scale(1) rotate(45deg);
     opacity: var(--peak);
   }
-}
-/* … over small stars drifting down. */
-.davyflix-holiday-particle[data-kind="star-fall"] {
-  border-radius: 0;
-  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23f6dc96' d='M0-10C.9-3.2 3.2-.9 10 0 3.2.9.9 3.2 0 10-.9 3.2-3.2.9-10 0-3.2-.9-.9-3.2 0-10Z'/><circle r='1.6' fill='%23fff8e1'/></svg>")
-    center / contain no-repeat;
-  animation-name: davyflix-snow;
 }
 
 /* Valentine's Day: hearts that beat in place … */
