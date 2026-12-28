@@ -25,8 +25,8 @@ export const HOLIDAY_MOTIONS: {
     id: "light",
     label: { nl: "Licht", en: "Light" },
     description: {
-      nl: "Een paar simpele stipjes die even stilstaan tijdens het scrollen. Voor tv's en lichtere apparaten.",
-      en: "A few plain dots that pause while scrolling. For TVs and lighter devices.",
+      nl: "Een paar sneeuwvlokjes, sterretjes of vleermuisjes die even stilstaan tijdens het scrollen. Voor tv's en lichtere apparaten.",
+      en: "A few snowflakes, stars or bats that pause while scrolling. For TVs and lighter devices.",
     },
   },
   {

@@ -18,8 +18,8 @@ import type { DavyFlixHolidayId } from "./holidays";
  * hidden tab.
  *
  * How much is drawn follows the per-device "Feestdag-animaties" choice
- * (holidayMotion.ts): full keeps moving while scrolling; light draws 12 plain
- * dots without glow that pause while the page scrolls or keys are pressed,
+ * (holidayMotion.ts): full keeps moving while scrolling; light draws fewer of
+ * the same figures without glow that pause while the page scrolls or keys are pressed,
  * and while a dialog is open; off draws nothing.
  */
 export function HolidayEffects({ holiday }: { holiday: DavyFlixHolidayId | null }) {
@@ -55,7 +55,7 @@ function HolidayParticles({ holiday, light }: { holiday: DavyFlixHolidayId; ligh
   );
 }
 
-type ParticleKind = "snow" | "star" | "glitter" | "bat" | "ember" | "dot";
+type ParticleKind = "snow" | "star" | "glitter" | "bat" | "ember";
 
 interface ParticleSpec {
   kind: ParticleKind;
@@ -84,13 +84,14 @@ const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
 };
 
 /**
- * The light mode: 12 particles without glow. Christmas keeps real snowflakes
- * (one cached SVG texture, without turning); the other holidays use plain dots.
+ * The light mode: each holiday's own figure (one cached SVG texture), without
+ * glitter, embers or glow. Snowflakes fall without turning, New Year stars
+ * twinkle in place, Halloween bats fly across.
  */
 const LIGHT_SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   christmas: [{ kind: "snow", count: 12, size: [8, 14], duration: [16, 28] }],
-  "new-year": [{ kind: "dot", count: 12, size: [2.5, 4.5], duration: [16, 28] }],
-  halloween: [{ kind: "ember", count: 12, size: [2.5, 4.5], duration: [16, 30] }],
+  "new-year": [{ kind: "star", count: 12, size: [10, 18], duration: [3, 7] }],
+  halloween: [{ kind: "bat", count: 6, size: [26, 40], duration: [16, 26] }],
 };
 
 /** A small seeded generator, so the layout is the same on every render. */
