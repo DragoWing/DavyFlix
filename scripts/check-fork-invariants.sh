@@ -432,7 +432,9 @@ if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
   && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go \
   && grep -q 'playbackHandler.DavyFlixProbeBeforeStart = true' internal/api/router.go \
   && grep -q 'davyflixProbeStillRunning(' internal/api/handlers/playback_virtual.go \
-  && ! grep -q 'playback.DVRPUStrippable(dvCtx' internal/api/router.go; then
+  && ! grep -q 'playback.DVRPUStrippable(dvCtx' internal/api/router.go \
+  && grep -q 'versions = davyflixPreparedVersionsFirst(versions)' internal/catalog/detail.go \
+  && grep -q 'davyflixFileSizeText(text)' internal/virtuallibrary/stream/stream.go; then
   pass "titles prepared before playback"
 else
   reject "titles must be prepared before playback (internal/apiv2/davyflix_prepare.go)"

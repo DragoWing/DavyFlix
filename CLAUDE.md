@@ -211,6 +211,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   bleven). Alleen een rij die een sessie nu speelt (gesynct in de laatste 10 minuten via `playback_sessions_sync`) of een open ABS-sessie heeft blijft; een afspeelpoging alleen telt niet, want die blijft 24 uur geldig. Code:
   `internal/scanner/davyflix_virtual_candidate_sweep.go`, haak in `ReplaceVirtualCandidates`, aangezet in
   `internal/api/router.go` (`SetDavyFlixCurrentListingOnly`); de upstream-tests draaien zonder.
+- Een al gecontroleerde versie gaat voor een ongecontroleerde, maar nooit voor een afspeelbare versie met een hogere resolutie
+  (`internal/catalog/davyflix_prepared_versions.go`, haak in `buildPlaybackInfoWith`). Upstream zette hem altijd bovenaan, waardoor een 720p
+  die één keer speelde de standaard werd boven 1080p.
+- AIOStreams toont bij een pack "2.03 / 291 GB": eerst het bestand, dan de map. `ParseStreamMetadata` leest het eerste getal.
 - De audiotaalvoorkeur houdt de beste originele stream binnen het aantal startpogingen.
 - Een start op een gekozen rij (bijv. de standaardversie van de detailpagina) houdt die rij eerst, maar kan hij niet spelen,
   dan probeert de server de uitwijkstreams ook eerst in de voorkeurstaal (`playback_virtual.go`, na de neutrale haak).
