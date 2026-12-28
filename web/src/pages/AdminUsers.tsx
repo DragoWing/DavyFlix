@@ -80,6 +80,7 @@ import { useAdminUserRows } from "@/components/admin/users/useAdminUserRows";
 import { useT } from "@/i18n";
 // DavyFlix: live online and browsing status per account.
 import { PRESENCE_TEXT, presenceByUser, useAdminPresence } from "@/davyflix/presence/adminPresence";
+import { TesterBadge } from "@/davyflix/testserver/TestServerAccessCard";
 import { UserPresenceCell } from "@/davyflix/presence/UserPresenceCell";
 import { cn } from "@/lib/utils";
 
@@ -489,6 +490,7 @@ function AdminUsersPage() {
                         <TableCell>{u.email}</TableCell>
                         <TableCell>
                           <AdminUserRoleBadge user={u} />
+                          <TesterBadge userId={u.id} />
                         </TableCell>
                         <TableCell>
                           {row.group.kind === "admin" ? (

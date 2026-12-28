@@ -223,6 +223,10 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// DavyFlix: the test server shows logos marked BETA (davyflix_beta_logo.go).
+	r = davyflixBetaLogoRequest(r)
+	path = r.URL.Path
+
 	// Try to serve the file directly. index.html is excluded so the SPA
 	// HTML always goes through the fallback below and carries the CSP.
 	if path != "/" && path != "/index.html" && !strings.HasSuffix(path, "/") {

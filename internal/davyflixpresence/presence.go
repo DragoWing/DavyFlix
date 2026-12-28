@@ -76,6 +76,8 @@ type Store struct {
 	mu      sync.Mutex
 	entries map[key]*Entry
 	now     func() time.Time
+	// onChange receives each heartbeat and goodbye this server handled.
+	onChange func(Entry)
 }
 
 // New returns an empty store.
@@ -85,6 +87,40 @@ func New() *Store {
 
 // Default is the process-wide store the API uses.
 var Default = New()
+
+// OnChange registers the function that passes this server's heartbeats and
+// goodbyes on to other servers. It is called with the store locked, so it must
+// return at once and not call the store.
+func (s *Store) OnChange(fn func(Entry)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onChange = fn
+}
+
+// Merge records an entry another server handled. An entry no newer than the
+// one here is ignored, which also drops this server's own echo and a goodbye
+// that overtook a later heartbeat.
+func (s *Store) Merge(e Entry) {
+	e.Report = clean(e.Report)
+	now := s.now()
+	if e.UserID <= 0 || e.DeviceID == "" || e.LastSeen.After(now.Add(OnlineWindow)) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := key{e.UserID, e.DeviceID}
+	if prev := s.entries[k]; prev != nil && !e.LastSeen.After(prev.LastSeen) {
+		return
+	}
+	s.entries[k] = &e
+	s.pruneLocked(now)
+}
+
+func (s *Store) changedLocked(e Entry) {
+	if s.onChange != nil {
+		s.onChange(e)
+	}
+}
 
 // Touch records a heartbeat.
 func (s *Store) Touch(r Report) {
@@ -105,6 +141,7 @@ func (s *Store) Touch(r Report) {
 		r.ProfileName = prev.ProfileName
 	}
 	s.entries[k] = &Entry{Report: r, LastSeen: now, Since: since}
+	s.changedLocked(*s.entries[k])
 	s.pruneLocked(now)
 }
 
@@ -142,6 +179,7 @@ func (s *Store) Leave(userID int, deviceID string) {
 	if e := s.entries[key{userID, deviceID}]; e != nil {
 		e.Left = true
 		e.LastSeen = now
+		s.changedLocked(*e)
 	}
 }
 

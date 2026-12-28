@@ -45,7 +45,8 @@ func registerDavyFlixApps(reg *Registry) {
 		Class: ClassPublic, ServiceBacked: true,
 	}, func(ctx context.Context, _ *struct{}) (*DavyFlixAppsOutput, error) {
 		out := DavyFlixApps{}
-		if reader, ok := reg.deps.Branding.(davyFlixAppExtrasReader); ok && reader != nil {
+		if reader, ok := reg.deps.Branding.(davyFlixAppExtrasReader); ok && reader != nil && !davyflixapps.Default.Beta {
+			// The administrator's code and short link lead to the normal TV app.
 			out.DownloaderCode, out.TVShortURL = reader.DavyFlixAppDownloadExtras(ctx)
 		}
 		if release, err := davyflixapps.Default.Latest(ctx); err == nil {

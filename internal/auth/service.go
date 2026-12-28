@@ -730,6 +730,9 @@ func (s *Service) OpenIdentitySession(ctx context.Context, db OAuthSessionDB, c 
 	if !user.Enabled {
 		return nil, ErrUserDisabled
 	}
+	if !DavyFlixTestAccessAllowed(ctx, user.ID, user.Role) { // DavyFlix: davyflix_test_access.go
+		return nil, ErrNotPermitted
+	}
 	if c.RefusePasswordChange && user.PasswordChangeRequired {
 		return nil, ErrPasswordChangeRequired
 	}
@@ -1010,6 +1013,9 @@ func (s *Service) loginWithProvider(
 			}
 			if !current.Enabled {
 				return ErrUserDisabled
+			}
+			if !DavyFlixTestAccessAllowed(ctx, current.ID, current.Role) { // DavyFlix: davyflix_test_access.go
+				return ErrNotPermitted
 			}
 			if refusePasswordChange && current.PasswordChangeRequired {
 				return ErrPasswordChangeRequired

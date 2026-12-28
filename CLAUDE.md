@@ -583,8 +583,40 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 
 - `.github/workflows/docker-davyflix.yml` bouwt bij elke push op `main` (of handmatig)
   de root-`Dockerfile` en pusht `ghcr.io/<owner>/davyflix:latest`, `:sha-<kort>` en `:build-<nummer>`. Het buildnummer is het runnummer van deze workflow en staat in de admin-sidebar als `<nummer> · <hash>`.
+- Testversie: een push op de branch `dev` (of een handmatige run op een andere branch dan `main`) publiceert alleen
+  `:dev` en `:dev-<kort>`; `:latest` verandert daar nooit door. Zie "Testserver" hieronder.
+- Een riskante wijziging (afspelen, inloggen, sync met upstream) gaat eerst naar `dev`; pas na akkoord van Davy
+  gaat hij met een PR naar `main`. Voeg `main` na een merge weer samen in `dev` (merge commit, geen force-push).
 - Architecturen: `linux/amd64` en `linux/arm64`, elk native op een eigen GitHub-runner
   (`ubuntu-24.04` / `ubuntu-24.04-arm`), samengevoegd tot één multi-arch tag.
 - De upstream-workflow `docker.yml` pusht naar dezelfde image-naam; zet die in GitHub
   uit (Actions → Docker Image → Disable workflow) in plaats van het bestand te wijzigen.
 - Lokaal bouwen: `docker build -t davyflix .` (Commands assume the repository root is the cwd.)
+
+## Testserver (DavyFlix-afwijking)
+
+- `:dev` draait als tweede container naast `:latest`, op een eigen adres maar op dezelfde database, Redis, `SECRET_KEY` en
+  artwork: alle accounts, instellingen en geschiedenis zijn echt (`deploy/davyflix/dev-server.compose.yml`).
+- `DAVYFLIX_TEST_SERVER=true` (`cmd/silo/davyflix_test_server.go`, haken `testServer` in `cmd/silo/main.go`): de server past
+  de database nooit aan bij het starten (geen migraties, backfills of instellingen) en doet geen achtergrondwerk (scans,
+  monitor, geplande taken, admin-jobs, meldingen, Direct Connections); dat doet de gewone server. Nieuw achtergrondwerk
+  in `main.go` krijgt dezelfde `!testServer`-voorwaarde.
+- Een build met migraties die de gewone server nog niet heeft, weigert te starten. Zo'n wijziging is hier dus niet vooraf te
+  testen: breng de migratie eerst apart (alleen toevoegend) naar `main`, daarna de rest via `dev`.
+- Beta Tester is per profiel (Admin → Users → account → Access; `access.davyflix_test_profiles`, lijst van `account:profiel`). De
+  andere profielen van het account blijven op de gewone versie. Beheerders mogen altijd op het testadres.
+- Een account logt als geheel in, dus de testserver laat een account toe met minstens één Beta Tester-profiel (inloggen en
+  elk verzoek, `internal/auth/davyflix_test_access.go`). De gewone server controleert niets. Een ander profiel krijgt op het
+  testadres in de browser een melding met "Ander profiel kiezen" (`BetaProfileNotice.tsx`, `blocked` in
+  `GET /api/v2/davyflix/beta`); de apps gaan dan zelf terug naar de gewone server. Geen toegangsgroep: een account zit in één
+  groep en zou zijn bibliotheken en limieten verliezen.
+- Een apparaat heeft één app voor al zijn profielen. Keek er in de laatste 14 dagen iemand op die geen Beta Tester is, dan
+  blijft dat apparaat helemaal op de gewone app en server (`DavyFlixBetaTester` in `internal/branding/davyflix_beta.go`).
+- De online-status gaat via Redis (`davyflix:presence`) naar beide servers (`shareDavyFlixPresence`).
+- Apps: de gewone Android-app van een profiel met "Beta Tester" aan wordt vanzelf de beta en gaat naar de testserver
+  (`GET /api/v2/davyflix/beta`, `internal/apiv2/davyflix_beta.go`; zie "Beta voor testers" in CLAUDE.md van
+  DragoWing/DavyFlix-Android). Een beheerder zet het voor zijn eigen apps ook zo aan. Op de testserver wijzen `/app`, `/tv` en de
+  downloadpagina naar de beta-APK's (`davyflixapps.Default.Beta`), zonder de Downloader-code van de gewone app.
+- De testserver toont overal logo's met BETA: `web/public/beta/` onder de gewone bestandsnamen
+  (`internal/server/davyflix_beta_logo.go`). Nieuw logo: maak die ook opnieuw.
+- `scripts/check-fork-invariants.sh` (check 30) bewaakt de bedrading na een sync.

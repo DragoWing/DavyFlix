@@ -446,6 +446,22 @@ else
   reject "DavyFlix Wrapped must keep its wiring and icon (web/src/components/wrapped, playback_history_merge.go)"
 fi
 
+# 30. The test server shares the live database, so it may never migrate it or
+# run background work on it, and only testers get in.
+if grep -q 'requireDavyFlixTestSchema(ctx, pool)' cmd/silo/main.go \
+  && grep -q 'isPrimaryNode && !testServer && !\*migrateOnly' cmd/silo/main.go \
+  && [ "$(grep -c 'testServer' cmd/silo/main.go)" -ge 20 ] \
+  && grep -q 'limitDavyFlixTestAccess(settingsRepo)' cmd/silo/main.go \
+  && grep -q 'shareDavyFlixPresence(appCtx' cmd/silo/main.go \
+  && [ "$(grep -c 'DavyFlixTestAccessAllowed' internal/auth/service.go)" -ge 2 ] \
+  && grep -q 'DavyFlixTestAccessAllowed' internal/api/middleware/auth.go \
+  && grep -q 'SetDavyFlixDeviceProfiles' cmd/silo/main.go \
+  && grep -q '<BetaProfileNotice />' web/src/App.tsx; then
+  pass "DavyFlix test server"
+else
+  reject "the test server must not migrate or work on the live database (cmd/silo/davyflix_test_server.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

@@ -217,6 +217,13 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 			lc.SessionID = claims.SessionID
 		}
 
+		// DavyFlix: only chosen accounts use the test server. An administrator
+		// viewing as another account stays an administrator here.
+		if claims.ImpersonatorUserID == nil && !auth.DavyFlixTestAccessAllowed(r.Context(), claims.UserID, claims.Role) {
+			writeForbidden(w, "This account has no access to the DavyFlix test server")
+			return
+		}
+
 		// Attributed above, so the audit log shows whose restricted session
 		// was refused.
 		if claims.PasswordChangeRequired && !passwordChangeRoutes[r.Method+" "+r.URL.Path] {
