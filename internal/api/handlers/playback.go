@@ -2431,6 +2431,8 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		DevicePlatform:  session.DevicePlatform,
 		ClientName:      session.ClientName,
 		ClientVersion:   session.ClientVersion,
+		// DavyFlix: watching a Live channel is not a play.
+		LibraryChannel: isLibraryChannelPlay(session, file),
 	}
 	// The decisions the live admin row showed for the transport the play
 	// ended on.

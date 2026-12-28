@@ -201,6 +201,12 @@ func (s *PGPlaybackAdminStore) RecordEnd(ctx context.Context, entry AdminPlaybac
 		return LifecycleTransition{}, false, fmt.Errorf("recording playback lifecycle end: %w", err)
 	}
 	entry.EndReason = t.EndReason
+	if entry.LibraryChannel { // DavyFlix: the session ends, without a history row.
+		if err := tx.Commit(ctx); err != nil {
+			return LifecycleTransition{}, false, fmt.Errorf("recording playback end: %w", err)
+		}
+		return t, won, nil
+	}
 	if err := tx.SendBatch(ctx, historyBatch(entry)).Close(); err != nil {
 		return LifecycleTransition{}, false, fmt.Errorf("recording playback history: %w", err)
 	}
