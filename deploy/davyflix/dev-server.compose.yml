@@ -18,9 +18,10 @@
 # 3. Add to the .env in the same folder:
 #      COMPOSE_FILE=docker-compose.yml:dev-server.compose.yml
 #      DEV_HOST=test.example.com
-# 4. docker compose up -d davyflix-dev
+# 4. docker compose pull davyflix-dev && docker compose up -d --no-deps davyflix-dev
+#    This leaves the live server on the version it runs now.
 #
-# New test build: docker compose pull davyflix-dev && docker compose up -d davyflix-dev
+# New test build: docker compose pull davyflix-dev && docker compose up -d --no-deps davyflix-dev
 # Stop testing:   docker compose stop davyflix-dev
 services:
   davyflix-dev:
