@@ -167,6 +167,9 @@ are in.
   returns, measured on the server's clock. So virtual streams, transcode nodes
   and subtitles work as on a title's page. Clients start it with client-owned
   progress: a channel never writes history, resume points or tracker scrobbles.
+  The admin history skips it as well (`isLibraryChannelPlay` in
+  `internal/api/handlers/davyflix_live_history.go`), so Insights and Wrapped do
+  not count it. Now Playing still shows it while it runs.
 - At the end of a programme the client asks on-air again. About 30 seconds
   before that it asks for `?upcoming=true` and starts that title's session at 0,
   so finding a stream does not hold up the change. A refusal (a stream limit) is
