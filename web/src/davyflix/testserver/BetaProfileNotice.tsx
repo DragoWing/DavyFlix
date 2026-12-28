@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { captureProfileRequestContext } from "@/api/client";
 import { v2 } from "@/api/v2/request";
 import { Button } from "@/components/ui/button";
+import { themeKeys } from "@/hooks/queries/keys";
 import { useAuth } from "@/hooks/useAuth";
 import { useAppLanguage } from "@/i18n";
 
@@ -17,6 +19,16 @@ export function BetaProfileNotice() {
   const dutch = useAppLanguage().toLowerCase().startsWith("nl");
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  // Reads the response BrandingProvider loads, without asking for it, so the
+  // normal server gets no extra request. A server never stops being the test
+  // server, so the answer outlives a cleared cache (another account).
+  const { data: branding } = useQuery({
+    queryKey: themeKeys.branding(),
+    queryFn: () => v2("GET /api/v2/theme/branding"),
+    enabled: false,
+  });
+  const [testServer, setTestServer] = useState(false);
+  if (branding?.davyflix_test_server && !testServer) setTestServer(true);
   const { data } = useQuery({
     queryKey: ["davyflix", "beta", user?.id, profile?.id],
     queryFn: ({ signal }) =>
@@ -24,7 +36,7 @@ export function BetaProfileNotice() {
         profileContext: captureProfileRequestContext() ?? undefined,
         signal,
       }),
-    enabled: Boolean(user && profile),
+    enabled: Boolean(testServer && user && profile),
     retry: false,
     staleTime: 5 * 60_000,
   });

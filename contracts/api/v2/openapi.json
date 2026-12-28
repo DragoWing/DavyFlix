@@ -31117,6 +31117,9 @@
             ],
             "type": "string"
           },
+          "davyflix_test_server": {
+            "type": "boolean"
+          },
           "favicon_url": {
             "format": "uri-reference",
             "type": "string"

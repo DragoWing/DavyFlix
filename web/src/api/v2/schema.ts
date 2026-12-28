@@ -27392,6 +27392,7 @@ export interface components {
         | "valentine"
         | "easter"
         | "halloween";
+      davyflix_test_server?: boolean;
       /** Format: uri-reference */
       favicon_url?: string;
       /** Format: uri-reference */
