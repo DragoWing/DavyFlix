@@ -507,7 +507,7 @@ html[data-davyflix-theme][data-high-contrast="true"] {
 
 /* ── Holiday effects ─────────────────────────────────────────────
    The layer HolidayEffects.tsx draws: a fixed, click-through layer of small
-   dots animated with transform and opacity only, so the GPU composites them
+   figures animated with transform and opacity only, so the GPU composites them
    without layout or repaint. Each particle gets its place, size, sway and
    peak opacity from custom properties. */
 .davyflix-holiday-fx {
@@ -559,7 +559,7 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   }
 }
 
-/* New Year: four-pointed gold stars that twinkle and turn in place. */
+/* New Year: four-pointed gold stars that twinkle and turn in place … */
 .davyflix-holiday-particle[data-kind="star"] {
   top: var(--y);
   border-radius: 0;
@@ -579,8 +579,15 @@ html[data-davyflix-theme][data-high-contrast="true"] {
     opacity: var(--peak);
   }
 }
+/* … over small stars drifting down. */
+.davyflix-holiday-particle[data-kind="star-fall"] {
+  border-radius: 0;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23f6dc96' d='M0-10C.9-3.2 3.2-.9 10 0 3.2.9.9 3.2 0 10-.9 3.2-3.2.9-10 0-3.2-.9-.9-3.2 0-10Z'/><circle r='1.6' fill='%23fff8e1'/></svg>")
+    center / contain no-repeat;
+  animation-name: davyflix-snow;
+}
 
-/* Halloween: bats flapping across the screen. */
+/* Halloween: bats flapping across the screen … */
 .davyflix-holiday-particle[data-kind="bat"] {
   top: var(--y);
   left: 0;
@@ -630,6 +637,27 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   }
   100% {
     transform: scaleX(var(--dir)) scaleY(0.35);
+  }
+}
+/* … over small bats rising slowly from the bottom. */
+.davyflix-holiday-particle[data-kind="bat-rise"] {
+  top: auto;
+  bottom: -2vh;
+  height: calc(var(--size) * 0.47);
+  border-radius: 0;
+  animation-name: davyflix-rise;
+}
+@keyframes davyflix-rise {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: calc(var(--peak) * 0.8);
+  }
+  100% {
+    transform: translate3d(var(--drift), -72vh, 0);
+    opacity: 0;
   }
 }
 

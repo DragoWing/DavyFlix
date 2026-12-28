@@ -511,14 +511,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   Bedrading: default en validatie in `internal/config/admin_settings.go`, backup-klasse in
   `internal/backup/restore_settings.go`, registratie in `internal/apiv2/document.go`.
 - Web: `web/src/davyflix/theme/holidays.ts`, `DavyFlixHolidaySync` (App.tsx; datum van de kijker),
-  `HolidayEffects` (zesarmige sneeuwvlokjes; vierpuntige gouden sterren; vleermuisjes; alleen de figuurtjes, geen stipjes, glitter of vonkjes; alleen transform/opacity,
+  `HolidayEffects` (zesarmige sneeuwvlokjes; twinkelende gouden sterren met kleine vallende sterretjes; overvliegende vleermuisjes met kleine opstijgende vleermuisjes; nergens stipjes: alleen transform/opacity,
   `pointer-events: none`, niet op `/watch`, `/live-tv`, fullscreen of bij reduced motion),
   `HolidayThemeAdminField` (in `AppearanceSettings.tsx`), kleuren in `davyflix-themes.css`
   (`data-davyflix-holiday`), warme start in `themeBoot.js`.
 - Feestdag-animaties per apparaat (`web/src/davyflix/theme/holidayMotion.ts`, localStorage, keuze onder de
   themakaarten in Instellingen → Interface): `full`, `light` of `off`; de kleuren blijven altijd. Standaard `light`
   in tv-browsers en op zwakke apparaten (`deviceMemory` ≤ 2 of ≤ 2 cores), anders `full`. `full` blijft bewegen
-  tijdens het scrollen. `light`: per feestdag dezelfde figuurtjes, minder en zonder gloed (12 sneeuwvlokjes zonder draaien, 12 sterretjes of 6 vleermuisjes), gepauzeerd tijdens scrollen of toetsen (`data-paused`) en
+  tijdens het scrollen. `light`: per feestdag dezelfde figuurtjes, minder en zonder gloed of draaien (12 vallende sneeuwvlokjes, 12 vallende sterretjes of 12 opstijgende vleermuisjes), gepauzeerd tijdens scrollen of toetsen (`data-paused`) en
   zolang er een dialoog open is. Zelfde modi als de Android-apps (`DavyFlixHolidayMotion`).
 - De Android-apps lezen hetzelfde endpoint; houd vensters en kleuren gelijk.
 
