@@ -31,11 +31,21 @@ type AdminDavyFlixStart struct {
 
 	Video string `json:"video,omitempty" example:"hevc, hdr10" doc:"The codec and dynamic range of the played version"`
 
+	VersionSearch *AdminDavyFlixVersionSearch `json:"version_search,omitempty" doc:"Set when the device could not play the default version as it is: the search for another version"`
+
 	Steps []AdminDavyFlixStartStep `json:"steps" nullable:"false" doc:"The stages of server_ms that took noticeable time, in order. A stage and its own parts are both listed"`
 
 	Requests []AdminDavyFlixStartRequest `json:"requests" nullable:"false" doc:"The first reads of the film by the player, in order. Only for a film that is sent as it is"`
 
 	FirstFrameMS *int64 `json:"first_frame_ms,omitempty" doc:"From pressing Play to the first picture, measured by the client; absent until it reports"`
+}
+
+// AdminDavyFlixVersionSearch is the search for a version the device plays as it is.
+type AdminDavyFlixVersionSearch struct {
+	Picked   bool `json:"picked" doc:"The viewer picked this version, so no other was searched"`
+	Listed   int  `json:"listed" doc:"The other versions of the title"`
+	Eligible int  `json:"eligible" doc:"Those of the same resolution and audio language"`
+	Opened   int  `json:"opened" doc:"Those that were opened to check them"`
 }
 
 // AdminDavyFlixStartStep is one stage of a start.
@@ -83,6 +93,11 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 			LinkMS: s.Link.Milliseconds(), ProbeMS: s.Probe.Milliseconds(),
 			Delivery: s.Delivery, Reason: s.Reason, Video: s.Video, Steps: make([]AdminDavyFlixStartStep, 0, len(s.Steps)),
 			Requests: make([]AdminDavyFlixStartRequest, 0, len(s.Requests)),
+		}
+		if s.Search != nil {
+			item.VersionSearch = &AdminDavyFlixVersionSearch{
+				Picked: s.Search.Picked, Listed: s.Search.Listed, Eligible: s.Search.Eligible, Opened: s.Search.Opened,
+			}
 		}
 		for _, step := range s.Steps {
 			item.Steps = append(item.Steps, AdminDavyFlixStartStep{Name: step.Name, MS: step.Took.Milliseconds()})

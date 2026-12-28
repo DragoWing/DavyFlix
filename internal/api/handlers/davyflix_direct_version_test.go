@@ -96,3 +96,25 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 		})
 	}
 }
+
+// A listing often names no audio language. Such a version may be opened to find
+// out, but only one with the preferred language replaces a match.
+func TestDavyFlixReplacementKeepsTheAudioLanguage(t *testing.T) {
+	probed := time.Now()
+	pref := virtualAudioLanguagePreference{preferred: "en", original: "ja"}
+	current := &models.MediaFile{Resolution: "2160p", ProbeUpdatedAt: &probed, AudioTracks: []models.AudioTrack{{Language: "eng"}}}
+	for _, tc := range []struct {
+		name string
+		file models.MediaFile
+		want bool
+	}{
+		{name: "unchecked, no language named", file: models.MediaFile{Resolution: "4k"}, want: true},
+		{name: "unchecked, another language named", file: models.MediaFile{Resolution: "4k", AudioTracks: []models.AudioTrack{{Language: "ita"}}}},
+		{name: "checked, no language named", file: models.MediaFile{Resolution: "4k", ProbeUpdatedAt: &probed, AudioTracks: []models.AudioTrack{{}}}},
+		{name: "checked, preferred language", file: models.MediaFile{Resolution: "4k", ProbeUpdatedAt: &probed, AudioTracks: []models.AudioTrack{{Language: "eng"}}}, want: true},
+	} {
+		if got := davyflixReplacesVersion(current, &tc.file, pref); got != tc.want {
+			t.Errorf("%s: replaces = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

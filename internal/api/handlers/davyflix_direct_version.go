@@ -12,6 +12,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/stream"
@@ -33,15 +34,21 @@ const (
 	// davyflixDirectVersionTries bounds how many versions are opened, and
 	// davyflixDirectVersionBudget how long that may take together. After that
 	// the conversion plays.
-	davyflixDirectVersionTries  = 3
+	davyflixDirectVersionTries  = 5
 	davyflixDirectVersionBudget = 8 * time.Second
 )
 
 // davyflixPreferDirectVersion returns a plan for another version when planned
 // would convert the picture only because of the version, else planned.
 func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playback.StartRequestV3, planned alternateCandidateV3, requestedFile, alternateBase *models.MediaFile, audioIndex int, settings playback.PlannerSettingsV3, profileID string) alternateCandidateV3 {
-	if !h.DavyFlixProbeBeforeStart || !isVirtualPlaybackFile(planned.file) || !startAllowsAlternateFileV3(req) ||
-		!davyflixConvertsForDevice(req, planned.result) || serverBitrateCapV3(r.Context()) > 0 {
+	if !h.DavyFlixProbeBeforeStart || !isVirtualPlaybackFile(planned.file) || !davyflixConvertsForDevice(req, planned.result) {
+		return planned
+	}
+	// Admin shows why a start converted.
+	search := davyflixstarts.VersionSearch{}
+	defer func() { davyflixstarts.SearchedVersions(r.Context(), search) }()
+	if !startAllowsAlternateFileV3(req) {
+		search.Picked = true
 		return planned
 	}
 	filter := requestAccessFilter(r)
@@ -69,8 +76,10 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 			candidate.result.PlayMethod != playback.PlayTranscode
 	}
 
+	versions := davyflixDirectVersionOrder(planned.file, alternates, pref)
+	search.Listed, search.Eligible = len(alternates), len(versions)
 	tries := 0
-	for _, alternate := range davyflixDirectVersionOrder(planned.file, alternates, pref) {
+	for _, alternate := range versions {
 		if alternate.ProbeUpdatedAt != nil {
 			// Its tracks are known: don't open a version that converts too.
 			if _, ok := planAs(alternate, ProbeProvenanceVerified); !ok {
@@ -81,6 +90,7 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 			break
 		}
 		tries++
+		search.Opened = tries
 		file, provenance, err := h.prepareVirtualAlternateFileV3(r.WithContext(ctx), alternate, profileID, true)
 		if err != nil || file == nil || !catalog.FileAllowedByAccess(file, filter) ||
 			!davyflixReplacesVersion(planned.file, file, pref) ||
@@ -95,7 +105,7 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 		}
 	}
 	slog.InfoContext(r.Context(), "davyflix: start converts, no other version plays as it is", "component", "api",
-		"file_id", planned.file.ID, "versions", len(alternates), "tries", tries,
+		"file_id", planned.file.ID, "versions", len(alternates), "eligible", len(versions), "tries", tries,
 		"video", davyflixVideoFacts(planned.result.Plan.Source), "duration_ms", time.Since(started).Milliseconds())
 	return planned
 }
@@ -111,8 +121,9 @@ func davyflixConvertsForDevice(req playback.StartRequestV3, result playback.Plan
 }
 
 // davyflixDirectVersionOrder lists the versions that may replace current. Those
-// with known tracks come first, because they need no check, then the ones
-// closest in size. A release that names Dolby Vision but no HDR10 comes last.
+// with known tracks come first, because they need no check, then the ones that
+// name the preferred audio language, then the ones closest in size. A release
+// that names Dolby Vision but no HDR10 comes last.
 func davyflixDirectVersionOrder(current *models.MediaFile, alternates []*models.MediaFile, pref virtualAudioLanguagePreference) []*models.MediaFile {
 	versions := slices.DeleteFunc(slices.Clone(alternates), func(f *models.MediaFile) bool {
 		return f == nil || f.ID == current.ID || !isVirtualPlaybackFile(f) || f.FailedAt != nil || !davyflixReplacesVersion(current, f, pref)
@@ -133,17 +144,26 @@ func davyflixDirectVersionOrder(current *models.MediaFile, alternates []*models.
 		return f.FileSize - current.FileSize
 	}
 	slices.SortStableFunc(versions, func(a, b *models.MediaFile) int {
-		return cmp.Or(cmp.Compare(group(a), group(b)), cmp.Compare(distance(a), distance(b)))
+		return cmp.Or(cmp.Compare(group(a), group(b)),
+			cmp.Compare(davyflixFileAudioLanguageRank(a, pref), davyflixFileAudioLanguageRank(b, pref)),
+			cmp.Compare(distance(a), distance(b)))
 	})
 	return versions
 }
 
-// davyflixReplacesVersion keeps the resolution and the audio language.
+// davyflixReplacesVersion keeps the resolution and the audio language. The
+// listing often names no language, so a version whose tracks are not known yet
+// stays in unless it names only other languages; its check decides.
 func davyflixReplacesVersion(current, candidate *models.MediaFile, pref virtualAudioLanguagePreference) bool {
 	if resolutionRank(candidate.Resolution) != resolutionRank(current.Resolution) {
 		return false
 	}
-	return !pref.active() || davyflixFileAudioLanguageRank(candidate, pref) <= davyflixFileAudioLanguageRank(current, pref)
+	if !pref.active() {
+		return true
+	}
+	rank := davyflixFileAudioLanguageRank(candidate, pref)
+	return rank <= davyflixFileAudioLanguageRank(current, pref) ||
+		candidate.ProbeUpdatedAt == nil && rank != stream.AudioLanguageOther
 }
 
 func davyflixFileAudioLanguageRank(f *models.MediaFile, pref virtualAudioLanguagePreference) stream.AudioLanguageRank {

@@ -47,6 +47,8 @@ type Start struct {
 	// Video is what the picture of the played version is, such as
 	// "hevc, dolby vision profile 5".
 	Video string
+	// Search is set when this version could only be converted for the device.
+	Search *VersionSearch
 	// Steps are the stages of Server in order, without the ones that took no
 	// noticeable time. A stage and its own parts are both listed.
 	Steps []Step
@@ -58,6 +60,15 @@ type Start struct {
 	// FirstFrame is the client's own measurement from pressing Play to the
 	// first picture; zero until it reports.
 	FirstFrame time.Duration
+}
+
+// VersionSearch is the search for another version that plays as it is.
+type VersionSearch struct {
+	// Picked means the viewer chose this version, so nothing was searched.
+	Picked bool
+	// Listed counts the other versions, Eligible those of the same resolution
+	// and audio language, and Opened the ones that were opened to check them.
+	Listed, Eligible, Opened int
 }
 
 // Step is one stage of a start, by its name in the server log.
@@ -195,6 +206,17 @@ func Resolved(ctx context.Context, contentID string, listing, link, probe time.D
 	t.start.Probe += probe
 	t.start.Prepared = prepared && (t.start.Prepared || !t.resolved)
 	t.resolved = true
+}
+
+// SearchedVersions records the search a start did for another version.
+func SearchedVersions(ctx context.Context, search VersionSearch) {
+	t, _ := ctx.Value(traceKey{}).(*Trace)
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.start.Search = &search
 }
 
 // Finish returns the collected start; ok is false when nothing virtual was

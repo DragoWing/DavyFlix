@@ -8632,6 +8632,10 @@
             "description": "The release that was played",
             "type": "string"
           },
+          "version_search": {
+            "$ref": "#/components/schemas/AdminDavyFlixVersionSearch",
+            "description": "Set when the device could not play the default version as it is: the search for another version"
+          },
           "video": {
             "description": "The codec and dynamic range of the played version",
             "examples": [
@@ -8719,6 +8723,37 @@
         "required": [
           "name",
           "ms"
+        ],
+        "type": "object"
+      },
+      "AdminDavyFlixVersionSearch": {
+        "additionalProperties": false,
+        "properties": {
+          "eligible": {
+            "description": "Those of the same resolution and audio language",
+            "format": "int64",
+            "type": "integer"
+          },
+          "listed": {
+            "description": "The other versions of the title",
+            "format": "int64",
+            "type": "integer"
+          },
+          "opened": {
+            "description": "Those that were opened to check them",
+            "format": "int64",
+            "type": "integer"
+          },
+          "picked": {
+            "description": "The viewer picked this version, so no other was searched",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "picked",
+          "listed",
+          "eligible",
+          "opened"
         ],
         "type": "object"
       },

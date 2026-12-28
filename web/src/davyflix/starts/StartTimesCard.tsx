@@ -56,6 +56,12 @@ function delivery(start: Start): string {
     .join(", ");
 }
 
+/** Why a version the device can't play as it is was converted or replaced. */
+function versionSearch(search: NonNullable<Start["version_search"]>): string {
+  if (search.picked) return "Zelf gekozen versie, dus geen andere gezocht";
+  return `Andere versies: ${search.listed}, waarvan ${search.eligible} even goed en ${search.opened} geprobeerd`;
+}
+
 function steps(start: Start): string {
   return start.steps
     .map((step) => `${STEPS[step.name] ?? step.name} ${seconds(step.ms)}`)
@@ -155,6 +161,9 @@ export function StartTimesCard() {
                         {[start.client, dutchAgo(start.started_at)].filter(Boolean).join(" · ")}
                       </div>
                       <div className="text-xs">{delivery(start)}</div>
+                      {start.version_search ? (
+                        <div className="text-xs">{versionSearch(start.version_search)}</div>
+                      ) : null}
                       {/* A phone has no room for the columns on the right. */}
                       <div className="text-xs sm:hidden">
                         {`Server ${seconds(start.server_ms)}: zoeken ${seconds(start.listing_ms)}, link ${seconds(start.link_ms)}, controleren ${seconds(start.probe_ms)}`}

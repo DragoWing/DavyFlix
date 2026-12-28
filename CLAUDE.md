@@ -202,9 +202,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   play. Loopt de controle dan nog, dan krijgt de speler een 503 om het opnieuw te proberen. De upstream-tests draaien zonder.
 - Moet de gekozen versie worden omgezet omdat het apparaat het beeld niet aankan (bijv. Dolby Vision profiel 5 op een telefoon
   zonder Dolby Vision), dan kiest een automatische start een andere versie met dezelfde resolutie en minstens even goede
-  audiotaal die zonder omzetten speelt; hooguit 3 versies en 8 s, anders toch omzetten
+  audiotaal die zonder omzetten speelt (een niet gecontroleerde versie zonder taalinfo doet mee, de controle beslist); hooguit 5 versies en 8 s, anders toch omzetten
   (`internal/api/handlers/davyflix_direct_version.go`, haak na `planStartV3`). Een zelf gekozen versie blijft staan.
-  "Starttijd per titel" toont codec en HDR-soort van wat er speelde.
+  "Starttijd per titel" toont codec en HDR-soort van wat er speelde, en hoeveel andere versies er waren en geprobeerd zijn.
 - De controle van een virtuele stream leest alleen de sporen. De extra scans van upstream (H.264-parametersets, Dolby Vision-RPU)
   lazen elk een stuk van de film, tot 30 en 15 s, en een mislukte scan dwong een transcode af. Hun uitslag wordt nooit bewaard,
   dus alleen de allereerste start had er last van (`ProbeVirtualSource` in `internal/api/router.go`).

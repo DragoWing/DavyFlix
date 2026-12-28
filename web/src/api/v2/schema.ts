@@ -18521,6 +18521,8 @@ export interface components {
       user_id: string;
       /** @description The release that was played */
       version?: string;
+      /** @description Set when the device could not play the default version as it is: the search for another version */
+      version_search?: components["schemas"]["AdminDavyFlixVersionSearch"];
       /**
        * @description The codec and dynamic range of the played version
        * @example hevc, hdr10
@@ -18557,6 +18559,25 @@ export interface components {
       ms: number;
       /** @example transport_readiness */
       name: string;
+    };
+    AdminDavyFlixVersionSearch: {
+      /**
+       * Format: int64
+       * @description Those of the same resolution and audio language
+       */
+      eligible: number;
+      /**
+       * Format: int64
+       * @description The other versions of the title
+       */
+      listed: number;
+      /**
+       * Format: int64
+       * @description Those that were opened to check them
+       */
+      opened: number;
+      /** @description The viewer picked this version, so no other was searched */
+      picked: boolean;
     };
     AdminDeviceCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
