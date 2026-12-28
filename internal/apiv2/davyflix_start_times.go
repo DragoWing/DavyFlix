@@ -31,6 +31,8 @@ type AdminDavyFlixStart struct {
 
 	Steps []AdminDavyFlixStartStep `json:"steps" nullable:"false" doc:"The stages of server_ms that took noticeable time, in order. A stage and its own parts are both listed"`
 
+	Requests []AdminDavyFlixStartRequest `json:"requests" nullable:"false" doc:"The first reads of the film by the player, in order. Only for a film that is sent as it is"`
+
 	FirstFrameMS *int64 `json:"first_frame_ms,omitempty" doc:"From pressing Play to the first picture, measured by the client; absent until it reports"`
 }
 
@@ -38,6 +40,14 @@ type AdminDavyFlixStart struct {
 type AdminDavyFlixStartStep struct {
 	Name string `json:"name" example:"transport_readiness"`
 	MS   int64  `json:"ms"`
+}
+
+// AdminDavyFlixStartRequest is one read of the film by the player.
+type AdminDavyFlixStartRequest struct {
+	AfterMS   int64  `json:"after_ms" doc:"From the playback plan to this request"`
+	Range     string `json:"range,omitempty" example:"bytes=0-" doc:"The asked byte range"`
+	ResolveMS int64  `json:"resolve_ms" doc:"The part of wait_ms before the server asked the provider"`
+	WaitMS    *int64 `json:"wait_ms,omitempty" doc:"From this request to its first bytes; absent when they never came"`
 }
 
 // AdminDavyFlixStartList lists the latest starts of virtual titles on this
@@ -70,9 +80,20 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 			ServerMS: s.Server.Milliseconds(), ListingMS: s.Listing.Milliseconds(),
 			LinkMS: s.Link.Milliseconds(), ProbeMS: s.Probe.Milliseconds(),
 			Delivery: s.Delivery, Reason: s.Reason, Steps: make([]AdminDavyFlixStartStep, 0, len(s.Steps)),
+			Requests: make([]AdminDavyFlixStartRequest, 0, len(s.Requests)),
 		}
 		for _, step := range s.Steps {
 			item.Steps = append(item.Steps, AdminDavyFlixStartStep{Name: step.Name, MS: step.Took.Milliseconds()})
+		}
+		for _, request := range s.Requests {
+			read := AdminDavyFlixStartRequest{
+				AfterMS: request.At.Sub(s.At).Milliseconds(), Range: request.Range, ResolveMS: request.Resolve.Milliseconds(),
+			}
+			if request.Wait > 0 {
+				ms := request.Wait.Milliseconds()
+				read.WaitMS = &ms
+			}
+			item.Requests = append(item.Requests, read)
 		}
 		if s.FirstFrame > 0 {
 			ms := s.FirstFrame.Milliseconds()

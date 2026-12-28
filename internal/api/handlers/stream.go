@@ -24,6 +24,7 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/config"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
@@ -1603,6 +1604,8 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	davyflixArrived := time.Now() // DavyFlix: for the start times in Admin.
+
 	// Look up the session, reconstructing it from the recipe card on a not-found
 	// miss (e.g. after a server restart) so a direct/remux stream resumes instead
 	// of 404-ing. The client re-supplies its position (HTTP Range for direct, the
@@ -1857,6 +1860,8 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 				writeErrorCause(streamWriter, http.StatusBadGateway, "virtual_stream_unavailable", "Failed to stream virtual media source", err)
 				return
 			}
+			// DavyFlix: Admin shows how long the player waited for the film.
+			davyflixAnswered := davyflixstarts.Default.Request(sessionID, r.Header.Get("Range"), davyflixArrived)
 			var lastProxyErr error
 			// relayNotFound captures a relay-own 404 (unknown/expired token —
 			// upstream 404s arrive collapsed as 502, so a 404 here always
@@ -1888,6 +1893,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 						relayTemporary = remotestream.RelayTemporaryFailure(res)
 						return fmt.Errorf("relay returned HTTP %d", res.StatusCode)
 					}
+					davyflixAnswered()
 					return nil
 				},
 				ErrorHandler: func(rw http.ResponseWriter, req *http.Request, proxyErr error) {

@@ -60,6 +60,27 @@ function steps(start: Start): string {
     .join(", ");
 }
 
+/** What the player read first, and how long each part took to come. */
+function requests(start: Start): string {
+  return start.requests
+    .map((request) => {
+      const after = seconds(request.after_ms);
+      const wait =
+        request.wait_ms === undefined
+          ? "geen antwoord"
+          : `antwoord ${seconds(request.wait_ms)}${request.resolve_ms >= 100 ? ` (server ${seconds(request.resolve_ms)})` : ""}`;
+      return `${place(request.range)} na ${after}, ${wait}`;
+    })
+    .join("; ");
+}
+
+function place(range: string | undefined): string {
+  const from = range?.match(/^bytes=(\d*)-/)?.[1];
+  if (from === "") return "einde";
+  const bytes = Number(from ?? 0);
+  return bytes === 0 ? "begin" : `op ${gigabytes(bytes)}`;
+}
+
 function seconds(ms: number | undefined): string {
   if (ms === undefined) return "–";
   return `${(ms / 1000).toLocaleString("nl-NL", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
@@ -67,7 +88,7 @@ function seconds(ms: number | undefined): string {
 
 function gigabytes(bytes: number | undefined): string {
   if (!bytes) return "";
-  return `${(bytes / 1e9).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} GB`;
+  return `${(bytes / 1e9).toLocaleString("nl-NL", { maximumFractionDigits: 2 })} GB`;
 }
 
 function median(starts: Start[]): number | undefined {
@@ -138,6 +159,9 @@ export function StartTimesCard() {
                       </div>
                       {start.steps.length > 0 ? (
                         <div className="text-muted-foreground text-xs">{`Stappen: ${steps(start)}`}</div>
+                      ) : null}
+                      {start.requests.length > 0 ? (
+                        <div className="text-muted-foreground text-xs">{`Film ophalen: ${requests(start)}`}</div>
                       ) : null}
                     </div>
                   </TableCell>

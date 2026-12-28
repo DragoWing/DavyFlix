@@ -14,9 +14,16 @@ import (
 
 const keep = 100
 
+// keepRequests is how many film requests of one session are kept: enough for
+// what a player reads before its first picture.
+const keepRequests = 8
+
 // Start is one start of a virtual title.
 type Start struct {
 	AttemptID string
+	// SessionID is the playback session the start opened.
+	SessionID string
+	// At is when the server answered with the plan.
 	At        time.Time
 	UserID    int
 	Client    string
@@ -40,6 +47,9 @@ type Start struct {
 	// Steps are the stages of Server in order, without the ones that took no
 	// noticeable time. A stage and its own parts are both listed.
 	Steps []Step
+	// Requests are the first times the player asked for the film itself. They
+	// show whether the time after Server went to the provider or to the player.
+	Requests []Request
 	// Prepared marks a start that needed no listing and no probe.
 	Prepared bool
 	// FirstFrame is the client's own measurement from pressing Play to the
@@ -53,10 +63,25 @@ type Step struct {
 	Took time.Duration
 }
 
+// Request is one read of the film by the player.
+type Request struct {
+	At time.Time
+	// Range is the asked byte range, as in the HTTP header.
+	Range string
+	// Resolve is the part of Wait before the provider was involved.
+	Resolve time.Duration
+	// Wait is the time to the first bytes; zero when they never came.
+	Wait time.Duration
+}
+
 // Store is safe for concurrent use.
 type Store struct {
 	mu     sync.Mutex
 	starts []*Start
+	// requests holds the film requests per session, oldest session first in
+	// sessions. They can arrive before their start is added.
+	requests map[string][]*Request
+	sessions []string
 }
 
 // Default is the process-wide store.
@@ -72,6 +97,37 @@ func (s *Store) Add(start Start) {
 	s.starts = append(s.starts, &start)
 	if len(s.starts) > keep {
 		s.starts = append([]*Start(nil), s.starts[len(s.starts)-keep:]...)
+	}
+}
+
+// Request notes that the player asked for a part of the film at arrived. The
+// result is to be called once the first bytes are there.
+func (s *Store) Request(sessionID, byteRange string, arrived time.Time) (answered func()) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	known, ok := s.requests[sessionID]
+	if len(known) >= keepRequests {
+		return func() {}
+	}
+	if !ok {
+		if s.requests == nil {
+			s.requests = make(map[string][]*Request)
+		}
+		s.sessions = append(s.sessions, sessionID)
+		if len(s.sessions) > keep {
+			delete(s.requests, s.sessions[0])
+			s.sessions = append([]string(nil), s.sessions[1:]...)
+		}
+	}
+	request := &Request{At: arrived, Range: byteRange, Resolve: now.Sub(arrived)}
+	s.requests[sessionID] = append(known, request)
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if request.Wait == 0 {
+			request.Wait = time.Since(arrived)
+		}
 	}
 }
 
@@ -97,7 +153,11 @@ func (s *Store) Latest() []Start {
 	defer s.mu.Unlock()
 	out := make([]Start, 0, len(s.starts))
 	for i := len(s.starts) - 1; i >= 0; i-- {
-		out = append(out, *s.starts[i])
+		start := *s.starts[i]
+		for _, request := range s.requests[start.SessionID] {
+			start.Requests = append(start.Requests, *request)
+		}
+		out = append(out, start)
 	}
 	return out
 }

@@ -8578,6 +8578,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "requests": {
+            "description": "The first reads of the film by the player, in order. Only for a film that is sent as it is",
+            "items": {
+              "$ref": "#/components/schemas/AdminDavyFlixStartRequest"
+            },
+            "type": "array"
+          },
           "resolution": {
             "examples": [
               "1080p"
@@ -8636,7 +8643,8 @@
           "listing_ms",
           "link_ms",
           "probe_ms",
-          "steps"
+          "steps",
+          "requests"
         ],
         "type": "object"
       },
@@ -8652,6 +8660,38 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "AdminDavyFlixStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "after_ms": {
+            "description": "From the playback plan to this request",
+            "format": "int64",
+            "type": "integer"
+          },
+          "range": {
+            "description": "The asked byte range",
+            "examples": [
+              "bytes=0-"
+            ],
+            "type": "string"
+          },
+          "resolve_ms": {
+            "description": "The part of wait_ms before the server asked the provider",
+            "format": "int64",
+            "type": "integer"
+          },
+          "wait_ms": {
+            "description": "From this request to its first bytes; absent when they never came",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "after_ms",
+          "resolve_ms"
         ],
         "type": "object"
       },

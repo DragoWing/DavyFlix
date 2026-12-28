@@ -35,3 +35,22 @@ func TestTraceIsOnlyPreparedWhenEveryResolutionWas(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestRequestsBeforeTheirStartAreKeptAndBounded(t *testing.T) {
+	s := &Store{}
+	for range keepRequests + 1 {
+		s.Request("session", "bytes=0-", time.Now().Add(-time.Second))()
+	}
+	s.Request("session-2", "bytes=9-", time.Now())
+	s.Add(Start{AttemptID: "a", SessionID: "session"})
+	got := s.Latest()[0].Requests
+	if len(got) != keepRequests || got[0].Wait < time.Second {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range keep {
+		s.Request("other-"+strconv.Itoa(i), "", time.Now())
+	}
+	if len(s.requests) != keep || len(s.Latest()[0].Requests) != 0 {
+		t.Fatalf("%d sessions kept", len(s.requests))
+	}
+}

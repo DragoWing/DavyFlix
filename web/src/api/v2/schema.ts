@@ -18494,6 +18494,8 @@ export interface components {
        * @description Reading the stream's tracks
        */
       probe_ms: number;
+      /** @description The first reads of the film by the player, in order. Only for a film that is sent as it is */
+      requests: components["schemas"]["AdminDavyFlixStartRequest"][];
       /** @example 1080p */
       resolution?: string;
       /**
@@ -18522,6 +18524,28 @@ export interface components {
     };
     AdminDavyFlixStartList: {
       items: components["schemas"]["AdminDavyFlixStart"][];
+    };
+    AdminDavyFlixStartRequest: {
+      /**
+       * Format: int64
+       * @description From the playback plan to this request
+       */
+      after_ms: number;
+      /**
+       * @description The asked byte range
+       * @example bytes=0-
+       */
+      range?: string;
+      /**
+       * Format: int64
+       * @description The part of wait_ms before the server asked the provider
+       */
+      resolve_ms: number;
+      /**
+       * Format: int64
+       * @description From this request to its first bytes; absent when they never came
+       */
+      wait_ms?: number;
     };
     AdminDavyFlixStartStep: {
       /** Format: int64 */

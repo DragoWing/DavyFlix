@@ -30,12 +30,12 @@ func (t *virtualResolveTrace) davyflixTraceStart(ctx context.Context, file *mode
 
 // davyflixRecordStart stores a finished start and names its title afterwards,
 // so the lookup costs the viewer nothing.
-func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, plan *playback.PlanV3, timings *playbackStartTimingsV3) {
+func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, decision playback.DecisionResponseV3, timings *playbackStartTimingsV3) {
 	start, ok := trace.Finish()
 	if !ok || attemptID == "" {
 		return
 	}
-	start.AttemptID = attemptID
+	start.AttemptID, start.SessionID = attemptID, decision.SessionID
 	start.At = time.Now()
 	start.Server = time.Since(timings.started)
 	start.Steps = davyflixStartSteps(timings.attrs)
@@ -48,7 +48,10 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 	// request.
 	files, names := h.fileResolver, davyflixTitleNames{items: h.DavyFlixTitleLookup, episodes: h.EpisodeLookup}
 	fileID := 0
-	if plan != nil {
+	if plan := decision.PlaybackPlan; plan != nil {
+		if start.SessionID == "" {
+			start.SessionID = plan.SessionID
+		}
 		fileID = plan.EffectiveMediaFileID
 		start.Delivery, start.Reason = string(plan.Delivery), plan.DecisionReason
 	}

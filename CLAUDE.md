@@ -262,6 +262,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - `GET /watch/{id}` wacht niet meer op een zoekopdracht als de versie al gecontroleerd is (was tot 5 seconden).
 - Admin → Insights → Playback, "Starttijd per titel": de laatste starts met titel, afgespeelde versie, de tijd tot het eerste beeld, hoe
   hij speelt (Direct play, Remux, Transcode, met de reden) en per stap
+  en, bij direct play, wanneer de speler de film opvroeg en hoe lang elk stuk op antwoord wachtte
   (`internal/davyflixstarts`, in het geheugen; `GET /api/v2/admin/davyflix/start-times`; web `web/src/davyflix/starts/`).
 - `scripts/check-fork-invariants.sh` (check 28) bewaakt de bedrading na een sync.
 
@@ -425,6 +426,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/api/handlers/davyflix_live_progress.go`) synchroniseren direct.
 - Clients sturen voortgang elke 3 s en direct bij play/pauze/seek: web `useWatchProgress.ts`, Android en TV in
   DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
+- Na een herstart van de server blijft een sessie 5 minuten open, zodat een kijker verder kan. Het overzicht toont zo'n
+  spelende sessie nog maar een minuut na het laatste teken (`internal/api/handlers/davyflix_live_leftovers.go`).
 - Series: `/admin/sessions` geeft `series_name`/`episode_name`; `web/src/api/v2/adminSessions.ts` zet ze om naar
   `series_title` en `media_title`, zodat kaart en detailvenster "American Horror Story" met "S01A03 · Murder House"
   tonen.
