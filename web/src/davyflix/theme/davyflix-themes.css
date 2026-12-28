@@ -559,7 +559,7 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   }
 }
 
-/* New Year: four-pointed gold stars that twinkle and turn in place … */
+/* New Year: four-pointed gold stars that twinkle and turn in place. */
 .davyflix-holiday-particle[data-kind="star"] {
   top: var(--y);
   border-radius: 0;
@@ -579,15 +579,8 @@ html[data-davyflix-theme][data-high-contrast="true"] {
     opacity: var(--peak);
   }
 }
-/* … over fine gold glitter drifting down. */
-.davyflix-holiday-particle[data-kind="glitter"] {
-  background: #f3d58a;
-  box-shadow: 0 0 4px #e3c27a;
-  animation-name: davyflix-snow;
-  --spin: 0deg;
-}
 
-/* Halloween: bats flapping across the screen … */
+/* Halloween: bats flapping across the screen. */
 .davyflix-holiday-particle[data-kind="bat"] {
   top: var(--y);
   left: 0;
@@ -637,27 +630,6 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   }
   100% {
     transform: scaleX(var(--dir)) scaleY(0.35);
-  }
-}
-/* … over a few embers rising slowly from the bottom. */
-.davyflix-holiday-particle[data-kind="ember"] {
-  top: auto;
-  bottom: -2vh;
-  background: #fb923c;
-  box-shadow: 0 0 6px #f97316;
-  animation-name: davyflix-ember;
-}
-@keyframes davyflix-ember {
-  0% {
-    transform: translate3d(0, 0, 0);
-    opacity: 0;
-  }
-  15% {
-    opacity: calc(var(--peak) * 0.8);
-  }
-  100% {
-    transform: translate3d(var(--drift), -72vh, 0);
-    opacity: 0;
   }
 }
 
