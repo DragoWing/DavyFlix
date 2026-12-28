@@ -31,7 +31,7 @@ type BrandingConfiguration struct {
 	LoginBgURL       string `json:"login_bg_url,omitempty" format:"uri-reference"`
 	StorageAvailable bool   `json:"storage_available"`
 	// DavyFlix: holiday theme mode (internal/apiv2/davyflix_holiday.go), so the web reads it without an extra request.
-	DavyFlixHolidayMode string `json:"davyflix_holiday_mode,omitempty" enum:"auto,off,christmas,new-year,halloween"`
+	DavyFlixHolidayMode string `json:"davyflix_holiday_mode,omitempty" enum:"auto,off,christmas,new-year,valentine,easter,halloween"`
 }
 type BrandingOutput struct{ Body BrandingConfiguration }
 type BrandingCapabilitiesOutput struct {

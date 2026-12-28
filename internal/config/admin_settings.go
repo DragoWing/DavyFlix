@@ -997,7 +997,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case DavyFlixTVShortURLSettingKey: // DavyFlix: app downloads (davyflix_apps_settings.go)
 		return normalizeDavyFlixShortURL(key, value)
 	case "branding.davyflix_holiday_theme": // DavyFlix: holiday themes (internal/branding/davyflix_holiday.go)
-		return normalizeAdminEnum(key, value, "auto", "off", "christmas", "new-year", "halloween")
+		return normalizeAdminEnum(key, value, "auto", "off", "christmas", "new-year", "valentine", "easter", "halloween")
 	case BackupDestinationSettingKey:
 		return normalizeAdminEnum(key, value, BackupDestinationDefault, BackupDestinationS3)
 	case BackupS3EndpointSettingKey:

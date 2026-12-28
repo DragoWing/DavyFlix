@@ -7,8 +7,8 @@ import (
 )
 
 // DavyFlix fork: holiday themes. An administrator chooses how the web client
-// and the DavyFlix Android apps dress up for Christmas, New Year and
-// Halloween: by date (the default), never, or one holiday forced on to try it
+// and the DavyFlix Android apps dress up for Christmas, New Year,
+// Valentine's Day, Easter and Halloween: by date (the default), never, or one holiday forced on to try it
 // out. While a holiday is active every profile shows its theme; afterwards
 // each profile is back on its own `ui.davyflix_theme`.
 
@@ -22,13 +22,18 @@ const (
 	HolidayModeOff       = "off"
 	HolidayChristmas     = "christmas"
 	HolidayNewYear       = "new-year"
+	HolidayValentine     = "valentine"
+	HolidayEaster        = "easter"
 	HolidayHalloween     = "halloween"
 	DefaultHolidayMode   = HolidayModeAuto
-	holidayModeListShown = "auto, off, christmas, new-year or halloween"
+	holidayModeListShown = "auto, off, christmas, new-year, valentine, easter or halloween"
 )
 
 // HolidayModes lists every valid mode, in the order Admin shows them.
-var HolidayModes = []string{HolidayModeAuto, HolidayModeOff, HolidayChristmas, HolidayNewYear, HolidayHalloween}
+var HolidayModes = []string{
+	HolidayModeAuto, HolidayModeOff,
+	HolidayChristmas, HolidayNewYear, HolidayValentine, HolidayEaster, HolidayHalloween,
+}
 
 // HolidayModeHint names the valid modes for an error message.
 func HolidayModeHint() string { return holidayModeListShown }
@@ -52,9 +57,11 @@ func ParseHolidayMode(raw string) (string, bool) {
 //   - Halloween: 25 October to 1 November
 //   - Christmas: 6 to 27 December
 //   - New Year: 28 December to 2 January
+//   - Valentine's Day: 7 to 14 February
+//   - Easter: Palm Sunday to Easter Monday (moves every year)
 func ActiveHoliday(mode string, on time.Time) string {
 	switch mode {
-	case HolidayChristmas, HolidayNewYear, HolidayHalloween:
+	case HolidayChristmas, HolidayNewYear, HolidayValentine, HolidayEaster, HolidayHalloween:
 		return mode
 	case HolidayModeOff:
 		return ""
@@ -67,8 +74,25 @@ func ActiveHoliday(mode string, on time.Time) string {
 		return HolidayChristmas
 	case month == time.December && day >= 28, month == time.January && day <= 2:
 		return HolidayNewYear
+	case month == time.February && day >= 7 && day <= 14:
+		return HolidayValentine
+	}
+	easter := easterSunday(on.Year()).YearDay()
+	if today := on.YearDay(); today >= easter-7 && today <= easter+1 {
+		return HolidayEaster
 	}
 	return ""
+}
+
+// easterSunday is Western (Gregorian) Easter, by the anonymous Gregorian
+// algorithm.
+func easterSunday(year int) time.Time {
+	a, b, c := year%19, year/100, year%100
+	h := (19*a + b - b/4 - (b-(b+8)/25+1)/3 + 15) % 30
+	l := (32 + 2*(b%4) + 2*(c/4) - h - c%4) % 7
+	m := (a + 11*h + 22*l) / 451
+	n := h + l - 7*m + 114
+	return time.Date(year, time.Month(n/31), n%31+1, 0, 0, 0, 0, time.UTC)
 }
 
 // DavyFlixHolidayMode reads the administrator's holiday mode. A read error

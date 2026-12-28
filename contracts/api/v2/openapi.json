@@ -31111,6 +31111,8 @@
               "off",
               "christmas",
               "new-year",
+              "valentine",
+              "easter",
               "halloween"
             ],
             "type": "string"
@@ -36989,6 +36991,8 @@
               "",
               "christmas",
               "new-year",
+              "valentine",
+              "easter",
               "halloween"
             ],
             "type": "string"
@@ -37000,6 +37004,8 @@
               "off",
               "christmas",
               "new-year",
+              "valentine",
+              "easter",
               "halloween"
             ],
             "type": "string"

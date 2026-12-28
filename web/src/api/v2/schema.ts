@@ -27367,7 +27367,14 @@ export interface components {
     BrandingConfiguration: {
       accent_color?: string;
       /** @enum {string} */
-      davyflix_holiday_mode?: "auto" | "off" | "christmas" | "new-year" | "halloween";
+      davyflix_holiday_mode?:
+        | "auto"
+        | "off"
+        | "christmas"
+        | "new-year"
+        | "valentine"
+        | "easter"
+        | "halloween";
       /** Format: uri-reference */
       favicon_url?: string;
       /** Format: uri-reference */
@@ -29728,12 +29735,12 @@ export interface components {
        * @description The holiday the mode resolves to on the server's date, or empty for none.
        * @enum {string}
        */
-      active: "" | "christmas" | "new-year" | "halloween";
+      active: "" | "christmas" | "new-year" | "valentine" | "easter" | "halloween";
       /**
        * @description auto follows the calendar, off never shows a holiday, a holiday id forces that holiday.
        * @enum {string}
        */
-      mode: "auto" | "off" | "christmas" | "new-year" | "halloween";
+      mode: "auto" | "off" | "christmas" | "new-year" | "valentine" | "easter" | "halloween";
     };
     DavyFlixLiveChannel: {
       /** @description Profiles with their own answer over access_mode. Saving replaces the list */
