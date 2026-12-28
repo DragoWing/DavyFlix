@@ -1,6 +1,14 @@
-# DavyFlix: test server next to the live one, on the :dev image. It has its own
-# database, Redis, SECRET_KEY, artwork and address, so a broken build or a
-# migration in it never reaches the live server.
+# DavyFlix test server: the :dev image next to the live server, on the SAME
+# accounts, library, history and settings. Administrators and the accounts
+# marked as Tester (Admin -> Users -> an account -> Access) can use it, on its
+# own address. Everybody else stays on :latest.
+#
+# DAVYFLIX_TEST_SERVER keeps a broken test build away from the live server: it
+# never changes the database schema and runs no background work (scans, the
+# library monitor, scheduled tasks, notifications). What testers do, such as
+# watching a title, is real and counts on the live server too. A build with
+# new database migrations refuses to start here; the live server has to apply
+# them first.
 #
 # Use it as an overlay on the compose file of the live server (the one with
 # Traefik and the "media_network" network):
@@ -10,74 +18,40 @@
 # 3. Add to the .env in the same folder:
 #      COMPOSE_FILE=docker-compose.yml:dev-server.compose.yml
 #      DEV_HOST=test.example.com
-#      DEV_SECRET_KEY=<output of: openssl rand -base64 48>
-#    Never reuse the live server's SECRET_KEY.
 # 4. docker compose up -d davyflix-dev
 #
 # New test build: docker compose pull davyflix-dev && docker compose up -d davyflix-dev
-# Start over with an empty test server:
-#   docker compose rm -sf davyflix-dev davyflix-dev-postgres davyflix-dev-redis
-#   docker volume ls -q | grep davyflix-dev   (then docker volume rm those)
+# Stop testing:   docker compose stop davyflix-dev
 services:
-  davyflix-dev-postgres:
-    image: pgvector/pgvector:pg18
-    container_name: davyflix-dev-postgres
-    restart: unless-stopped
-    shm_size: 512mb
-    environment:
-      POSTGRES_USER: davyflix
-      POSTGRES_PASSWORD: davyflix
-      POSTGRES_DB: davyflix
-    volumes:
-      - davyflix-dev-postgres:/var/lib/postgresql
-    command: ["postgres", "-c", "listen_addresses=*"]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U davyflix"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    networks:
-      - media_network
-
-  # Its own Redis, not another database number on the live one: pub/sub
-  # channels are shared by every database of a Redis server.
-  davyflix-dev-redis:
-    image: redis:alpine
-    container_name: davyflix-dev-redis
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    networks:
-      - media_network
-
   davyflix-dev:
     image: ghcr.io/dragowing/davyflix:dev
     container_name: davyflix-dev
     restart: unless-stopped
     stop_grace_period: 2m
+    user: "1000:1000"
     # A runaway test build must not take memory from the live server.
     mem_limit: ${DEV_MEMORY_LIMIT:-4g}
     environment:
+      DAVYFLIX_TEST_SERVER: "true"
       MODE: integrated
       PORT: "8080"
       JF_PORT: "8096"
-      SECRET_KEY: ${DEV_SECRET_KEY:?Set DEV_SECRET_KEY in .env (openssl rand -base64 48)}
-      DATABASE_URL: postgres://davyflix:davyflix@davyflix-dev-postgres:5432/davyflix?sslmode=disable
-      REDIS_URL: redis://davyflix-dev-redis:6379
-      DAVYFLIX_PLUGIN_CACHE_DIR: /var/lib/davyflix/plugins
-      # Auto-tuning sizes PostgreSQL for the whole machine, which the live
-      # database already uses.
+      NODE_NAME: davyflix-dev
+      # The same key, database and Redis as the live server.
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY of the live server}
+      DATABASE_URL: ${DEV_DATABASE_URL:-postgres://vio:vio@postgres:5432/vio?sslmode=disable}
+      REDIS_URL: redis://redis:6379
       POSTGRES_TUNE: "off"
+      # Installed plugins are restored from the database into this folder.
+      DAVYFLIX_PLUGIN_CACHE_DIR: /tmp/davyflix-plugins
     volumes:
-      - davyflix-dev-data:/var/lib/davyflix
-      - davyflix-dev-transcode:/tmp/davyflix-transcode
+      # Posters, uploads and prepared downloads are shared; transcodes are not.
+      - ${DAVYFLIX_DATA_ROOT:-/opt/vio}/artwork:/var/lib/davyflix/artwork
+      - ${DAVYFLIX_DATA_ROOT:-/opt/vio}/download-artifacts:/tmp/davyflix-download-artifacts
     depends_on:
-      davyflix-dev-postgres:
+      postgres:
         condition: service_healthy
-      davyflix-dev-redis:
+      redis:
         condition: service_healthy
     labels:
       - "traefik.enable=true"
@@ -88,8 +62,3 @@ services:
       - "traefik.http.services.davyflix-dev.loadbalancer.server.port=8080"
     networks:
       - media_network
-
-volumes:
-  davyflix-dev-postgres:
-  davyflix-dev-data:
-  davyflix-dev-transcode:

@@ -98,6 +98,8 @@ var settingRulesByPage = []struct {
 		// DavyFlix: app downloads (Downloader code and short link for the TV card).
 		"branding.davyflix_downloader_code": SettingPortable,
 		"branding.davyflix_tv_short_url":    SettingPortable,
+		// DavyFlix: account ids of this server, for its test server.
+		"access.davyflix_test_user_ids": SettingServerSpecific,
 	}},
 	{pageAppearance, map[string]SettingClass{
 		"theme.catalog_url":               SettingExternalService,

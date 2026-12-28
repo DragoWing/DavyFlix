@@ -576,6 +576,7 @@ var adminSettingDefaults = map[string]string{
 	"branding.davyflix_holiday_theme":                 "auto", // DavyFlix: holiday themes
 	DavyFlixDownloaderCodeSettingKey:                  "",     // DavyFlix: app downloads
 	DavyFlixTVShortURLSettingKey:                      "",     // DavyFlix: app downloads
+	DavyFlixTestAccessSettingKey:                      "",     // DavyFlix: accounts on the test server
 	"clientip.trusted_proxies":                        "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, ::1/128",
 	"theme.catalog_url":                               DefaultThemeCatalogURL,
 	DirectConnectionsEnabledSettingKey:                "true",
@@ -994,6 +995,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return normalizeAdminInt(key, value, MinBackupKeep, MaxBackupKeep)
 	case DavyFlixDownloaderCodeSettingKey: // DavyFlix: app downloads (davyflix_apps_settings.go)
 		return normalizeDavyFlixDownloaderCode(key, value)
+	case DavyFlixTestAccessSettingKey: // DavyFlix: accounts on the test server (davyflix_test_access.go)
+		return normalizeDavyFlixTestAccess(value)
 	case DavyFlixTVShortURLSettingKey: // DavyFlix: app downloads (davyflix_apps_settings.go)
 		return normalizeDavyFlixShortURL(key, value)
 	case "branding.davyflix_holiday_theme": // DavyFlix: holiday themes (internal/branding/davyflix_holiday.go)

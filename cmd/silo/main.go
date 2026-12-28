@@ -76,6 +76,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
+	"github.com/Silo-Server/silo-server/internal/davyflixpresence"
 	"github.com/Silo-Server/silo-server/internal/debugserver"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/directconn"
@@ -899,6 +900,10 @@ func main() {
 	// Disposable UI environments keep the precomputed catalog and run
 	// maintenance explicitly. Never persist this switch in the database.
 	quietSandbox := os.Getenv("SILO_SANDBOX_QUIET") == "1"
+	// DavyFlix: a test server shares the live database but never migrates it
+	// or runs background work on it (davyflix_test_server.go).
+	testServer := davyflixTestServer()
+	quietSandbox = quietSandbox || testServer
 	stopDebugListener, err := startBootstrapDebugListener(serving)
 	if err != nil {
 		log.Fatalf("local profiling configuration: %v", err)
@@ -932,7 +937,7 @@ func main() {
 	// its plugins section goes to the provisioning writer once plugins load.
 	var deploymentDocument *plugins.ProvisionDocument
 	var declaredAIProviders deploymentAIProviders
-	if isPrimaryNode && !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 {
+	if isPrimaryNode && !testServer && !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 {
 		envSettings, err = config.ReadEnvSettings(os.Getenv, serversettings.SensitiveSettingKeys)
 		if err != nil {
 			log.Fatalf("%v", err)
@@ -956,6 +961,10 @@ func main() {
 	}
 	defer func() { database.ClosePool(pool) }()
 	slog.Info("connected to PostgreSQL")
+
+	if testServer && (*migrateOnly || *migrateDownTo >= 0) {
+		log.Fatalf("a DavyFlix test server never changes the shared database")
+	}
 
 	if *migrateStatus {
 		migCtx, migCancel := database.MigrationContext(ctx)
@@ -1019,7 +1028,12 @@ func main() {
 	// backfills: only the primary (migration-running) node sweeps plaintext to
 	// ciphertext; secondary nodes read whatever the primary encrypted.
 	isPrimaryNode = bc.Mode == "integrated" || bc.Mode == "api" || bc.Mode == ""
-	if isPrimaryNode {
+	if testServer {
+		if err := checkDavyFlixTestSchema(ctx, pool); err != nil {
+			log.Fatalf("davyflix test server: %v", err)
+		}
+		slog.Info("davyflix test server: sharing the live database without migrations or background work")
+	} else if isPrimaryNode {
 		if migErr := database.MigrateAtStartup(ctx, pool, migrations.FS, "sql", startupMigrations); migErr != nil {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
@@ -1036,7 +1050,7 @@ func main() {
 	// plaintext while sensitive keys rest as ciphertext. The settings backfill
 	// (run after migrations, before this GetAll) is wired further below.
 	settingsRepo := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(pool), dataCipher)
-	if isPrimaryNode {
+	if isPrimaryNode && !testServer {
 		runCredentialBackfills(ctx, pool, dataCipher, settingsRepo)
 		convertLegacyAIProviders(ctx, settingsRepo)
 	}
@@ -1067,7 +1081,7 @@ func main() {
 		}
 	}
 
-	if isPrimaryNode {
+	if isPrimaryNode && !testServer {
 		applyDavyFlixPathSettings(ctx, settingsRepo, settings) // DavyFlix: see davyflix_env.go
 	}
 
@@ -1197,7 +1211,9 @@ func main() {
 	logBrandEnvOverrides() // DavyFlix: see davyflix_env.go
 
 	mode := cfg.Server.Mode
-	maybeApplyPostgresTuning(ctx, pool, cfg.Database.MaxConnections, mode)
+	if !testServer {
+		maybeApplyPostgresTuning(ctx, pool, cfg.Database.MaxConnections, mode)
+	}
 	queryAttribution := "off"
 	if queryattr.Initialize() {
 		queryAttribution = "on"
@@ -1248,7 +1264,11 @@ func main() {
 
 	// The plugin event dispatcher observes what this process publishes, so
 	// each event reaches plugins once however many nodes receive it.
+	if testServer {
+		limitDavyFlixTestAccess(settingsRepo)
+	}
 	eventBus := cache.NewObservedEventBus(cache.NewEventBus(cfg.Redis))
+	shareDavyFlixPresence(appCtx, eventBus, davyflixpresence.Default) // DavyFlix: davyflix_test_server.go
 	// Tell the servers already running that the environment changed stored
 	// settings, as an admin save does, so they reload now rather than at the
 	// next poll.
@@ -1943,7 +1963,9 @@ func main() {
 			if queue := blobgc.NewQueue(deps.DB); queue != nil {
 				chapterThumbService.SetBlobQueue(queue)
 			}
-			chapterThumbService.Start(appCtx)
+			if !testServer {
+				chapterThumbService.Start(appCtx)
+			}
 			deps.ChapterThumbnailQueuer = chapterThumbService
 		}
 	}
@@ -2266,6 +2288,9 @@ func main() {
 			})
 		}
 		go func() {
+			if testServer {
+				return
+			}
 			if quietSandbox {
 				pluginAutoUpdater.RunRequired(appCtx)
 				return
@@ -2839,7 +2864,7 @@ func main() {
 		if libraryIngestExecutor != nil {
 			libraryIngestExecutor.SetAvailabilityDetector(notificationSystem.Detector)
 		}
-		if needsWorkers {
+		if needsWorkers && !testServer {
 			notificationSystem.Start(appCtx, workQueues)
 			defer notificationSystem.Wait()
 			// DavyFlix: virtual libraries get new episodes from the monitor,
@@ -2858,7 +2883,7 @@ func main() {
 	// Start the scan queue only now that the availability detector (when
 	// notifications are enabled) is attached to the ingest executor, so scans
 	// resumed at startup cannot complete before the detector exists.
-	if libraryScanQueue != nil {
+	if libraryScanQueue != nil && !testServer {
 		libraryScanQueue.Start(workQueues)
 		defer libraryScanQueue.Stop()
 	}
@@ -2874,7 +2899,7 @@ func main() {
 			Folders:       deps.FolderRepo,
 			ServerEnabled: func() bool { return configWatcher.Config().Scanner.RealtimeMonitoring },
 		}
-		if libraryScanQueue != nil {
+		if libraryScanQueue != nil && !testServer {
 			serverEnabled := configWatcher.Config().Scanner.RealtimeMonitoring
 			libraryMonitor, monitorErr := librarymonitor.New(librarymonitor.Config{
 				NodeID:        nodeID,
@@ -3253,13 +3278,13 @@ func main() {
 			defer func() { _ = cache.CloseRedisClient(directRedis) }()
 		}
 	}
-	if apiHost {
+	if apiHost && !testServer {
 		apiReplicaPresence = cache.NewAPIReplicaPresence(directRedis, nodeID)
 		if err := apiReplicaPresence.Register(appCtx); err != nil {
 			slog.WarnContext(appCtx, "api replica presence unavailable", "component", "directconn", "error", err)
 		}
 	}
-	if apiHost {
+	if apiHost && !testServer {
 		// Direct shutdown drains HTTP/3 before releasing the lease and engine.
 		directConn = directconn.New(context.WithoutCancel(appCtx), directconn.Config{
 			SecretKey: bc.SecretKey, Settings: settingsRepo, Logger: slog.Default(), Tuning: tuningCfg,
@@ -3542,6 +3567,9 @@ func main() {
 			registerShutdownWork(vlDone)
 			go func() {
 				defer close(vlDone)
+				if testServer {
+					return
+				}
 				// drainMonitorPasses runs bounded passes back-to-back until a
 				// pass completes a full cycle (or makes no progress). Each pass
 				// persists its cursor, so a large library drains in one tick
@@ -3778,7 +3806,9 @@ func main() {
 					trickplayService.SetExternalDelivery(deps.ArtworkDelivery.Scope, checker)
 					trickplayReader.SetExternalDelivery(deps.ArtworkDelivery.Scope, deps.ArtworkResolver)
 				}
-				trickplayService.Start(appCtx)
+				if !testServer {
+					trickplayService.Start(appCtx)
+				}
 				taskMgr.Register(tasks.NewQueueSeekPreviewsTask(trickplayService))
 				deps.Trickplay = trickplayService
 				deps.TrickplayReader = trickplayReader
@@ -4457,15 +4487,17 @@ func main() {
 			}
 			adminJobRunner.SetVirtualIdentityBackfillExecutor(virtualIdentityBackfill)
 		}
-		adminJobRunner.Start(workQueues)
-		defer adminJobRunner.Stop()
+		if !testServer {
+			adminJobRunner.Start(workQueues)
+			defer adminJobRunner.Stop()
+		}
 
 		// Queue the bulk sweep only when the operator explicitly selected
 		// virtual_library.identity_repair_mode=bulk, and only past the gates in
 		// EnsureBulkBackfillJob: a finished job, a recent attempt, and an
 		// already-active job all suppress a new one. A server with no admin
 		// account has no job owner and is skipped.
-		if virtualIdentityBackfill != nil {
+		if virtualIdentityBackfill != nil && !testServer {
 			var ownerUserID int
 			if err := deps.DB.QueryRow(appCtx, `SELECT COALESCE((SELECT id FROM users WHERE role = 'admin' AND enabled IS TRUE ORDER BY id ASC LIMIT 1), 0)`).Scan(&ownerUserID); err != nil {
 				slog.Warn("virtual identity backfill: resolve job owner failed", "error", err)
@@ -4877,11 +4909,14 @@ func main() {
 			}
 		}()
 		go func() {
+			if testServer {
+				return
+			}
 			if reconcileErr := storageTransitionSvc.RunPostRestartWork(appCtx); reconcileErr != nil && appCtx.Err() == nil {
 				slog.Error("post-restart storage transition reconciliation paused; it will resume on the next start", "error", reconcileErr)
 			}
 		}()
-		if cfg.Server.LANDiscovery && (mode == "integrated" || mode == "api") {
+		if cfg.Server.LANDiscovery && !testServer && (mode == "integrated" || mode == "api") {
 			lanDiscoveryDone = make(chan struct{})
 			go func() {
 				defer close(lanDiscoveryDone)
@@ -4896,7 +4931,9 @@ func main() {
 			}()
 		}
 		if pluginService != nil {
-			pluginService.StartResidents(appCtx)
+			if !testServer {
+				pluginService.StartResidents(appCtx)
+			}
 			if mode == "api" {
 				warnOnMultipleAPIReplicas(appCtx, cache.NewAPIReplicaPresence(apiRedisClient, nodeID), pluginService)
 			}

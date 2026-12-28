@@ -584,13 +584,28 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - `.github/workflows/docker-davyflix.yml` bouwt bij elke push op `main` (of handmatig)
   de root-`Dockerfile` en pusht `ghcr.io/<owner>/davyflix:latest`, `:sha-<kort>` en `:build-<nummer>`. Het buildnummer is het runnummer van deze workflow en staat in de admin-sidebar als `<nummer> · <hash>`.
 - Testversie: een push op de branch `dev` (of een handmatige run op een andere branch dan `main`) publiceert alleen
-  `:dev` en `:dev-<kort>`; `:latest` verandert daar nooit door. De testserver draait die image naast de gewone server met een
-  eigen database, Redis en `SECRET_KEY`: `deploy/davyflix/dev-server.compose.yml`. Laat hem nooit de gewone database gebruiken,
-  want een nieuwe image voert daar zijn migraties op uit.
-- Een riskante wijziging (migratie, afspelen, inloggen, sync met upstream) gaat eerst naar `dev`; pas na akkoord van Davy
+  `:dev` en `:dev-<kort>`; `:latest` verandert daar nooit door. Zie "Testserver" hieronder.
+- Een riskante wijziging (afspelen, inloggen, sync met upstream) gaat eerst naar `dev`; pas na akkoord van Davy
   gaat hij met een PR naar `main`. Voeg `main` na een merge weer samen in `dev` (merge commit, geen force-push).
 - Architecturen: `linux/amd64` en `linux/arm64`, elk native op een eigen GitHub-runner
   (`ubuntu-24.04` / `ubuntu-24.04-arm`), samengevoegd tot één multi-arch tag.
 - De upstream-workflow `docker.yml` pusht naar dezelfde image-naam; zet die in GitHub
   uit (Actions → Docker Image → Disable workflow) in plaats van het bestand te wijzigen.
 - Lokaal bouwen: `docker build -t davyflix .` (Commands assume the repository root is the cwd.)
+
+## Testserver (DavyFlix-afwijking)
+
+- `:dev` draait als tweede container naast `:latest`, op een eigen adres maar op dezelfde database, Redis, `SECRET_KEY` en
+  artwork: alle accounts, instellingen en geschiedenis zijn echt (`deploy/davyflix/dev-server.compose.yml`).
+- `DAVYFLIX_TEST_SERVER=true` (`cmd/silo/davyflix_test_server.go`, haken `testServer` in `cmd/silo/main.go`): de server past
+  de database nooit aan bij het starten (geen migraties, backfills of instellingen) en doet geen achtergrondwerk (scans,
+  monitor, geplande taken, admin-jobs, meldingen, Direct Connections); dat doet de gewone server. Nieuw achtergrondwerk
+  in `main.go` krijgt dezelfde `!testServer`-voorwaarde.
+- Een build met migraties die de gewone server nog niet heeft, weigert te starten. Zo'n wijziging is hier dus niet vooraf te
+  testen: breng de migratie eerst apart (alleen toevoegend) naar `main`, daarna de rest via `dev`.
+- Toegang: beheerders, en accounts met "Tester" aan (Admin → Users → account → Access; `access.davyflix_test_user_ids`).
+  Controle bij het inloggen en bij elk verzoek (`internal/auth/davyflix_test_access.go`). De gewone server controleert niets.
+  Geen toegangsgroep: een account zit in één groep en zou zijn bibliotheken en limieten verliezen.
+- De online-status gaat via Redis (`davyflix:presence`) naar beide servers (`shareDavyFlixPresence`).
+- De Android-apps verbinden met het vaste adres, dus testen kan alleen in de browser.
+- `scripts/check-fork-invariants.sh` (check 30) bewaakt de bedrading na een sync.

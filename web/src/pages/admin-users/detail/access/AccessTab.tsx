@@ -16,6 +16,7 @@ import { LibraryAccessCard } from "./LibraryAccessCard";
 import { PlaybackCard } from "./PlaybackCard";
 import { RequestsCard } from "./RequestsCard";
 import { SignInCard } from "./SignInCard";
+import { TestServerAccessCard } from "@/davyflix/testserver/TestServerAccessCard";
 import { inheritContextFor } from "./policySources";
 
 /**
@@ -68,6 +69,8 @@ export function AccessTab({
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <SignInCard {...props} policyLocked={!policyManageable} />
+          {/* DavyFlix: who may use the test server */}
+          <TestServerAccessCard user={user} />
           <LibraryAccessCard {...policy} />
           <DownloadsPolicyCard {...policy} />
         </div>

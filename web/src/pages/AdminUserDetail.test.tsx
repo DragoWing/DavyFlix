@@ -184,6 +184,8 @@ vi.mock("@/hooks/queries/admin/plugins", () => ({
   useAdminPluginInstallations: () => ({ data: [], isLoading: false }),
 }));
 vi.mock("@/hooks/queries/admin/settings", () => ({
+  // DavyFlix: read by the Tester card (davyflix/testserver).
+  useUpdateServerSettings: () => ({ mutate: vi.fn(), isPending: false }),
   useAdminSettingValue: () => ({ data: "true" }),
   useAdminServerSettings: () => ({ data: undefined }),
 }));
