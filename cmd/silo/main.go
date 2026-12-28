@@ -1033,7 +1033,8 @@ func main() {
 	isPrimaryNode = bc.Mode == "integrated" || bc.Mode == "api" || bc.Mode == ""
 	if testServer {
 		requireDavyFlixTestSchema(ctx, pool)
-	} else if isPrimaryNode {
+	}
+	if isPrimaryNode && !testServer {
 		if migErr := database.MigrateAtStartup(ctx, pool, migrations.FS, "sql", startupMigrations); migErr != nil {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}

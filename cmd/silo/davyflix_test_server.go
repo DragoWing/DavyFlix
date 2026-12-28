@@ -52,7 +52,7 @@ func requireDavyFlixTestSchema(ctx context.Context, pool *pgxpool.Pool) {
 	if err := checkDavyFlixTestSchema(ctx, pool); err != nil {
 		log.Fatalf("davyflix test server: %v", err)
 	}
-	slog.Info("davyflix test server: sharing the live database without migrations or background work")
+	slog.InfoContext(ctx, "davyflix test server: sharing the live database without migrations or background work")
 }
 
 func missingTestMigrations(statuses []database.MigrationStatus) error {
