@@ -497,6 +497,18 @@ else
   reject "Returning Shows must go by show_status (fetchReturningShows in internal/sections/fetcher.go)"
 fi
 
+# 34. The administrator sets "Lower quality when buffering" for every profile:
+# the manifest marks it admin_default and Admin -> Playback has the field.
+if python3 - <<'PY' && grep -q 'BufferingDefaultAdminField form' web/src/pages/admin-settings/PlaybackSettings.tsx; then
+import json, sys
+defs = json.load(open("contracts/settings/v1/manifest.json"))["definitions"]
+sys.exit(not any(d["key"] == "playback.buffering_quality_mode" and d.get("admin_default") for d in defs))
+PY
+  pass "server-wide default for lowering quality when buffering"
+else
+  reject "admin default for playback.buffering_quality_mode missing (web/src/davyflix/buffering)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

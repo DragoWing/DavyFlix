@@ -250,6 +250,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/davyflixstarts`, in het geheugen; `GET /api/v2/admin/davyflix/start-times`; web `web/src/davyflix/starts/`).
 - `scripts/check-fork-invariants.sh` (check 28) bewaakt de bedrading na een sync.
 
+## Kwaliteit verlagen bij bufferen (DavyFlix-afwijking)
+
+- Blijft een video op Auto bufferen, dan kiest de server een andere stream met een lagere bitrate (`lowerBufferedVersion`). Bij
+  AIOStreams is dat vaak een andere release. Admin → Playback → Bufferen zet de standaard voor alle profielen
+  (`defaults.playback.buffering_quality_mode`); een eigen keuze van een profiel gaat voor. Standaard blijft Automatisch.
+- `admin_default` op `playback.buffering_quality_mode` in `contracts/settings/v1/manifest.json` is van ons; zet het na een sync terug
+  en draai `make settings-bindings`. Web: `web/src/davyflix/buffering/`. `scripts/check-fork-invariants.sh` (check 34) bewaakt dit.
+
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
 - Roots `virtual://movies` en `virtual://series` (ook `virtual:/…` na `filepath.Clean`) zijn geen

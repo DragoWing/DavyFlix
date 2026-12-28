@@ -717,6 +717,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopeIntroducedIn: [23, 23],
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: "always",
+    adminDefault: true,
     label: "Lower quality when buffering",
     description:
       "What Silo does on Auto when playback keeps buffering. Silo always asks before lowering a quality you picked.",
