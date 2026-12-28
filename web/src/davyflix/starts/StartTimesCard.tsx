@@ -47,6 +47,9 @@ const STEPS: Record<string, string> = {
   transport_capability: "GPU controleren",
   transport_manifest: "wachten op eerste beeld van FFmpeg",
   response_ready: "opnieuw proberen",
+  check_answer: "controle: wachten op de link van de provider",
+  check_head: "controle: begin van de film lezen",
+  check_tracks: "controle: sporen lezen",
 };
 
 function delivery(start: Start): string {

@@ -207,6 +207,7 @@ type Trace struct {
 	mu       sync.Mutex
 	start    Start
 	resolved bool
+	checks   [3]time.Duration
 }
 
 // WithTrace attaches a trace to a start request.
@@ -230,6 +231,35 @@ func Resolved(ctx context.Context, contentID string, listing, link, probe time.D
 	t.start.Probe += probe
 	t.start.Prepared = prepared && (t.start.Prepared || !t.resolved)
 	t.resolved = true
+}
+
+// Checked adds the parts of one check of a stream: the provider answering with
+// the film, reading its first part, and reading the tracks from that. A start
+// can check several streams at the same time; the longest of each part counts.
+func Checked(ctx context.Context, answer, head, tracks time.Duration) {
+	t, _ := ctx.Value(traceKey{}).(*Trace)
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i, took := range []time.Duration{answer, head, tracks} {
+		t.checks[i] = max(t.checks[i], took)
+	}
+}
+
+// Checks returns the parts of the checks as steps. A start that joined a check
+// that already ran has none.
+func (t *Trace) Checks() []Step {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var steps []Step
+	for i, name := range []string{"check_answer", "check_head", "check_tracks"} {
+		if took := t.checks[i]; took > 0 {
+			steps = append(steps, Step{Name: name, Took: took})
+		}
+	}
+	return steps
 }
 
 // SearchedVersions records the search a start did for another version.

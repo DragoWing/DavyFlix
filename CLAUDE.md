@@ -207,6 +207,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   De eerste die speelt start meteen; de controles en leesacties van de andere stoppen dan (`DavyFlixWithAbandon`), zodat ze de film niet afremmen.
   Is de standaardversie Dolby Vision profiel 5, dan zet de server bij het klaarzetten ook zo'n andere versie klaar (`davyflixPrepareDirectVersion`)
   (`internal/api/handlers/davyflix_direct_version.go`, haak na `planStartV3`). Een zelf gekozen versie blijft staan.
+  Een andere versie die al gecontroleerd is start direct, zonder hem opnieuw te openen: voor een "afgeronde" release geeft de
+  resolver geen sporen meer terug, en dan werd hij onterecht als onleesbaar afgekeurd.
   "Starttijd per titel" toont codec en HDR-soort van wat er speelde, en per andere versie of die speelt en zo niet, waarom.
 - De controle van een virtuele stream leest alleen de sporen. De extra scans van upstream (H.264-parametersets, Dolby Vision-RPU)
   lazen elk een stuk van de film, tot 30 en 15 s, en een mislukte scan dwong een transcode af. Hun uitslag wordt nooit bewaard,
@@ -256,6 +258,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   byte telt bij de provider, dus maak de stukken niet zomaar groter.
 - Ook een niet klaargezette start haalt het begin en de index op tijdens de controle, niet erna (`DavyFlixWarmForProbe`, haak in de
   virtuele prober in `internal/api/router.go`): eerst het begin, dan leest ffprobe dat uit het geheugen terwijl de index binnenkomt.
+  De laatste 1 MB komt tegelijk met het begin binnen. ffprobe leest via `DavyFlixCheckURL`: die krijgt het begin meteen uit het
+  geheugen en wacht op het einde dat al onderweg is, in plaats van beide opnieuw bij de provider te vragen. "Starttijd per titel"
+  toont de delen van de controle (link, begin, sporen).
 - Verzin nooit een ETag als de provider er geen geeft. Met een ETag haalt de Android-speler (`ParallelRange`) een film met 4
   verbindingen tegelijk op; weigert de debrid-dienst er een, dan wisselt de server halverwege van stream en blijft de eerste
   start laden (28 december 2026).

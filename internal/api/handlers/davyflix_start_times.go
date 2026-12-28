@@ -38,7 +38,7 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 	start.AttemptID, start.SessionID = attemptID, decision.SessionID
 	start.At = time.Now()
 	start.Server = time.Since(timings.started)
-	start.Steps = davyflixStartSteps(timings.attrs)
+	start.Steps = append(davyflixStartSteps(timings.attrs), trace.Checks()...)
 	start.Client = strings.TrimSpace(r.Header.Get("X-Silo-Client"))
 	if claims := apimw.GetClaims(r.Context()); claims != nil {
 		start.UserID = claims.UserID

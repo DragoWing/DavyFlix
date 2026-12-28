@@ -310,6 +310,9 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 			return
 		}
 	}
+	if job.opened {
+		ctx = handlers.DavyFlixOpenedTitle(ctx)
+	}
 	outcome := reg.prepareVersion(ctx, job, viewer.ProfileID, contentID, fileID, viewer.Access)
 	switch outcome {
 	case "":

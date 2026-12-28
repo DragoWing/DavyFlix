@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +33,23 @@ func readsVersionByURL(versions map[string]*models.MediaFile, stuck int) func(co
 		}
 		return nil, errors.New("unknown stream")
 	}
+}
+
+// davyflixListedVersions indexes versions by URI as they really are and as the
+// provider lists them. An unchecked version, other than source, names no tracks.
+func davyflixListedVersions(versions []*models.MediaFile, source *models.MediaFile, unchecked bool) (all []*models.MediaFile, byURI, listed map[string]*models.MediaFile) {
+	byURI, listed = map[string]*models.MediaFile{}, map[string]*models.MediaFile{}
+	all = slices.Clone(versions)
+	for i, file := range all {
+		byURI[file.FilePath] = file
+		if unchecked && file != source {
+			bare := *file
+			bare.CodecVideo, bare.CodecAudio, bare.VideoTracks, bare.AudioTracks, bare.ProbeUpdatedAt = "", "", nil, nil, nil
+			all[i] = &bare
+		}
+		listed[file.FilePath] = all[i]
+	}
+	return all, byURI, listed
 }
 
 // The device plays H.264 but not the default version's HEVC. An automatic start
@@ -75,17 +93,7 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 		{name: "viewer picked the version", versions: []*models.MediaFile{source, direct}, picked: true, want: source.ID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			byURI, listed := map[string]*models.MediaFile{}, map[string]*models.MediaFile{}
-			versions := slices.Clone(tc.versions)
-			for i, file := range versions {
-				byURI[file.FilePath] = file
-				if tc.unchecked && file != source {
-					bare := *file
-					bare.CodecVideo, bare.CodecAudio, bare.VideoTracks, bare.AudioTracks, bare.ProbeUpdatedAt = "", "", nil, nil, nil
-					versions[i] = &bare
-				}
-				listed[file.FilePath] = versions[i]
-			}
+			versions, byURI, listed := davyflixListedVersions(tc.versions, source, tc.unchecked)
 			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
 			h.DavyFlixProbeBeforeStart = true
 			presetLocalRegistryV3(h, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
@@ -94,7 +102,9 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 			}))
 			h.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{source.ContentID: versions}}
 			h.VirtualFileLookup = func(_ context.Context, uri string) (*models.MediaFile, error) { return listed[uri], nil }
+			var asked atomic.Int32
 			h.VirtualMediaDetailedResolver = VirtualMediaDetailedResolverFunc(func(_ context.Context, uri string, _ int, _ int, _ string, _ bool, _ []string, _ string) (ResolvedVirtualMedia, error) {
+				asked.Add(1)
 				return ResolvedVirtualMedia{URL: "https://93.184.216.34/stream?" + strconv.Itoa(byURI[uri].ID), URI: uri, OwnerID: 5}, nil
 			})
 			h.VirtualPlaybackResolver = VirtualPlaybackResolverFunc(func(context.Context, string, int, string, int) (string, error) {
@@ -132,6 +142,11 @@ func TestDavyFlixStartPrefersAVersionThatPlaysAsItIs(t *testing.T) {
 			}
 			if time.Since(began) >= davyflixDirectVersionBudget {
 				t.Fatal("the start waited for a version that never answered")
+			}
+			// Once the provider counts a checked release as finished, asking for it
+			// again yields no tracks, and the version was refused.
+			if n := asked.Load(); !tc.unchecked && n > 0 {
+				t.Fatalf("asked the provider %d times about versions it already checked", n)
 			}
 			if tc.want == direct.ID && got.result.PlayMethod == playback.PlayTranscode {
 				t.Fatal("the replacement is converted too")

@@ -149,14 +149,12 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 
 	versions := davyflixDirectVersionOrder(planned.file, alternates, pref)
 	search.Listed, search.Eligible = len(alternates), len(versions)
-	// The tracks of a checked version are known: don't open one that converts too.
-	versions = slices.DeleteFunc(versions, func(f *models.MediaFile) bool {
-		if f.ProbeUpdatedAt == nil {
-			return false
-		}
-		_, ok := planAs(f, ProbeProvenanceVerified)
-		return !ok
-	})
+	ready, versions := h.davyflixCheckedVersion(r.Context(), versions, filter, planAs)
+	if ready != nil {
+		slog.InfoContext(r.Context(), "davyflix: start plays another checked version instead of converting", "component", "api",
+			"file_id", planned.file.ID, "alternate_file_id", ready.file.ID, "duration_ms", time.Since(started).Milliseconds())
+		return *ready
+	}
 	versions = versions[:min(len(versions), davyflixDirectVersionTries)]
 	for batch := range slices.Chunk(versions, davyflixDirectVersionAtOnce) {
 		if ctx.Err() != nil {
@@ -198,6 +196,27 @@ func (h *PlaybackHandler) davyflixPreferDirectVersion(r *http.Request, req playb
 		"checked", search.Checked,
 		"video", davyflixVideoFacts(planned.result.Plan.Source), "duration_ms", time.Since(started).Milliseconds())
 	return planned
+}
+
+// davyflixCheckedVersion returns the first version whose tracks are known and
+// that plays as it is: it starts at once, as a checked default version does.
+// unknown are the versions still to be opened; a checked one that converts too
+// is not among them.
+func (h *PlaybackHandler) davyflixCheckedVersion(ctx context.Context, versions []*models.MediaFile, filter catalog.AccessFilter, planAs func(*models.MediaFile, ProbeProvenance) (alternateCandidateV3, bool)) (ready *alternateCandidateV3, unknown []*models.MediaFile) {
+	for _, version := range versions {
+		if version.ProbeUpdatedAt != nil {
+			candidate, ok := planAs(version, ProbeProvenanceVerified)
+			if !ok {
+				continue
+			}
+			if davyflixRowReady(version) && catalog.FileAllowedByAccess(version, filter) &&
+				preflightPlaybackFile(ctx, version, h.MissingMarker, h.EventsHub) == nil {
+				return &candidate, nil
+			}
+		}
+		unknown = append(unknown, version)
+	}
+	return nil, unknown
 }
 
 // davyflixVersionFailure names why a version could not be checked.

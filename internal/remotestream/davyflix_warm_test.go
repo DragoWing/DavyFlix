@@ -73,6 +73,12 @@ func (c *davyflixCDN) requests() []string {
 	return got
 }
 
+func (c *davyflixCDN) returnFilm() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gone = false
+}
+
 func (c *davyflixCDN) dropFilm() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -133,7 +139,7 @@ func TestDavyFlixWarmStart(t *testing.T) {
 	}
 	defer release()
 	probeCtx, probeDone := context.WithCancel(context.Background())
-	warmed := relay.DavyFlixWarmForProbe(probeCtx, relayURL)
+	warmed, _ := relay.DavyFlixWarmForProbe(probeCtx, relayURL)
 	probeDone() // a probe that ends early leaves the index coming
 	<-warmed
 	if got := provider.requests(); len(got) != 2 {
@@ -147,6 +153,14 @@ func TestDavyFlixWarmStart(t *testing.T) {
 	}
 
 	size := int64(len(film))
+	// The check of the tracks gets the head without the provider; a player's
+	// request waits until the provider serves what follows.
+	provider.dropFilm()
+	if got, _ := davyflixGet(t, DavyFlixCheckURL(relayURL), "bytes=0-"); got.status != http.StatusPartialContent || !strings.HasPrefix(got.body, string(film[:davyflixWarmPiece])) {
+		t.Fatalf("a check got HTTP %d with %d bytes, want the prepared head", got.status, len(got.body))
+	}
+	provider.returnFilm()
+	provider.requests()
 	for _, tc := range []struct {
 		name, byteRange string
 		start, end      int64

@@ -40,6 +40,15 @@ const davyflixDVOnlyProfile = 5
 // with an error video, instead of the prepared release.
 var errDavyFlixLinkRefused = errors.New("provider refused the prepared stream")
 
+type davyflixOpenedTitleKey struct{}
+
+// DavyFlixOpenedTitle marks the preparation of a title the viewer opened. It
+// may also use the check slot of versions that were picked, so it does not wait
+// behind the cards of the home screen.
+func DavyFlixOpenedTitle(ctx context.Context) context.Context {
+	return context.WithValue(ctx, davyflixOpenedTitleKey{}, true)
+}
+
 // DavyFlixDefaultVersionProbed reports whether the title's default version is
 // virtual and already carries probed tracks, so a start needs no listing and no
 // probe. virtual is false for a title whose default version is a local file.
@@ -53,8 +62,8 @@ func (h *PlaybackHandler) DavyFlixDefaultVersionProbed(ctx context.Context, cont
 
 // DavyFlixProbeDefaultVersion probes the title's default version and waits for
 // the result. It joins a probe the discovery already started for that title and
-// otherwise waits for a background slot, so preparations never take the slot
-// reserved for a version the viewer just picked.
+// otherwise waits for a background slot, so preparations of cards never take the
+// slot reserved for a version the viewer just picked.
 func (h *PlaybackHandler) DavyFlixProbeDefaultVersion(ctx context.Context, contentID string, filter catalog.AccessFilter) bool {
 	if h == nil || h.DefaultProbeTarget == nil ||
 		(h.VirtualPlaybackSourceProber == nil && h.VirtualPlaybackSourceProberWithHeaders == nil) {
@@ -73,6 +82,9 @@ func (h *PlaybackHandler) DavyFlixProbeDefaultVersion(ctx context.Context, conte
 	key := contentID + "\x00" + strconv.Itoa(row.ID)
 	for {
 		release, refusal, live := h.defaultProbeChains.acquire(key, false)
+		if refusal == defaultProbeChainRefusalCapacity && ctx.Value(davyflixOpenedTitleKey{}) != nil {
+			release, refusal, live = h.defaultProbeChains.acquire(key, true)
+		}
 		switch refusal {
 		case defaultProbeChainRefusalNone:
 			return h.davyflixRunProbe(ctx, contentID, filter, release)
