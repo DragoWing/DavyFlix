@@ -1,7 +1,10 @@
 # DavyFlix image: builds the Dockerfile on every push to main and publishes
 # ghcr.io/<owner>/davyflix:latest (plus :sha-<short> and :build-<number>) for linux/amd64 and
-# linux/arm64. Each architecture builds natively on its own GitHub-hosted
-# runner (no QEMU), then a merge job joins both digests into one multi-arch tag.
+# linux/arm64. A push to dev, or a manual run on any other branch, publishes
+# only :dev and :dev-<short>, for the test server
+# (deploy/davyflix/dev-server.compose.yml); it never moves :latest.
+# Each architecture builds natively on its own GitHub-hosted runner (no QEMU),
+# then a merge job joins both digests into one multi-arch tag.
 # BUILD_NUMBER is this workflow's run number; the admin sidebar shows it as
 # "<build> · <commit>".
 # Fork-only file: upstream never touches it, so upstream syncs merge cleanly.
@@ -9,11 +12,12 @@ name: DavyFlix Docker image
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 concurrency:
-  group: docker-davyflix-${{ github.ref_name }}
+  # One group per published channel: every branch but main publishes :dev.
+  group: docker-davyflix-${{ github.ref == 'refs/heads/main' && 'latest' || 'dev' }}
   cancel-in-progress: true
 
 permissions:
@@ -130,9 +134,12 @@ jobs:
           for digest in *; do
             sources+=("${image}@sha256:${digest}")
           done
-          docker buildx imagetools create \
-            -t "${image}:latest" \
-            -t "${image}:sha-${SHA::7}" \
-            -t "${image}:build-${RUN_NUMBER}" \
-            "${sources[@]}"
-          docker buildx imagetools inspect "${image}:latest"
+          if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            channel=latest
+            tags=(-t "${image}:latest" -t "${image}:sha-${SHA::7}" -t "${image}:build-${RUN_NUMBER}")
+          else
+            channel=dev
+            tags=(-t "${image}:dev" -t "${image}:dev-${SHA::7}")
+          fi
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "${image}:${channel}"

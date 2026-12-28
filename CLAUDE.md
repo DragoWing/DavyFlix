@@ -583,6 +583,12 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 
 - `.github/workflows/docker-davyflix.yml` bouwt bij elke push op `main` (of handmatig)
   de root-`Dockerfile` en pusht `ghcr.io/<owner>/davyflix:latest`, `:sha-<kort>` en `:build-<nummer>`. Het buildnummer is het runnummer van deze workflow en staat in de admin-sidebar als `<nummer> · <hash>`.
+- Testversie: een push op de branch `dev` (of een handmatige run op een andere branch dan `main`) publiceert alleen
+  `:dev` en `:dev-<kort>`; `:latest` verandert daar nooit door. De testserver draait die image naast de gewone server met een
+  eigen database, Redis en `SECRET_KEY`: `deploy/davyflix/dev-server.compose.yml`. Laat hem nooit de gewone database gebruiken,
+  want een nieuwe image voert daar zijn migraties op uit.
+- Een riskante wijziging (migratie, afspelen, inloggen, sync met upstream) gaat eerst naar `dev`; pas na akkoord van Davy
+  gaat hij met een PR naar `main`. Voeg `main` na een merge weer samen in `dev` (merge commit, geen force-push).
 - Architecturen: `linux/amd64` en `linux/arm64`, elk native op een eigen GitHub-runner
   (`ubuntu-24.04` / `ubuntu-24.04-arm`), samengevoegd tot één multi-arch tag.
 - De upstream-workflow `docker.yml` pusht naar dezelfde image-naam; zet die in GitHub
