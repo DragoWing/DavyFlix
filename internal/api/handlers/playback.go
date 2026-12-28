@@ -549,9 +549,12 @@ type PlaybackHandler struct {
 	// DavyFlixTitleLookup names the titles in Admin's start times. ItemLookup
 	// is not wired in this fork, and wiring it changes how starts are probed.
 	DavyFlixTitleLookup PlaybackItemLookup
-	VirtualFileLookup   VirtualFileLookup
-	EpisodeLookup       PlaybackEpisodeLookup      // optional; resolves episode files to their series
-	EpisodeAliasLookup  PlaybackEpisodeAliasLookup // optional; canonicalizes alias episode identities
+	// DavyFlixProbeBeforeStart makes a start wait for the stream's real tracks
+	// (davyflix_probe_before_start.go).
+	DavyFlixProbeBeforeStart bool
+	VirtualFileLookup        VirtualFileLookup
+	EpisodeLookup            PlaybackEpisodeLookup      // optional; resolves episode files to their series
+	EpisodeAliasLookup       PlaybackEpisodeAliasLookup // optional; canonicalizes alias episode identities
 	// virtualSticky remembers the last virtual candidate URI that played
 	// successfully per content key, so candidate rotation between equally
 	// ranked releases cannot churn a viewer's session (and invalidate cached

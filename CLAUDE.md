@@ -196,6 +196,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een automatische start probeert na een onbruikbare kandidaat (`ErrPinnedCandidateUnavailable`) de
   volgende; alleen een sessiebinding of expliciete keuze stopt (`davyflixPinnedSelection` in
   `internal/api/handlers/davyflix_virtual_start_fallback.go`).
+- Een start van een nog niet gecontroleerde stream wacht op de echte controle (probe), hooguit de 13 s van het startbudget
+  (`DavyFlixProbeBeforeStart`, `internal/api/handlers/davyflix_probe_before_start.go`). Upstream gokte na 3 s op wat de
+  streamlijst zegt, met H.264/AAC als invulling, waardoor de eerste keer Afspelen een transcode werd en de tweede keer direct
+  play. Loopt de controle dan nog, dan krijgt de speler een 503 om het opnieuw te proberen. De upstream-tests draaien zonder.
 - Lege provider-antwoorden worden nooit gecached (resolver `storeCandidateCache` en de handler), en een
   start negeert de failure-backoff van andere listings (`davyflix_listing_failures.go`).
 - De versielijst toont alleen wat de provider nu aanbiedt: een geslaagde (niet-lege) listing verwijdert elke opgeslagen

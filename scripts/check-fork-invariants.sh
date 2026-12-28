@@ -429,7 +429,9 @@ if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
   && grep -q 'useReportOpenedVersion(' web/src/pages/ItemDetail/MovieContent.tsx \
   && grep -q 'useReportOpenedVersion(' web/src/pages/ItemDetail/EpisodeContent.tsx \
   && grep -q 'davyflixRecordStart(' internal/api/handlers/playback_v3.go \
-  && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go; then
+  && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go \
+  && grep -q 'playbackHandler.DavyFlixProbeBeforeStart = true' internal/api/router.go \
+  && grep -q 'davyflixProbeStillRunning(' internal/api/handlers/playback_virtual.go; then
   pass "titles prepared before playback"
 else
   reject "titles must be prepared before playback (internal/apiv2/davyflix_prepare.go)"
