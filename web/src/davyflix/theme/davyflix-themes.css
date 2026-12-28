@@ -256,7 +256,8 @@ html[data-davyflix-theme] {
    These selectors are one attribute more specific than a theme's, and sit
    before the high-contrast block so that block still wins.
    --davyflix-holiday-second is the holiday's second colour: the gold of
-   Christmas, the midnight blue of New Year, the violet of Halloween. */
+   Christmas, the midnight blue of New Year, the deep red of
+   Valentine's Day, the lilac of Easter, the violet of Halloween. */
 
 /* Winter / Kerst: deep wintergreen and night blue, warm red with gold */
 html[data-davyflix-theme][data-davyflix-holiday="christmas"] {
@@ -332,6 +333,82 @@ html[data-davyflix-theme][data-davyflix-holiday="new-year"] {
   --accent-on-dark-foreground: #1a1405;
   --ambient: #e3c27a;
   --davyflix-holiday-second: #2b3a67;
+}
+
+/* Valentijnsdag: deep wine red with rose */
+html[data-davyflix-theme][data-davyflix-holiday="valentine"] {
+  --background: #16060d;
+  --foreground: #f8ecf0;
+  --card: #220c16;
+  --card-foreground: #f8ecf0;
+  --popover: #1c0912;
+  --popover-foreground: #f8ecf0;
+  --secondary: #30131f;
+  --secondary-foreground: #e6cdd6;
+  --muted: #220c16;
+  --muted-foreground-base: #c0a2ae;
+  --accent-base: #30131f;
+  --accent-foreground: #f8ecf0;
+  --border-base: #451c2c;
+  --input-base: #8a5a6c;
+  --surface-base: #220c16;
+  --surface-hover-base: #30131f;
+  --surface-raised-base: #3a1826;
+  --sidebar: #0d0307;
+  --sidebar-foreground: #f8ecf0;
+  --sidebar-border: #260d18;
+  --sidebar-section-divider: #451c2c;
+  --primary: #f0437a;
+  --primary-foreground: #1c0209;
+  --primary-hover: #f76a97;
+  --primary-text: #f77fa6;
+  --primary-text-high-contrast: #fbb4ca;
+  --ring: #f0437a;
+  --sidebar-primary: #f0437a;
+  --sidebar-primary-foreground: #1c0209;
+  --sidebar-ring: #f0437a;
+  --accent-on-dark: #f0437a;
+  --accent-on-dark-foreground: #1c0209;
+  --ambient: #f0437a;
+  --davyflix-holiday-second: #b3123f;
+}
+
+/* Pasen: dark moss with spring green and lilac */
+html[data-davyflix-theme][data-davyflix-holiday="easter"] {
+  --background: #0b1009;
+  --foreground: #f1f5ea;
+  --card: #151c11;
+  --card-foreground: #f1f5ea;
+  --popover: #11180e;
+  --popover-foreground: #f1f5ea;
+  --secondary: #1f2918;
+  --secondary-foreground: #d5decb;
+  --muted: #151c11;
+  --muted-foreground-base: #aab79f;
+  --accent-base: #1f2918;
+  --accent-foreground: #f1f5ea;
+  --border-base: #2e3b24;
+  --input-base: #6f8060;
+  --surface-base: #151c11;
+  --surface-hover-base: #1f2918;
+  --surface-raised-base: #273320;
+  --sidebar: #060904;
+  --sidebar-foreground: #f1f5ea;
+  --sidebar-border: #182012;
+  --sidebar-section-divider: #2e3b24;
+  --primary: #a8d672;
+  --primary-foreground: #0f1a05;
+  --primary-hover: #bfe48f;
+  --primary-text: #b9e088;
+  --primary-text-high-contrast: #d8f0b8;
+  --ring: #a8d672;
+  --sidebar-primary: #a8d672;
+  --sidebar-primary-foreground: #0f1a05;
+  --sidebar-ring: #a8d672;
+  --accent-on-dark: #a8d672;
+  --accent-on-dark-foreground: #0f1a05;
+  --ambient: #a8d672;
+  --davyflix-holiday-second: #b79ced;
 }
 
 /* Halloween: deep purple-black with pumpkin orange */
@@ -585,6 +662,162 @@ html[data-davyflix-theme][data-high-contrast="true"] {
   background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23f6dc96' d='M0-10C.9-3.2 3.2-.9 10 0 3.2.9.9 3.2 0 10-.9 3.2-3.2.9-10 0-3.2-.9-.9-3.2 0-10Z'/><circle r='1.6' fill='%23fff8e1'/></svg>")
     center / contain no-repeat;
   animation-name: davyflix-snow;
+}
+
+/* Valentine's Day: hearts that beat in place … */
+.davyflix-holiday-particle[data-kind="heart"] {
+  top: var(--y);
+  border-radius: 0;
+  animation-name: davyflix-fade;
+}
+.davyflix-holiday-figure {
+  display: block;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+.davyflix-holiday-particle[data-kind="heart"] > .davyflix-holiday-figure {
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23f9658f' d='M0 9C-6 4.5-10 .8-10-3.4-10-6.8-7.4-9-4.8-9-2.6-9-.9-7.8 0-5.8.9-7.8 2.6-9 4.8-9 7.4-9 10-6.8 10-3.4 10 .8 6 4.5 0 9Z'/></svg>")
+    center / contain no-repeat;
+  animation: davyflix-heartbeat calc(var(--flap) * 4) ease-in-out infinite;
+}
+@keyframes davyflix-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: var(--peak);
+  }
+}
+@keyframes davyflix-heartbeat {
+  0%,
+  55%,
+  100% {
+    transform: scale(0.82);
+  }
+  14% {
+    transform: scale(1.1);
+  }
+  26% {
+    transform: scale(0.9);
+  }
+  38% {
+    transform: scale(1.04);
+  }
+}
+/* … among hearts floating up in a slow sway. */
+.davyflix-holiday-particle[data-kind="heart-rise"] {
+  top: auto;
+  bottom: -4vh;
+  border-radius: 0;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23f9658f' d='M0 9C-6 4.5-10 .8-10-3.4-10-6.8-7.4-9-4.8-9-2.6-9-.9-7.8 0-5.8.9-7.8 2.6-9 4.8-9 7.4-9 10-6.8 10-3.4 10 .8 6 4.5 0 9Z'/></svg>")
+    center / contain no-repeat;
+  animation-name: davyflix-heart-rise;
+}
+@keyframes davyflix-heart-rise {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--peak);
+  }
+  25% {
+    transform: translate3d(var(--drift), -27vh, 0) rotate(var(--tilt));
+  }
+  50% {
+    transform: translate3d(0, -54vh, 0) rotate(0deg);
+  }
+  75% {
+    transform: translate3d(calc(var(--drift) * -1), -81vh, 0) rotate(calc(var(--tilt) * -1));
+  }
+  85% {
+    opacity: var(--peak);
+  }
+  100% {
+    transform: translate3d(0, -108vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+/* Easter: painted eggs in three colours, swaying in place … */
+.davyflix-holiday-particle[data-kind="egg"] {
+  top: var(--y);
+  border-radius: 0;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23f4a3bf' d='M0-10C4-10 7.5-3 7.5 2.5 7.5 7 4.2 10 0 10-4.2 10-7.5 7-7.5 2.5-7.5-3-4-10 0-10Z'/><path fill='none' stroke='%23fffaf0' stroke-width='1.5' stroke-linejoin='round' d='M-6.9.2L-4.6-2-2.3.2 0-2 2.3.2 4.6-2 6.9.2M-6.9 4.6H6.9'/></svg>")
+    center / contain no-repeat;
+  animation-name: davyflix-egg;
+  animation-timing-function: ease-in-out;
+}
+.davyflix-holiday-particle[data-kind="egg"]:nth-child(3n + 1) {
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%238fcdea' d='M0-10C4-10 7.5-3 7.5 2.5 7.5 7 4.2 10 0 10-4.2 10-7.5 7-7.5 2.5-7.5-3-4-10 0-10Z'/><path fill='none' stroke='%23fffaf0' stroke-width='1.5' stroke-linejoin='round' d='M-6.9.2L-4.6-2-2.3.2 0-2 2.3.2 4.6-2 6.9.2M-6.9 4.6H6.9'/></svg>")
+    center / contain no-repeat;
+}
+.davyflix-holiday-particle[data-kind="egg"]:nth-child(3n + 2) {
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23f3cf63' d='M0-10C4-10 7.5-3 7.5 2.5 7.5 7 4.2 10 0 10-4.2 10-7.5 7-7.5 2.5-7.5-3-4-10 0-10Z'/><path fill='none' stroke='%23fffaf0' stroke-width='1.5' stroke-linejoin='round' d='M-6.9.2L-4.6-2-2.3.2 0-2 2.3.2 4.6-2 6.9.2M-6.9 4.6H6.9'/></svg>")
+    center / contain no-repeat;
+}
+@keyframes davyflix-egg {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(0, -8px, 0) rotate(var(--tilt));
+    opacity: var(--peak);
+  }
+  40% {
+    transform: translate3d(0, 0, 0) rotate(calc(var(--tilt) * -1));
+  }
+  60% {
+    transform: translate3d(0, -8px, 0) rotate(var(--tilt));
+  }
+  80% {
+    transform: translate3d(0, 0, 0) rotate(calc(var(--tilt) * -1));
+    opacity: var(--peak);
+  }
+  100% {
+    transform: translate3d(0, -4px, 0) rotate(0deg);
+    opacity: 0;
+  }
+}
+/* … over a few bunnies hopping along the bottom. */
+.davyflix-holiday-particle[data-kind="bunny"] {
+  top: auto;
+  bottom: 6px;
+  left: 0;
+  height: calc(var(--size) * 0.75);
+  border-radius: 0;
+  animation-name: davyflix-bunny-run;
+}
+.davyflix-holiday-particle[data-kind="bunny"] > .davyflix-holiday-figure {
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 48'><path fill='%23efe3d3' d='M7 33a19 13 0 1 1 38 0a19 13 0 1 1-38 0ZM38 22a9.5 9 0 1 1 19 0a9.5 9 0 1 1-19 0ZM2 29a5 5 0 1 1 10 0a5 5 0 1 1-10 0ZM11 44a9 3.5 0 1 1 18 0a9 3.5 0 1 1-18 0ZM35 44a6 3 0 1 1 12 0a6 3 0 1 1-12 0ZM43 16C37 11 33 4 35 1.5 38 0 45 7 48 14ZM47 14C44 8 44 1 47 .5 50.5 1 53 8 52 15Z'/></svg>")
+    center / contain no-repeat;
+  animation: davyflix-bunny-hop calc(var(--flap) * 1.8) ease-out infinite alternate;
+}
+@keyframes davyflix-bunny-run {
+  0% {
+    transform: translate3d(calc(50vw - var(--dir) * 60vw), 0, 0);
+    opacity: 0;
+  }
+  10%,
+  90% {
+    opacity: var(--peak);
+  }
+  100% {
+    transform: translate3d(calc(50vw + var(--dir) * 60vw), 0, 0);
+    opacity: 0;
+  }
+}
+@keyframes davyflix-bunny-hop {
+  0% {
+    transform: scaleX(var(--dir)) translateY(0) rotate(4deg);
+  }
+  100% {
+    transform: scaleX(var(--dir)) translateY(-45%) rotate(-8deg);
+  }
 }
 
 /* Halloween: bats flapping across the screen … */

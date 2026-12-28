@@ -7,8 +7,9 @@ import type { DavyFlixHolidayId } from "./holidays";
 /**
  * DavyFlix fork: the holiday's light effect, drawn over the pages and menus:
  * six-armed snowflakes falling and turning at Christmas, four-pointed gold
- * stars twinkling over small falling stars at New Year, bats flapping across
- * over small rising bats at Halloween.
+ * stars twinkling over small falling stars at New Year, beating hearts among
+ * hearts floating up on Valentine's Day, swaying painted eggs over hopping
+ * bunnies at Easter, bats flapping across over small rising bats at Halloween.
  *
  * Kept cheap on purpose: a few dozen small elements animated with transform
  * and opacity only (composited by the GPU, no layout or paint per frame, no
@@ -50,6 +51,8 @@ function HolidayParticles({ holiday, light }: { holiday: DavyFlixHolidayId; ligh
         <span key={index} className="davyflix-holiday-particle" data-kind={kind} style={style}>
           {kind === "bat" || kind === "bat-rise" ? (
             <span className="davyflix-holiday-wings" />
+          ) : kind === "heart" || kind === "bunny" ? (
+            <span className="davyflix-holiday-figure" />
           ) : null}
         </span>
       ))}
@@ -57,7 +60,16 @@ function HolidayParticles({ holiday, light }: { holiday: DavyFlixHolidayId; ligh
   );
 }
 
-type ParticleKind = "snow" | "star" | "star-fall" | "bat" | "bat-rise";
+type ParticleKind =
+  | "snow"
+  | "star"
+  | "star-fall"
+  | "heart"
+  | "heart-rise"
+  | "egg"
+  | "bunny"
+  | "bat"
+  | "bat-rise";
 
 interface ParticleSpec {
   kind: ParticleKind;
@@ -70,7 +82,9 @@ interface ParticleSpec {
 /**
  * What each holiday draws. Christmas: six-armed snowflakes. New Year:
  * four-pointed gold stars that twinkle and turn, with small stars
- * drifting down. Halloween: a few bats flapping across the screen over
+ * drifting down. Valentine's Day: hearts that beat in place among hearts
+ * floating up. Easter: painted eggs swaying in place over a few bunnies
+ * hopping along the bottom. Halloween: a few bats flapping across the screen over
  * small bats rising slowly. Only the holiday's own figure, no dots.
  */
 const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
@@ -78,6 +92,14 @@ const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   "new-year": [
     { kind: "star", count: 18, size: [10, 20], duration: [3, 7] },
     { kind: "star-fall", count: 16, size: [10, 15], duration: [16, 28] },
+  ],
+  valentine: [
+    { kind: "heart", count: 9, size: [18, 30], duration: [7, 12] },
+    { kind: "heart-rise", count: 18, size: [12, 20], duration: [15, 26] },
+  ],
+  easter: [
+    { kind: "egg", count: 20, size: [16, 26], duration: [7, 12] },
+    { kind: "bunny", count: 4, size: [36, 50], duration: [18, 28] },
   ],
   halloween: [
     { kind: "bat", count: 6, size: [26, 42], duration: [16, 26] },
@@ -87,11 +109,14 @@ const SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
 
 /**
  * The light mode: only the moving layer (one cached SVG texture), without
- * turning or glow. Snowflakes and New Year stars fall, Halloween bats rise.
+ * turning or glow. Snowflakes and New Year stars fall, hearts float up, Easter
+ * eggs bob in place, Halloween bats rise.
  */
 const LIGHT_SPECS: Record<DavyFlixHolidayId, ParticleSpec[]> = {
   christmas: [{ kind: "snow", count: 12, size: [8, 14], duration: [16, 28] }],
   "new-year": [{ kind: "star-fall", count: 12, size: [11, 18], duration: [16, 28] }],
+  valentine: [{ kind: "heart-rise", count: 12, size: [13, 22], duration: [16, 28] }],
+  easter: [{ kind: "egg", count: 12, size: [16, 26], duration: [8, 13] }],
   halloween: [{ kind: "bat-rise", count: 12, size: [14, 24], duration: [16, 30] }],
 };
 
@@ -117,13 +142,16 @@ function buildParticles(
       const duration = between(spec.duration);
       const style = {
         "--x": `${random() * 100}%`,
-        "--y": `${random() * (spec.kind === "bat" ? 45 : 70)}%`,
+        "--y": `${random() * (spec.kind === "bat" ? 45 : spec.kind === "egg" ? 84 : 70)}%`,
         "--size": `${between(spec.size).toFixed(1)}px`,
         "--drift": `${((random() - 0.5) * 12).toFixed(1)}vw`,
         "--peak": (0.35 + random() * 0.5).toFixed(2),
         "--spin": light
           ? "0deg"
           : `${Math.round((random() < 0.5 ? -1 : 1) * (90 + random() * 180))}deg`,
+        "--tilt": light
+          ? "0deg"
+          : `${Math.round((random() < 0.5 ? -1 : 1) * (8 + random() * 8))}deg`,
         "--flap": `${(0.28 + random() * 0.18).toFixed(2)}s`,
         "--dir": random() < 0.5 ? "1" : "-1",
         animationDuration: `${duration.toFixed(1)}s`,

@@ -18,15 +18,15 @@ export const HOLIDAY_MOTIONS: {
     label: { nl: "Volledig", en: "Full" },
     description: {
       nl: "Alle vlokjes, sterretjes en vleermuisjes, ook tijdens het scrollen.",
-      en: "All snowflakes, stars and bats, also while scrolling.",
+      en: "All snowflakes, stars, hearts, eggs and bats, also while scrolling.",
     },
   },
   {
     id: "light",
     label: { nl: "Licht", en: "Light" },
     description: {
-      nl: "Een paar sneeuwvlokjes, sterretjes of vleermuisjes die even stilstaan tijdens het scrollen. Voor tv's en lichtere apparaten.",
-      en: "A few snowflakes, stars or bats that pause while scrolling. For TVs and lighter devices.",
+      nl: "Een paar sneeuwvlokjes, sterretjes, hartjes, paaseitjes of vleermuisjes die even stilstaan tijdens het scrollen. Voor tv's en lichtere apparaten.",
+      en: "A few snowflakes, stars, hearts, eggs or bats that pause while scrolling. For TVs and lighter devices.",
     },
   },
   {

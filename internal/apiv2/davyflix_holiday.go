@@ -20,8 +20,8 @@ type davyFlixHolidayModeReader interface {
 // resolves to on the server's date. Clients resolve auto on their own date
 // with the same windows, so the theme changes at the viewer's midnight.
 type DavyFlixHolidayTheme struct {
-	Mode   string `json:"mode" enum:"auto,off,christmas,new-year,halloween" doc:"auto follows the calendar, off never shows a holiday, a holiday id forces that holiday."`
-	Active string `json:"active" enum:",christmas,new-year,halloween" doc:"The holiday the mode resolves to on the server's date, or empty for none."`
+	Mode   string `json:"mode" enum:"auto,off,christmas,new-year,valentine,easter,halloween" doc:"auto follows the calendar, off never shows a holiday, a holiday id forces that holiday."`
+	Active string `json:"active" enum:",christmas,new-year,valentine,easter,halloween" doc:"The holiday the mode resolves to on the server's date, or empty for none."`
 }
 
 type DavyFlixHolidayThemeOutput struct{ Body DavyFlixHolidayTheme }

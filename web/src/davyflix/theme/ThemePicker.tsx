@@ -132,8 +132,8 @@ function HolidayMotionPicker({ dutch }: { dutch: boolean }) {
       </h4>
       <p className="text-muted-foreground mb-3 text-[13px] leading-relaxed">
         {dutch
-          ? `Sneeuw, sterretjes en vleermuisjes tijdens de feestdagen. Geldt alleen voor dit apparaat; aanbevolen hier: ${recommended?.label.nl}.`
-          : `Snow, stars and bats during the holidays. Applies to this device only; recommended here: ${recommended?.label.en}.`}
+          ? `Sneeuw, sterretjes, hartjes, paaseitjes en vleermuisjes tijdens de feestdagen. Geldt alleen voor dit apparaat; aanbevolen hier: ${recommended?.label.nl}.`
+          : `Snow, stars, hearts, Easter eggs and bats during the holidays. Applies to this device only; recommended here: ${recommended?.label.en}.`}
       </p>
       <div
         role="radiogroup"
