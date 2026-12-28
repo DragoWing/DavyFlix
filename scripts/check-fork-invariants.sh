@@ -448,7 +448,7 @@ fi
 
 # 30. The test server shares the live database, so it may never migrate it or
 # run background work on it, and only testers get in.
-if grep -q 'checkDavyFlixTestSchema(ctx, pool)' cmd/silo/main.go \
+if grep -q 'requireDavyFlixTestSchema(ctx, pool)' cmd/silo/main.go \
   && grep -q 'isPrimaryNode && !testServer && !\*migrateOnly' cmd/silo/main.go \
   && [ "$(grep -c 'testServer' cmd/silo/main.go)" -ge 20 ] \
   && grep -q 'limitDavyFlixTestAccess(settingsRepo)' cmd/silo/main.go \

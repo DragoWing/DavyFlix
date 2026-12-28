@@ -620,6 +620,7 @@ func registerAll(reg *Registry) {
 	registerIPTV(reg)               // DavyFlix fork: Live TV / IPTV
 	registerDavyFlixLive(reg)       // DavyFlix fork: 24/7 channels built from the library
 	registerDavyFlixHoliday(reg)    // DavyFlix fork: holiday themes
+	registerDavyFlixBeta(reg)       // DavyFlix fork: whether this account gets the beta apps
 	registerDavyFlixApps(reg)       // DavyFlix fork: Android app downloads
 	registerDavyFlixPresence(reg)   // DavyFlix fork: live online and browsing status
 	registerDavyFlixStartTimes(reg) // DavyFlix fork: start time per step

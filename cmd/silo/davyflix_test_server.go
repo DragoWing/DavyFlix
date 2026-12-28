@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,11 +48,18 @@ func checkDavyFlixTestSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	return missingTestMigrations(statuses)
 }
 
+func requireDavyFlixTestSchema(ctx context.Context, pool *pgxpool.Pool) {
+	if err := checkDavyFlixTestSchema(ctx, pool); err != nil {
+		log.Fatalf("davyflix test server: %v", err)
+	}
+	slog.Info("davyflix test server: sharing the live database without migrations or background work")
+}
+
 func missingTestMigrations(statuses []database.MigrationStatus) error {
 	var missing []string
 	for _, s := range statuses {
 		if s.State != "applied" {
-			missing = append(missing, fmt.Sprint(s.Version))
+			missing = append(missing, strconv.FormatInt(s.Version, 10))
 		}
 	}
 	if len(missing) == 0 {

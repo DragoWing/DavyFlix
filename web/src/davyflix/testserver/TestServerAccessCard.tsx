@@ -14,13 +14,13 @@ function testerIds(settings: Record<string, string> | undefined): string[] | und
   return settings?.[TEST_ACCESS_SETTING]?.split(",").filter(Boolean);
 }
 
-/** Marks the accounts an administrator made a tester, in the account list. */
+/** Marks the accounts an administrator made a beta tester, in the account list. */
 export function TesterBadge({ userId }: { userId: number }) {
   const { data: settings } = useAdminServerSettings();
   if (!testerIds(settings)?.includes(String(userId))) return null;
   return (
     <Badge variant="outline" className="ms-2">
-      Tester
+      Beta Tester
     </Badge>
   );
 }
@@ -49,25 +49,25 @@ export function TestServerAccessCard({ user }: { user: AdminUser }) {
 
   return (
     <DetailCard
-      title="Tester"
+      title="Beta Tester"
       description={
         admin
           ? dutch
-            ? "Beheerders hebben altijd toegang tot de testversie."
-            : "Administrators always have access to the test version."
+            ? "Je kunt als beheerder altijd inloggen op het testadres. Zet dit aan om ook in de apps de beta te krijgen."
+            : "As an administrator you can always sign in on the test address. Turn this on to get the beta in the apps too."
           : dutch
-            ? "Logt in op het testadres met hetzelfde account en dezelfde gegevens."
-            : "Signs in on the test address with the same account and data."
+            ? "De apps van dit account worden vanzelf de beta. In de browser werkt het testadres, met dezelfde gegevens."
+            : "This account's apps update to the beta by themselves. In a browser the test address works, with the same data."
       }
     >
       <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <span id={labelId} className="text-sm">
-          {dutch ? "Toegang tot de testversie" : "Access to the test version"}
+          {dutch ? "Gebruikt de beta" : "Uses the beta"}
         </span>
         <Switch
           aria-labelledby={labelId}
-          checked={admin || ids.includes(id)}
-          disabled={admin || update.isPending}
+          checked={ids.includes(id)}
+          disabled={update.isPending}
           onCheckedChange={change}
         />
       </div>

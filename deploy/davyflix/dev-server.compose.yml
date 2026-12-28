@@ -1,6 +1,6 @@
 # DavyFlix test server: the :dev image next to the live server, on the SAME
 # accounts, library, history and settings. Administrators and the accounts
-# marked as Tester (Admin -> Users -> an account -> Access) can use it, on its
+# marked as Beta Tester (Admin -> Users -> an account -> Access) can use it, on its
 # own address. Everybody else stays on :latest.
 #
 # DAVYFLIX_TEST_SERVER keeps a broken test build away from the live server: it
@@ -14,19 +14,19 @@
 # Traefik and the "media_network" network):
 #
 # 1. Put this file next to that docker-compose.yml.
-# 2. Point a DNS name at the server, for example test.example.com.
+# 2. Point a DNS name at the server, for example beta.example.com.
 # 3. Add to the .env in the same folder:
 #      COMPOSE_FILE=docker-compose.yml:dev-server.compose.yml
-#      DEV_HOST=test.example.com
-# 4. docker compose pull davyflix-dev && docker compose up -d --no-deps davyflix-dev
+#      DEV_HOST=beta.example.com
+# 4. docker compose pull davyflix-beta && docker compose up -d --no-deps davyflix-beta
 #    This leaves the live server on the version it runs now.
 #
-# New test build: docker compose pull davyflix-dev && docker compose up -d --no-deps davyflix-dev
-# Stop testing:   docker compose stop davyflix-dev
+# New test build: docker compose pull davyflix-beta && docker compose up -d --no-deps davyflix-beta
+# Stop testing:   docker compose stop davyflix-beta
 services:
-  davyflix-dev:
+  davyflix-beta:
     image: ghcr.io/dragowing/davyflix:dev
-    container_name: davyflix-dev
+    container_name: davyflix-beta
     restart: unless-stopped
     stop_grace_period: 2m
     user: "1000:1000"
@@ -37,7 +37,7 @@ services:
       MODE: integrated
       PORT: "8080"
       JF_PORT: "8096"
-      NODE_NAME: davyflix-dev
+      NODE_NAME: davyflix-beta
       # The same key, database and Redis as the live server.
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY of the live server}
       DATABASE_URL: ${DEV_DATABASE_URL:-postgres://vio:vio@postgres:5432/vio?sslmode=disable}
@@ -56,10 +56,10 @@ services:
         condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.davyflix-dev.rule=Host(`${DEV_HOST:?Set DEV_HOST in .env}`)"
-      - "traefik.http.routers.davyflix-dev.entrypoints=websecure"
-      - "traefik.http.routers.davyflix-dev.tls.certresolver=${DEV_CERTRESOLVER:-myresolver}"
-      - "traefik.http.routers.davyflix-dev.service=davyflix-dev"
-      - "traefik.http.services.davyflix-dev.loadbalancer.server.port=8080"
+      - "traefik.http.routers.davyflix-beta.rule=Host(`${DEV_HOST:?Set DEV_HOST in .env}`)"
+      - "traefik.http.routers.davyflix-beta.entrypoints=websecure"
+      - "traefik.http.routers.davyflix-beta.tls.certresolver=${DEV_CERTRESOLVER:-myresolver}"
+      - "traefik.http.routers.davyflix-beta.service=davyflix-beta"
+      - "traefik.http.services.davyflix-beta.loadbalancer.server.port=8080"
     networks:
       - media_network

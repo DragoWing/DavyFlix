@@ -29,8 +29,13 @@ func TestDownloadURL(t *testing.T) {
 	}
 
 	failing := &Resolver{APIBase: down.URL}
-	if got := failing.DownloadURL(context.Background(), KindTV); got != fallbackURL(KindTV) {
+	if got := failing.DownloadURL(context.Background(), KindTV); got != failing.fallbackURL(KindTV) {
 		t.Fatalf("fallback tv = %q", got)
+	}
+
+	beta := &Resolver{APIBase: down.URL, Beta: true}
+	if got := beta.DownloadURL(context.Background(), KindTV); got != "https://github.com/"+Repo+"/releases/download/beta/DavyFlix-tv.apk" {
+		t.Fatalf("beta fallback tv = %q", got)
 	}
 
 	rec := httptest.NewRecorder()

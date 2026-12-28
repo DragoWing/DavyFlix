@@ -40,9 +40,16 @@ const (
 // fallbackURL always points at the newest release: the workflow attaches
 // DavyFlix-phone.apk and DavyFlix-tv.apk with fixed names to every release.
 // Used while the API cannot be reached (rate limit, outage).
-func fallbackURL(kind Kind) string {
-	return "https://github.com/" + Repo + "/releases/latest/download/DavyFlix-" + string(kind) + ".apk"
+func (r *Resolver) fallbackURL(kind Kind) string {
+	name := "DavyFlix-" + string(kind) + ".apk"
+	if r.Beta {
+		return "https://github.com/" + Repo + "/releases/download/" + betaTag + "/" + name
+	}
+	return "https://github.com/" + Repo + "/releases/latest/download/" + name
 }
+
+// betaTag is the rolling prerelease with the test app "DavyFlix Beta".
+const betaTag = "beta"
 
 // Asset is one downloadable APK.
 type Asset struct {
@@ -81,6 +88,9 @@ const (
 type Resolver struct {
 	Client  *http.Client
 	APIBase string
+	// Beta offers the test app "DavyFlix Beta" instead of the normal app. The
+	// test server sets it at startup.
+	Beta bool
 
 	mu        sync.Mutex
 	release   *Release
@@ -121,6 +131,7 @@ func (r *Resolver) Latest(ctx context.Context) (*Release, error) {
 
 type githubRelease struct {
 	TagName     string    `json:"tag_name"`
+	Name        string    `json:"name"`
 	HTMLURL     string    `json:"html_url"`
 	PublishedAt time.Time `json:"published_at"`
 	Draft       bool      `json:"draft"`
@@ -143,7 +154,11 @@ func (r *Resolver) fetch(ctx context.Context) (*Release, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+Repo+"/releases/latest", nil)
+	path := "/releases/latest"
+	if r.Beta {
+		path = "/releases/tags/" + betaTag
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/repos/"+Repo+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +187,10 @@ func parseRelease(gh githubRelease) *Release {
 		Version:     strings.TrimPrefix(gh.TagName, "v"),
 		PublishedAt: gh.PublishedAt,
 		PageURL:     gh.HTMLURL,
+	}
+	if gh.TagName == betaTag {
+		// The beta tag never changes; the title names the build ("DavyFlix Beta 1.0.205-beta").
+		out.Version = strings.TrimPrefix(gh.Name, "DavyFlix Beta ")
 	}
 	for _, kind := range []Kind{KindPhone, KindTV} {
 		best, bestRank := (*Asset)(nil), 0
@@ -215,7 +234,7 @@ func (r *Resolver) DownloadURL(ctx context.Context, kind Kind) string {
 			return asset.URL
 		}
 	}
-	return fallbackURL(kind)
+	return r.fallbackURL(kind)
 }
 
 // RedirectHandler sends the visitor to the newest APK of kind. A plain 302

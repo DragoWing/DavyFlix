@@ -74,6 +74,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
+	"github.com/Silo-Server/silo-server/internal/davyflixapps"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/davyflixpresence"
@@ -904,6 +905,8 @@ func main() {
 	// or runs background work on it (davyflix_test_server.go).
 	testServer := davyflixTestServer()
 	quietSandbox = quietSandbox || testServer
+	davyflixapps.Default.Beta = testServer
+	server.DavyFlixBetaLogo = testServer
 	stopDebugListener, err := startBootstrapDebugListener(serving)
 	if err != nil {
 		log.Fatalf("local profiling configuration: %v", err)
@@ -1029,10 +1032,7 @@ func main() {
 	// ciphertext; secondary nodes read whatever the primary encrypted.
 	isPrimaryNode = bc.Mode == "integrated" || bc.Mode == "api" || bc.Mode == ""
 	if testServer {
-		if err := checkDavyFlixTestSchema(ctx, pool); err != nil {
-			log.Fatalf("davyflix test server: %v", err)
-		}
-		slog.Info("davyflix test server: sharing the live database without migrations or background work")
+		requireDavyFlixTestSchema(ctx, pool)
 	} else if isPrimaryNode {
 		if migErr := database.MigrateAtStartup(ctx, pool, migrations.FS, "sql", startupMigrations); migErr != nil {
 			log.Fatalf("failed to run migrations: %v", migErr)

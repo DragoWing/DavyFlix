@@ -603,9 +603,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   in `main.go` krijgt dezelfde `!testServer`-voorwaarde.
 - Een build met migraties die de gewone server nog niet heeft, weigert te starten. Zo'n wijziging is hier dus niet vooraf te
   testen: breng de migratie eerst apart (alleen toevoegend) naar `main`, daarna de rest via `dev`.
-- Toegang: beheerders, en accounts met "Tester" aan (Admin → Users → account → Access; `access.davyflix_test_user_ids`).
+- Toegang: beheerders, en accounts met "Beta Tester" aan (Admin → Users → account → Access; `access.davyflix_test_user_ids`).
   Controle bij het inloggen en bij elk verzoek (`internal/auth/davyflix_test_access.go`). De gewone server controleert niets.
   Geen toegangsgroep: een account zit in één groep en zou zijn bibliotheken en limieten verliezen.
 - De online-status gaat via Redis (`davyflix:presence`) naar beide servers (`shareDavyFlixPresence`).
-- De Android-apps verbinden met het vaste adres, dus testen kan alleen in de browser.
+- Apps: de gewone Android-app van een account met "Beta Tester" aan wordt vanzelf de beta en gaat naar de testserver
+  (`GET /api/v2/davyflix/beta`, `internal/apiv2/davyflix_beta.go`; zie "Beta voor testers" in CLAUDE.md van
+  DragoWing/DavyFlix-Android). Een beheerder zet het voor zijn eigen apps ook zo aan. Op de testserver wijzen `/app`, `/tv` en de
+  downloadpagina naar de beta-APK's (`davyflixapps.Default.Beta`), zonder de Downloader-code van de gewone app.
+- De testserver toont overal logo's met BETA: `web/public/beta/` onder de gewone bestandsnamen
+  (`internal/server/davyflix_beta_logo.go`). Nieuw logo: maak die ook opnieuw.
 - `scripts/check-fork-invariants.sh` (check 30) bewaakt de bedrading na een sync.

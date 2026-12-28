@@ -263,6 +263,7 @@ var householdGateExemptOperations = map[string]string{
 	// DavyFlix fork: presence heartbeats also come from the profile picker.
 	"reportDavyFlixPresence":           exemptProfiles,
 	"leaveDavyFlixPresence":            exemptProfiles,
+	"getDavyFlixBeta":                  exemptProfiles,
 	"createPersonalAPIKey":             exemptAccount,
 	"getAdminEpisodeOrder":             exemptAdminCuration,
 	"setAdminEpisodeOrder":             exemptAdminCuration,
