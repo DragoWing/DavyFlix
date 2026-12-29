@@ -317,6 +317,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   seizoenen tegelijk toe, dus daar stonden ook gestopte series tussen. `lookback_days` wordt nog aanvaard maar doet niets.
 - De uitleg bij de rij komt uit `web/src/i18n/davyflixRequestWording.ts`. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit.
 
+## Nieuwe afleveringen eerst (DavyFlix-afwijking)
+
+- Met "Show new episodes first" (`ui.next_up_new_releases_first`) telt een virtuele aflevering als nieuw vanaf haar uitzenddatum
+  (`internal/catalog/davyflix_nextup_release.go`, haak in `buildListNextUpQuery`). Upstream neemt het moment waarop de aflevering in
+  de bibliotheek kwam; een sync voegt oude series in één keer toe, waardoor die boven een net uitgezonden aflevering stonden.
+- `scripts/check-fork-invariants.sh` (check 35) en `TestDavyFlixNextUpNewEpisodesFollowAirDateDB` bewaken dit na een sync.
+
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 
 - Een virtuele serie koppelt al haar afleveringen aan de bibliotheek, ook die nog niet zijn uitgezonden;
@@ -456,7 +463,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   ondertitel, of de beschrijving van de aflevering.
 - Engelse PGS-beeldondertitels leest Tesseract (`tesseract-ocr` in `Dockerfile` en `Dockerfile.dev`).
 - De Android-apps hebben het nog niet; Silo zelf ook alleen op de website.
-- `scripts/check-fork-invariants.sh` (check 35) bewaakt dit na een sync.
+- `scripts/check-fork-invariants.sh` (check 36) bewaakt dit na een sync.
 
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
 

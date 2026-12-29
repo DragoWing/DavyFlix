@@ -509,7 +509,15 @@ else
   reject "admin default for playback.buffering_quality_mode missing (web/src/davyflix/buffering)"
 fi
 
-# 35. Watch Companion reads virtual streams through the relay and identifies
+# 35. "Show new episodes first" goes by air date for virtual episodes, not by when
+# a sync added their files.
+if grep -q 'nextUpReleaseLateral+davyflixNextUpReleaseLateral' internal/catalog/nextup_repo.go; then
+  pass "new episodes first follows the air date of virtual episodes"
+else
+  reject "virtual next-up episodes must rank by air date (internal/catalog/davyflix_nextup_release.go)"
+fi
+
+# 36. Watch Companion reads virtual streams through the relay and identifies
 # them by release. Upstream opens a local path and compares the hash, size and
 # duration the playback probe rewrites, so every AIOStreams title would fail.
 if grep -q 'Virtual:    virtual,' internal/api/router.go \
