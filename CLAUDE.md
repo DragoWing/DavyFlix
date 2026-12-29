@@ -683,4 +683,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   downloadpagina naar de beta-APK's (`davyflixapps.Default.Beta`), zonder de Downloader-code van de gewone app.
 - De testserver toont overal logo's met BETA: `web/public/beta/` onder de gewone bestandsnamen
   (`internal/server/davyflix_beta_logo.go`). Nieuw logo: maak die ook opnieuw.
+- Tijdens een herstart geeft de proxy 404 op `/assets/`; Cloudflare bewaart die 3 minuten en laat de browser hem 4 uur bewaren
+  ("Something went wrong", ook na verversen). De web-UI haalt zulke bestanden daarom opnieuw op buiten de browsercache om en
+  herlaadt (`replaceKeptErrors` in `reloadOnPreloadError.ts`); een eigen 404 op `/assets/` is `no-store` (`frontend.go`).
 - `scripts/check-fork-invariants.sh` (check 30) bewaakt de bedrading na een sync.
