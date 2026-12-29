@@ -296,6 +296,7 @@ func NewVirtualDefaultProbeTarget(versions VirtualProbeVersionLister, files File
 				return nil, nil
 			}
 		}
+		selected = davyflixListedVersion(ctx, list, selected) // DavyFlix
 		row, err := files.GetByID(ctx, selected)
 		if err != nil || row == nil {
 			return nil, err

@@ -48,6 +48,7 @@ import (
 // (*handlers.PlaybackHandler).
 type DavyFlixPrepareService interface {
 	DavyFlixDefaultVersionProbed(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) (probed, virtual bool)
+	DavyFlixPreparedFile(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) int
 	DavyFlixProbeStoredVersion(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) bool
 	DavyFlixProbeDefaultVersion(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) bool
 	DavyFlixOpenDefaultLink(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) error
@@ -322,15 +323,17 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 	if job.opened {
 		ctx = handlers.DavyFlixOpenedTitle(ctx)
 	}
-	davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareStarted, fileID)
+	davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareStarted, 0)
 	outcome := reg.prepareVersion(ctx, job, viewer.ProfileID, contentID, fileID, viewer.Access)
 	switch outcome {
 	case davyflixPrepareLink, davyflixPrepareProbed:
-		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareReady, fileID)
+		prepared := viewer.Access
+		prepared.SelectedFileID = fileID
+		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareReady, reg.deps.DavyFlixPrepare.DavyFlixPreparedFile(ctx, contentID, prepared))
 	case davyflixPrepareFailed:
-		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareFailed, fileID)
+		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareFailed, 0)
 	case davyflixPrepareNoBudget:
-		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareNoBudget, fileID)
+		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareNoBudget, 0)
 	}
 	switch outcome {
 	case "":
@@ -394,7 +397,7 @@ func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob,
 	stored := func() bool { return false }
 	if job.opened {
 		picked, _ := version()
-		stored = reg.prepareStoredVersion(ctx, contentID, fileID, picked)
+		stored = reg.prepareStoredVersion(ctx, contentID, picked)
 	}
 	key := preplayDiscoveryMemoKey(ctx, contentID, filter)
 	if !reg.preplayDiscoveryRecentlyRan(key, preplayDiscoveryCatalogRepeatWindow) {
@@ -437,7 +440,7 @@ func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob,
 // listing. When the new listing names the same one, the preparation joins this
 // check; ctx ends it when that settled on another. The returned func waits for
 // the result.
-func (reg *Registry) prepareStoredVersion(ctx context.Context, contentID string, fileID int, filter catalogpkg.AccessFilter) func() bool {
+func (reg *Registry) prepareStoredVersion(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) func() bool {
 	result := make(chan bool, 1)
 	go func() {
 		ready := false
@@ -450,7 +453,7 @@ func (reg *Registry) prepareStoredVersion(ctx context.Context, contentID string,
 		}()
 		svc := reg.deps.DavyFlixPrepare
 		if svc.DavyFlixProbeStoredVersion(ctx, contentID, filter) {
-			davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareChecked, fileID)
+			davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareChecked, 0)
 			ready = svc.DavyFlixOpenDefaultLink(ctx, contentID, filter) == nil
 		}
 	}()

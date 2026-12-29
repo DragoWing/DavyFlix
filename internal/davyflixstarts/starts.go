@@ -176,7 +176,7 @@ const (
 type PrepareStep struct {
 	Stage PrepareStage
 	At    time.Time
-	// FileID is the version it is about; 0 for the default one.
+	// FileID is the version it is about; 0 when that is not told.
 	FileID int
 }
 

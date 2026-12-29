@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -235,11 +237,50 @@ func (h *PlaybackHandler) davyflixDefaultRow(ctx context.Context, contentID stri
 	if h == nil || h.DefaultProbeTarget == nil || contentID == "" {
 		return nil
 	}
+	ctx = context.WithValue(ctx, davyflixListedVersionKey{}, true)
 	row, err := h.DefaultProbeTarget.DefaultVirtualProbeTarget(ctx, contentID, filter)
 	if err != nil || row == nil || !isVirtualPlaybackFile(row) {
 		return nil
 	}
 	return row
+}
+
+type davyflixListedVersionKey struct{}
+
+// davyflixListedVersion returns the listed release that selected stands for. A
+// title whose streams were never searched only has placeholders, one per
+// quality, and a client that opened it then keeps naming the placeholder after
+// the search. It holds no stream to check; a start plays the first release
+// listed under it. Only the preparation asks for this.
+func davyflixListedVersion(ctx context.Context, versions []catalog.FileVersion, selected int) int {
+	if ctx.Value(davyflixListedVersionKey{}) == nil {
+		return selected
+	}
+	at := slices.IndexFunc(versions, func(v catalog.FileVersion) bool { return v.FileID == selected })
+	if at < 0 || !strings.HasPrefix(versions[at].FilePath, "virtual:") || virtualResultCandidateID(versions[at].FilePath) != "" {
+		return selected
+	}
+	placeholder, first := virtualPlaybackNeutralKey(versions[at].FilePath), 0
+	for _, version := range versions {
+		if version.Failed || virtualResultCandidateID(version.FilePath) == "" {
+			continue
+		}
+		if virtualPlaybackNeutralKey(version.FilePath) == placeholder {
+			return version.FileID
+		}
+		if first == 0 {
+			first = version.FileID
+		}
+	}
+	return cmp.Or(first, selected)
+}
+
+// DavyFlixPreparedFile is the version that filter's title is prepared with, or 0.
+func (h *PlaybackHandler) DavyFlixPreparedFile(ctx context.Context, contentID string, filter catalog.AccessFilter) int {
+	if row := h.davyflixDefaultRow(ctx, contentID, filter); row != nil {
+		return row.ID
+	}
+	return 0
 }
 
 // davyflixRowReady mirrors the gate of the start's fast path: complete probe

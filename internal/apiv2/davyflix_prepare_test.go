@@ -95,6 +95,10 @@ func (f *fakePrepare) DavyFlixDefaultVersionProbed(_ context.Context, id string,
 	return f.probed[name], filter.SelectedFileID != goneVersion
 }
 
+func (f *fakePrepare) DavyFlixPreparedFile(_ context.Context, _ string, filter catalogpkg.AccessFilter) int {
+	return filter.SelectedFileID
+}
+
 func (f *fakePrepare) DavyFlixProbeStoredVersion(_ context.Context, id string, filter catalogpkg.AccessFilter) bool {
 	name := versionName(id, filter)
 	if f.stored[name] {

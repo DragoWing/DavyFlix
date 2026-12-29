@@ -250,6 +250,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   aflevering. Een titel die al gecontroleerd is, krijgt alleen zijn link opnieuw (1 byte via de relay).
 - Bij een geopende titel controleert de server de al bekende versie meteen, naast de zoekopdracht (`prepareStoredVersion`). Eerst zoeken
   en dan pas controleren duurde langer dan iemand op de pagina wacht. "Starttijd per titel" toont hoe ver het klaarzetten was.
+- Een titel die nog nooit is opgezocht heeft alleen lege plekken per kwaliteit (`virtual://…` zonder `result=`), en de app blijft die na de
+  zoekopdracht melden. Het klaarzetten neemt dan de eerste gevonden stream van die plek (`davyflixListedVersion`); anders controleerde het niets.
 - Klaargezet wordt de versie die Afspelen echt opent: die de client meldt (`file_id` in de presence-melding van een
   geopende titel), anders de laatst gespeelde, anders de standaardversie.
 - De relay leest daarna ook wat een start als eerste nodig heeft en bewaart het 25 minuten in het geheugen: de eerste 4 MB (vult de kop van
