@@ -575,7 +575,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `davyflix_presets.go` en in `web/src/davyflix/avatars/presets.ts`. Teken eigen figuren per genre, nooit een kopie van een bestaand film- of seriepersonage.
 - `GET /api/v2/profiles/avatar-catalog` en `farm_avatars_supported` in de profielenlijst zetten de kiezer in de apps aan (zelfde
   vorm als Silo's boerderij-avatars).
-- Elk profiel kiest of uploadt zijn eigen avatar: website Instellingen → Interface (`web/src/davyflix/avatars/AvatarPicker.tsx`),
+- Elk profiel kiest of uploadt zijn eigen avatar: website "Avatar kiezen" in het profielmenu, dat Instellingen → Navigatie en kaarten opent (`web/src/davyflix/avatars/AvatarPicker.tsx`, bovenaan),
   apps "Avatar kiezen". De profieleditor blijft van het hoofdprofiel.
 - Personage als avatar (website, `ScenePicker.tsx` en `CropDialog.tsx`): kies een populaire of gezochte titel, een beeld dat de server
   al heeft (poster, achtergrond, seizoen, aflevering) en zoom in op het gezicht. De uitsnede gaat als gewone upload naar de server,

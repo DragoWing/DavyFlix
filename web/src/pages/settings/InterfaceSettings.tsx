@@ -100,6 +100,8 @@ export default function InterfaceSettings() {
         title={t("web.settings.interface.title")}
         subtitle={t("web.settings.interface.subtitle")}
       />
+      {/* DavyFlix: first, or it hides under the poster preview on a phone. */}
+      <AvatarPicker />
       {/* The preview sits beside the poster controls once there is room, and
           stays in view while they scroll; at large poster sizes it can be
           taller than the window, so it scrolls on its own. On narrow screens
@@ -111,8 +113,7 @@ export default function InterfaceSettings() {
           </div>
         </aside>
         <div className="min-w-0">
-          {/* DavyFlix: avatar and theme pickers. */}
-          <AvatarPicker />
+          {/* DavyFlix: theme picker. */}
           <ThemePicker />
           <PosterSettings />
           <CardOverlaySettings onShortcutsPicked={flashShortcuts} />

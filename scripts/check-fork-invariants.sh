@@ -494,6 +494,7 @@ if [ "$(grep -c 'profileavatar.WithDavyFlixDefaults(' internal/api/handlers/prof
   && grep -q 'profileavatar.WithDavyFlixDefaults(rows)' internal/api/handlers/admin_users_service.go \
   && grep -q 'profileavatar.IsDavyFlixPreset(id)' internal/api/handlers/profile_avatars.go \
   && grep -q 'registerDavyFlixAvatars(reg)' internal/apiv2/document.go \
+  && grep -q 'navigate(AVATAR_PAGE_ROUTE)' web/src/components/AppSidebar.tsx \
   && grep -q '<AvatarPicker />' web/src/pages/settings/InterfaceSettings.tsx; then
   pass "every profile has an avatar"
 else
