@@ -12703,6 +12703,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/profiles/avatar-catalog": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the built-in profile avatars (DavyFlix). */
+    get: operations["getProfileAvatarCatalog"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/profiles/household/sessions": {
     parameters: {
       query?: never;
@@ -15660,7 +15677,7 @@ export interface components {
     };
     AdminAccountProfile: {
       /**
-       * @description Avatar reference; empty when none
+       * @description Avatar reference. A profile that has not chosen or uploaded an avatar reports the built-in one it gets by default
        * @example preset:fox
        */
       avatar: string;
@@ -37949,7 +37966,7 @@ export interface components {
       /** @example false */
       auto_skip_recap: boolean;
       /**
-       * @description Avatar reference; empty when none
+       * @description Avatar reference. A profile that has not chosen or uploaded an avatar reports the built-in one it gets by default
        * @example preset:fox
        */
       avatar: string;
@@ -38046,6 +38063,16 @@ export interface components {
        */
       updated_at: string;
     };
+    ProfileAvatarCatalog: {
+      categories: components["schemas"]["ProfileAvatarCategory"][];
+    };
+    ProfileAvatarCategory: {
+      /** @example animals */
+      id: string;
+      /** @example Animals */
+      label: string;
+      presets: components["schemas"]["ProfileAvatarPreset"][];
+    };
     ProfileAvatarForm: {
       /**
        * Format: binary
@@ -38053,12 +38080,32 @@ export interface components {
        */
       avatar: string;
     };
+    ProfileAvatarPreset: {
+      /**
+       * @description Refer to it as preset:<id> in a profile's avatar
+       * @example farm-davyflix-fox
+       */
+      id: string;
+      /** @example Fox */
+      label: string;
+      /**
+       * Format: uri-reference
+       * @description Public path of the picture, or the absolute DiceBear URL of a generated one
+       * @example /profile-avatars/farm-davyflix-fox.png
+       */
+      url: string;
+    };
     ProfileCollection: {
       /**
        * @description Whether this server accepts avatar uploads (an avatar store is configured)
        * @example true
        */
       avatar_upload_enabled: boolean;
+      /**
+       * @description Whether getProfileAvatarCatalog lists built-in avatars
+       * @example true
+       */
+      farm_avatars_supported: boolean;
       /** @description The page's items; empty, never null */
       items: components["schemas"]["Profile"][];
       /**
@@ -38394,7 +38441,7 @@ export interface components {
       /** @example false */
       auto_skip_recap?: boolean;
       /**
-       * @description Preset avatar reference; null removes the avatar
+       * @description Preset avatar reference; null brings the default built-in avatar back
        * @example preset:fox
        */
       avatar?: string | null;
@@ -155712,6 +155759,115 @@ export interface operations {
       };
       /** @description Unsupported Media Type */
       415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getProfileAvatarCatalog: {
+    parameters: {
+      query?: {
+        /** @description Language of the labels as a BCP 47 tag: Dutch for nl, English otherwise */
+        locale?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileAvatarCatalog"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
         headers: {
           [name: string]: unknown;
         };

@@ -95,7 +95,13 @@ func TestOtherConnectionsCountsOnlyOtherClientsDB(t *testing.T) {
 	if n := count(another); n != 1 {
 		t.Fatalf("another restore counting that connection: count = %d, want 1", n)
 	}
-	if n := count(ordinary); n != 1 {
+	// This role cannot tell an autovacuum worker from a client, so one that is
+	// on the database just now counts too, until it has finished.
+	n := count(ordinary)
+	for deadline := time.Now().Add(30 * time.Second); n > 1 && time.Now().Before(deadline); n = count(ordinary) {
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // an autovacuum worker signals nothing but its pg_stat_activity row going away
+	}
+	if n != 1 {
 		t.Fatalf("a role that may not inspect that session: count = %d, want 1", n)
 	}
 	client(dsn)

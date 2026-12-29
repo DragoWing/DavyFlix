@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -68,6 +69,9 @@ func normalizePresetAvatarReference(raw string) (string, error) {
 
 func isKnownPresetAvatarID(id string) bool {
 	if _, ok := legacyProfileAvatarIDs[id]; ok {
+		return true
+	}
+	if profileavatar.IsDavyFlixPreset(id) { // DavyFlix
 		return true
 	}
 	_, _, ok := parseDiceBearPresetID(id)
@@ -125,6 +129,9 @@ func resolveProfileAvatar(ctx context.Context, store profileAvatarStore, ttl tim
 func bundledProfileAvatarURL(id string) string {
 	if style, seed, ok := parseDiceBearPresetID(id); ok {
 		return diceBearAvatarURL(style, seed)
+	}
+	if profileavatar.IsDavyFlixPreset(id) { // DavyFlix
+		return profileavatar.DavyFlixPresetURL(id)
 	}
 	return "/profile-avatars/" + id + ".svg"
 }

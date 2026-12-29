@@ -480,7 +480,7 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 		profileToken[id] = true
 	}
 	// DavyFlix fork: live online and browsing status.
-	for _, id := range []string{"getDavyFlixBeta", "reportDavyFlixPresence", "leaveDavyFlixPresence", "listAdminDavyFlixPresence", "listAdminDavyFlixStarts",
+	for _, id := range []string{"getDavyFlixBeta", "getProfileAvatarCatalog", "reportDavyFlixPresence", "leaveDavyFlixPresence", "listAdminDavyFlixPresence", "listAdminDavyFlixStarts",
 		// DavyFlix Control.
 		"syncRemotePlayback", "requestRemotePlayback", "respondRemotePlayback"} {
 		profileToken[id] = true
