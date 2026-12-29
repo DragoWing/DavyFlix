@@ -293,10 +293,19 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een film zonder bevestigde digitale release, of waarvan TMDB niet antwoordt, laat niet meer de hele lijst mislukken
   (`ErrMemberReleaseUnconfirmed` in `library_collection_service.go`): stond hij al in de collectie dan blijft hij, anders
   wordt hij overgeslagen, met een waarschuwing. Kan TMDB voor geen enkele titel antwoorden, dan mislukt de sync wel.
+- Afleveringen opslaan (`internal/catalog/davyflix_episode_materialize.go`): een re-sync schrijft alleen afleveringen die anders
+  zijn, en PostgreSQL maakt het queryplan van de catalogustrigger één keer per serie in plaats van per aflevering. Zonder dat haalde
+  Popular TV Shows de limiet van 15 minuten niet en begon elke poging opnieuw.
 - "Sync now" loopt los van het verzoek (`internal/api/handlers/davyflix_collection_sync.go`): een lijst met lange series duurt
   langer dan een proxy wacht (Cloudflare: 120 s), en de afgebroken verbinding brak ook de sync af. Na 50 s antwoordt de server
   met status `running` en loopt de sync door (hooguit 15 minuten, 3 tegelijk). Een fout staat in Admin → Logs.
 - `scripts/check-fork-invariants.sh` (check 31 en 32) en `TestDavyFlixSeriesCollectionSyncFitsLockTableDB` bewaken dit na een sync.
+
+## Rij Returning Shows (DavyFlix-afwijking)
+
+- Een nieuw seizoen telt vanaf de uitzenddatum (`COALESCE(air_date, created_at)` in `fetchReturningShows`,
+  `internal/sections/fetcher.go`). Een virtuele bibliotheek voegt alle seizoenen tegelijk toe, dus op `created_at` stond ook een
+  serie die al jaren gestopt is in de rij. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit na een sync.
 
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 

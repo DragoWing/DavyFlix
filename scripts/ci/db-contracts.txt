@@ -1960,6 +1960,7 @@
 
 # DavyFlix: a collection sync fits PostgreSQL's lock table and survives one
 # movie without a confirmed home release.
+./internal/catalog TestDavyFlixResyncWritesOnlyChangedEpisodesDB
 ./internal/catalog TestDavyFlixSeriesCollectionSyncFitsLockTableDB
 ./internal/catalog TestDavyFlixUnconfirmedMovieDoesNotFailCollectionDB
 
