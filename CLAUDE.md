@@ -271,6 +271,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   De laatste 1 MB komt tegelijk met het begin binnen. ffprobe leest via `DavyFlixCheckURL`: die krijgt het begin meteen uit het
   geheugen en wacht op het einde dat al onderweg is, in plaats van beide opnieuw bij de provider te vragen. "Starttijd per titel"
   toont de delen van de controle (link, begin, sporen).
+- Sommige bronnen sturen voor het begin de hele film (HTTP 200) en geven verderop wel stukken. Het begin wordt dan bewaard zodra
+  het einde bewijst dat stukken werken; anders haalde elk volgend verzoek het opnieuw op.
 - Is er niets bewaard (server herstart, of ouder dan 25 minuten), dan leest de relay begin en index bij het eerste verzoek van de
   speler (`DavyFlixWarmOnFirstRead`); de volgende verzoeken komen uit het geheugen, ook een zonder Range
   (zo opent de Android-speler de film na `ParallelRange` nog eens). Een start doet er 4 tot 6 na elkaar, en elk

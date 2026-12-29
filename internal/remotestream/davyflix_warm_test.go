@@ -64,6 +64,8 @@ type davyflixCDN struct {
 	mu    sync.Mutex
 	asked []string
 	gone  bool
+	// wholeFromStart answers a range at the start with the whole film.
+	wholeFromStart bool
 }
 
 func (c *davyflixCDN) requests() []string {
@@ -104,6 +106,11 @@ func (c *davyflixCDN) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	end = min(end, len(c.film)-1)
 	w.Header().Set("Content-Type", "video/x-matroska")
+	if c.wholeFromStart && start == 0 {
+		w.Header().Set("Content-Length", strconv.Itoa(len(c.film)))
+		_, _ = w.Write(c.film)
+		return
+	}
 	w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(c.film)))
 	w.Header().Set("Content-Length", strconv.Itoa(end-start+1))
 	w.WriteHeader(http.StatusPartialContent)
@@ -237,8 +244,14 @@ func TestDavyFlixWarmStart(t *testing.T) {
 // A film nothing was prepared for is read once at the player's first requests;
 // the ones that follow are answered from memory.
 func TestDavyFlixWarmOnFirstRead(t *testing.T) {
+	t.Run("ranges", func(t *testing.T) { testDavyFlixWarmOnFirstRead(t, false) })
+	// Some providers send the whole film for its first bytes, yet serve ranges after that.
+	t.Run("whole film from the start", func(t *testing.T) { testDavyFlixWarmOnFirstRead(t, true) })
+}
+
+func testDavyFlixWarmOnFirstRead(t *testing.T, wholeFromStart bool) {
 	film, _ := davyflixFilm()
-	provider := &davyflixCDN{film: film}
+	provider := &davyflixCDN{film: film, wholeFromStart: wholeFromStart}
 	cdn := httptest.NewServer(provider)
 	defer cdn.Close()
 	relay := NewRelay()
