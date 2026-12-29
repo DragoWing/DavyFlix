@@ -383,6 +383,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Of een play Completed is, volgt uit het verste punt dat door kijken bereikt is (`WatchTime.FurthestPosition`), niet alleen
   uit de laatste positie: een film die uit was en daarna opnieuw begon of terugspoelde blijft Completed
   (`internal/api/handlers/davyflix_history_outcome.go`). Doorspoelen naar het einde telt daarbij niet als kijken.
+  Migratie `20261229112012` zette oude Partial-rijen met minstens 95% gemeten kijktijd eenmalig op Completed.
 - De afspeelmethode van een samengevoegde rij is die van de langste kijksessie (`longerStretch` in `playback_admin_store.go`),
   zodat een afgebroken transcode van een minuut niet het label van een hele film bepaalt.
 - De pagina Playback History toont lopende sessies bovenaan, met "Speelt nu" of "Gepauzeerd" (`web/src/davyflix/history/`). Ze staan
