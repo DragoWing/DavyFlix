@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -178,18 +179,51 @@ type PrepareStep struct {
 	At    time.Time
 	// FileID is the version it is about; 0 when that is not told.
 	FileID int
+	// Reason is why it failed, as the server's log names it.
+	Reason string
+}
+
+type notPreparedKey struct{}
+
+// WithNotPrepared returns a context that keeps the reason a preparation gives
+// for not checking a version, and the func that reads the last one.
+func WithNotPrepared(ctx context.Context) (context.Context, func() string) {
+	reason := new(atomic.Pointer[string])
+	return context.WithValue(ctx, notPreparedKey{}, reason), func() string {
+		if last := reason.Load(); last != nil {
+			return *last
+		}
+		return ""
+	}
+}
+
+// NotPrepared notes why a version was not checked.
+func NotPrepared(ctx context.Context, reason string) {
+	if kept, ok := ctx.Value(notPreparedKey{}).(*atomic.Pointer[string]); ok {
+		kept.Store(&reason)
+	}
+}
+
+// PreparationFailed notes that preparing a title failed, and why.
+func (s *Store) PreparationFailed(contentID, reason string) {
+	s.prepared(contentID, PrepareStep{Stage: PrepareFailed, Reason: reason})
 }
 
 // Preparing notes a stage of preparing a title. A heartbeat repeats the same
 // request; only the first one counts.
 func (s *Store) Preparing(contentID string, stage PrepareStage, fileID int) {
+	s.prepared(contentID, PrepareStep{Stage: stage, FileID: fileID})
+}
+
+func (s *Store) prepared(contentID string, reached PrepareStep) {
 	now := time.Now()
+	reached.At = now
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	steps := s.preparing[contentID]
-	if stage == PrepareAsked {
+	if reached.Stage == PrepareAsked {
 		for _, step := range steps {
-			if step.Stage == stage && step.FileID == fileID && now.Sub(step.At) < prepareKeep {
+			if step.Stage == reached.Stage && step.FileID == reached.FileID && now.Sub(step.At) < prepareKeep {
 				return
 			}
 		}
@@ -205,7 +239,7 @@ func (s *Store) Preparing(contentID string, stage PrepareStage, fileID int) {
 			clear(s.preparing)
 		}
 	}
-	steps = append(steps, PrepareStep{Stage: stage, At: now, FileID: fileID})
+	steps = append(steps, reached)
 	s.preparing[contentID] = slices.Clone(steps[max(0, len(steps)-prepareSteps):])
 }
 

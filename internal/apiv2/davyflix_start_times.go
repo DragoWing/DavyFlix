@@ -47,6 +47,7 @@ type AdminDavyFlixPrepareStep struct {
 	Stage        string `json:"stage" enum:"asked,started,listed,checked,ready,failed,no_budget" doc:"checked: the version known before the new listing was checked"`
 	BeforeMS     int64  `json:"before_ms" doc:"How long before Play this stage was reached"`
 	OtherVersion bool   `json:"other_version" doc:"It was about another version than the one that was played"`
+	Reason       string `json:"reason,omitempty" doc:"Why it failed, as the server's log names it"`
 }
 
 // AdminDavyFlixVersionSearch is the search for a version the device plays as it is.
@@ -142,6 +143,7 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 			item.Preparation = append(item.Preparation, AdminDavyFlixPrepareStep{
 				Stage: string(step.Stage), BeforeMS: s.At.Add(-s.Server).Sub(step.At).Milliseconds(),
 				OtherVersion: step.FileID != 0 && s.FileID != 0 && step.FileID != s.FileID,
+				Reason:       step.Reason,
 			})
 		}
 		if s.FirstFrame > 0 {

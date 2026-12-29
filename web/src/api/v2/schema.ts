@@ -18427,6 +18427,8 @@ export interface components {
       before_ms: number;
       /** @description It was about another version than the one that was played */
       other_version: boolean;
+      /** @description Why it failed, as the server's log names it */
+      reason?: string;
       /**
        * @description checked: the version known before the new listing was checked
        * @enum {string}

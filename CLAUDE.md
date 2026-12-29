@@ -252,6 +252,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   en dan pas controleren duurde langer dan iemand op de pagina wacht. "Starttijd per titel" toont hoe ver het klaarzetten was.
 - Een titel die nog nooit is opgezocht heeft alleen lege plekken per kwaliteit (`virtual://…` zonder `result=`), en de app blijft die na de
   zoekopdracht melden. Het klaarzetten neemt dan de eerste gevonden stream van die plek (`davyflixListedVersion`); anders controleerde het niets.
+- AIOStreams kan streams alleen naar hun kwaliteit noemen ("1080p"). Zo'n naam zonder jaar of aflevering is geen identiteit
+  (`davyflixNamesRelease`, `internal/virtuallibrary/releasestate/davyflix_release_name.go`): anders telt elke film van ongeveer dezelfde
+  grootte als dezelfde release, en slaat het klaarzetten hem over omdat "hij al gecontroleerd is". Het klaarzetten controleert ook een
+  release die al bekend is, als zijn rij nog geen sporen heeft. "Starttijd per titel" toont bij "mislukt" de reden.
 - Klaargezet wordt de versie die Afspelen echt opent: die de client meldt (`file_id` in de presence-melding van een
   geopende titel), anders de laatst gespeelde, anders de standaardversie.
 - De relay leest daarna ook wat een start als eerste nodig heeft en bewaart het 25 minuten in het geheugen: de eerste 4 MB (vult de kop van

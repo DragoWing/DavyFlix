@@ -69,13 +69,26 @@ const PREPARE: Record<Start["preparation"][number]["stage"], string> = {
   no_budget: "overgeslagen, te veel zoekopdrachten",
 };
 
+/** Why preparing failed; a reason without a name here shows its own. */
+const NOT_PREPARED: Record<string, string> = {
+  listing_failed: "geen antwoord op de zoekopdracht",
+  probe_failed: "stream niet te lezen",
+  probe_incomplete: "stream niet helemaal te lezen",
+  recently_failed: "stream lukte net ook niet",
+  gate_busy: "te druk met andere streams",
+  no_exact_candidate: "geen stream gevonden",
+  no_default_version: "geen versie gevonden",
+  budget_expired: "duurde te lang",
+};
+
 /** How far the server got with this title before the viewer pressed Play. */
 function preparation(start: Start): string {
   if (start.preparation.length === 0) return "niet gebeurd";
   return start.preparation
     .map((step) => {
       const other = step.other_version ? " (andere versie)" : "";
-      return `${PREPARE[step.stage]}${other} ${seconds(step.before_ms)}`;
+      const why = step.reason ? ` (${NOT_PREPARED[step.reason] ?? step.reason})` : "";
+      return `${PREPARE[step.stage]}${other}${why} ${seconds(step.before_ms)}`;
     })
     .join(", ");
 }

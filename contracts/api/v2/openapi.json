@@ -8450,6 +8450,10 @@
             "description": "It was about another version than the one that was played",
             "type": "boolean"
           },
+          "reason": {
+            "description": "Why it failed, as the server's log names it",
+            "type": "string"
+          },
           "stage": {
             "description": "checked: the version known before the new listing was checked",
             "enum": [

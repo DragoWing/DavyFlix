@@ -324,6 +324,7 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 		ctx = handlers.DavyFlixOpenedTitle(ctx)
 	}
 	davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareStarted, 0)
+	ctx, whyNot := davyflixstarts.WithNotPrepared(ctx)
 	outcome := reg.prepareVersion(ctx, job, viewer.ProfileID, contentID, fileID, viewer.Access)
 	switch outcome {
 	case davyflixPrepareLink, davyflixPrepareProbed:
@@ -331,7 +332,7 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 		prepared.SelectedFileID = fileID
 		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareReady, reg.deps.DavyFlixPrepare.DavyFlixPreparedFile(ctx, contentID, prepared))
 	case davyflixPrepareFailed:
-		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareFailed, 0)
+		davyflixstarts.Default.PreparationFailed(contentID, whyNot())
 	case davyflixPrepareNoBudget:
 		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareNoBudget, 0)
 	}
@@ -344,7 +345,7 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 		reg.davyflixPreparer.retrySoon(job.key, targetKey)
 	}
 	slog.InfoContext(ctx, "davyflix: title prepared before playback", "component", "apiv2", "item_id", contentID,
-		"outcome", outcome, "next_episode", job.next, "duration_ms", time.Since(started).Milliseconds())
+		"outcome", outcome, "reason", whyNot(), "next_episode", job.next, "duration_ms", time.Since(started).Milliseconds())
 }
 
 const (
@@ -414,6 +415,7 @@ func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob,
 			if stored() {
 				return davyflixPrepareProbed
 			}
+			davyflixstarts.NotPrepared(ctx, "listing_failed")
 			return davyflixPrepareFailed
 		}
 		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareListed, 0)

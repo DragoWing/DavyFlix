@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/virtuallibrary/resolver"
@@ -189,6 +190,9 @@ func logVirtualProbeChainSkip(ctx context.Context, level slog.Level, trigger, co
 		args = append(args, "detail", detail)
 	}
 	args = append(args, attrs...)
+	if trigger == davyflixPrepareTrigger { // DavyFlix: Admin shows it
+		davyflixstarts.NotPrepared(ctx, reason)
+	}
 	slog.Log(ctx, level, "virtual pre-play probe chain skipped", args...)
 }
 
@@ -861,7 +865,10 @@ func (h *PlaybackHandler) runFileProbeChain(ctx context.Context, contentID strin
 			virtualProbeChainReasonAlreadyProbed, "", virtualEvidenceLogKeyFileID, row.ID)
 		return "", false
 	}
-	if h.virtualReleaseCompleted(ctx, row.FilePath, row.VirtualOwnerInstallationID) {
+	// DavyFlix: a completed release still lacks its tracks when a new listing
+	// replaced its row, and then the start has to check it. The preparation does
+	// that beforehand.
+	if trigger != davyflixPrepareTrigger && h.virtualReleaseCompleted(ctx, row.FilePath, row.VirtualOwnerInstallationID) {
 		logVirtualProbeChainSkip(ctx, slog.LevelDebug, trigger, contentID,
 			"provider_completed", "", virtualEvidenceLogKeyFileID, row.ID)
 		return "", false
