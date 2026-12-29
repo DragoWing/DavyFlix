@@ -3130,6 +3130,10 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 		fingerprint = deviceCaps.Fingerprint()
 	}
 	stickyKey := bestResultCacheKey(file.ContentID, virtualPlaybackNeutralKey(file.FilePath), file.VirtualOwnerInstallationID, fingerprint)
+	onlyThisVersion := davyflixOnlyThisVersion(r.Context()) // DavyFlix (davyflix_direct_version.go)
+	if onlyThisVersion {
+		stickyKey = ""
+	}
 	pinnedURI := h.peekVirtualSticky(stickyKey)
 	// The durable-resume gate below reads the provider's release verdict, and
 	// those native statuses are not persisted with the provider snapshot. Force
@@ -3468,6 +3472,9 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	if len(candidates) > maxAttempts {
 		candidates = candidates[:maxAttempts]
 	}
+	if onlyThisVersion && len(candidates) > 1 {
+		candidates = candidates[:1] // DavyFlix
+	}
 	trace.candidates = len(candidates)
 	// The attempt loop, its probes, its retries and the stale-source fallback
 	// run on the same cold-path deadline. Reusing coldCtx directly means they
@@ -3622,7 +3629,7 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 		// resolve+probe at the bottom of this closure to fill the row in.
 		durableResumeFastPath := deferProbe && !forceRelist && persistedResumeURI != "" && !noResult &&
 			len(excludedCandidateIDs) == 0 && (allowFailed || !virtualCandidateVerdictActive(file.FailedAt, time.Now())) &&
-			cand.URI == persistedResumeURI
+			cand.URI == persistedResumeURI && !h.davyflixMustProbe(file) // DavyFlix
 		if durableResumeFastPath {
 			if !virtualFastPathPlannerVideoCompleteV3(file) {
 				logVirtualFastPathSkippedV3(attemptCtx, "durable_resume", file, cand.URI)
@@ -3696,7 +3703,7 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 			cand.URI == fastPathEvidenceOwnerURI(file, persistedResultURI, pinnedURI) &&
 			(h.VirtualMediaDetailedResolver != nil || h.VirtualPlaybackResolver != nil) &&
 			(h.VirtualPlaybackSourceProber != nil || h.VirtualPlaybackSourceProberWithHeaders != nil) &&
-			virtualDeliveredWithinGrace(file)
+			virtualDeliveredWithinGrace(file) && !h.davyflixMustProbe(file) // DavyFlix
 		if optimisticFastPath {
 			if !virtualFastPathPlannerVideoCompleteV3(file) {
 				logVirtualFastPathSkippedV3(attemptCtx, "delivery_grace", file, cand.URI)
@@ -4040,7 +4047,7 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 		// row replacement, result-id rotation, and restart before deciding to
 		// probe again. This preserves verified audio/subtitle tracks.
 		h.applyVirtualReleaseEvidence(attemptCtx, &transient, cand)
-		probeAllowed := h.virtualCandidateProbeAffordable(attemptCtx, cand.URI, oid, i == 0 && !options.startPathProbe)
+		probeAllowed := h.virtualCandidateProbeAffordable(attemptCtx, cand.URI, oid, i == 0 && (!options.startPathProbe || onlyThisVersion)) // DavyFlix: onlyThisVersion
 		substituteNeedsVerification := false
 		if !probeAllowed && (options.startPathProbe || !sameVirtualReleaseIdentity(file.FilePath, cand.URI)) &&
 			!h.virtualReleaseSignalKnown(attemptCtx, cand.URI, oid) &&
@@ -4177,6 +4184,12 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 			// is persisted before the response. A deferred probe would leave the
 			// row suspect for the next start until the background write lands.
 			allowDefer = false
+		}
+		if h.DavyFlixProbeBeforeStart {
+			// DavyFlix: plan on the real tracks, not on a listing that looks
+			// complete (davyflix_probe_before_start.go).
+			allowDefer = false
+			skipProbe = skipProbe && !storedProbeMissing
 		}
 		if allowDefer {
 			// Deferral guard: the deferred probe only runs after transport
@@ -4418,6 +4431,7 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 		if dvProvenancePending && (deferProbe || options.startPathProbe) {
 			probeBudget = virtualDVProvenanceProbeBudget
 		}
+		probeBudget = h.davyflixStartProbeBudget(probeBudget, deferProbe || options.startPathProbe) // DavyFlix
 		probeCtx, probeCancel := context.WithTimeout(attemptCtx, probeBudget)
 		trace.probeRan = true
 		probeStart := time.Now()
@@ -4509,6 +4523,9 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 						h.probeVirtualSourceAndPersist(bgCtx, stickyKey, file, streamURL, probeBgFile, probeBgCand, resolvedIdentity.tiers(), expectedRuntimeMinutes, oid)
 					}()
 				}
+			}
+			if h.davyflixProbeStillRunning(probeErr, deferProbe || options.startPathProbe) {
+				return nil, fmt.Errorf("virtual stream %s is still being checked: %w", cand.URI, probeErr) // DavyFlix
 			}
 			slog.DebugContext(r.Context(), "virtual stream probe timed out or failed; using candidate metadata", "component", "api", "candidate_uri", cand.URI, "error", probeErr)
 			return declaredFallback()
@@ -4889,6 +4906,9 @@ func (h *PlaybackHandler) resolveVirtualPlaybackSource(r *http.Request, file *mo
 	}
 	if attemptErr == nil {
 		attemptErr = errors.New("virtual playback provider returned no usable stream")
+	}
+	if onlyThisVersion {
+		return resolvedVirtualPlaybackSource{}, attemptErr // DavyFlix
 	}
 	// When the primary resolution fails — commonly because a previously
 	// persisted "result=" candidate has rotated or expired at the provider —

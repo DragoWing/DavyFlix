@@ -5,9 +5,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A provider playback URL asks the debrid service for a link on every GET.
@@ -39,6 +42,7 @@ func TestDavyFlixRelayProviderRedirects(t *testing.T) {
 			relay.insecureClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 				if strings.Contains(request.URL.Path, "/debrid/playback/") {
 					providerHits.Add(1)
+					<-time.After(50 * time.Millisecond) // the debrid service makes a link
 					return &http.Response{
 						StatusCode: http.StatusTemporaryRedirect,
 						Header:     http.Header{"Location": []string{"http://192.168.1.60:8080" + tc.cdnPath}},
@@ -63,12 +67,16 @@ func TestDavyFlixRelayProviderRedirects(t *testing.T) {
 			}
 			defer release()
 			path := strings.TrimPrefix(relayURL, relay.baseURL)
+			// A player sends its first requests at the same time.
+			var player sync.WaitGroup
 			for i, byteRange := range []string{"bytes=0-9", "bytes=10-19", "bytes=20-29"} {
-				got := fetchRelay(t, relay, path, http.MethodGet, byteRange)
-				if got.status != tc.wantStatus {
-					t.Fatalf("request %d: status %d, want %d (body %q)", i, got.status, tc.wantStatus, got.body)
-				}
+				player.Go(func() {
+					if got := fetchRelay(t, relay, path, http.MethodGet, byteRange); got.status != tc.wantStatus {
+						t.Errorf("request %d: status %d, want %d (body %q)", i, got.status, tc.wantStatus, got.body)
+					}
+				})
 			}
+			player.Wait()
 			if hits := providerHits.Load(); hits != tc.wantProvider {
 				t.Fatalf("provider asked %d times, want %d", hits, tc.wantProvider)
 			}
@@ -142,5 +150,28 @@ func TestDavyFlixRelayForgetsBrokenRedirect(t *testing.T) {
 	}
 	if hits := providerHits.Load(); hits != 2 {
 		t.Fatalf("provider asked %d times, want 2 (once at start, once after the link broke)", hits)
+	}
+}
+
+// A player closes its connection at every seek. That says nothing about the
+// download link, so the next request must not ask the provider for a new one.
+func TestDavyFlixRelayKeepsRedirectWhenPlayerHangsUp(t *testing.T) {
+	const source = "http://192.168.1.50:3000/playback/movie.mkv"
+	relay := NewRelay()
+	relay.insecureClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return nil, request.Context().Err()
+	})}
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	relay.redirects.put(source, "http://192.168.1.60:8080/dl/movie.mkv", time.Now())
+	hungUp, hangUp := context.WithCancel(context.Background())
+	hangUp()
+	request := httptest.NewRequestWithContext(hungUp, http.MethodGet, strings.TrimPrefix(relayURL, relay.baseURL), nil)
+	relay.handle(httptest.NewRecorder(), request)
+	if _, ok := relay.redirects.get(source, time.Now()); !ok {
+		t.Fatal("the link was forgotten")
 	}
 }

@@ -112,3 +112,24 @@ func TestEvidenceKeyedByCanonicalReleaseAndVariant(t *testing.T) {
 		t.Fatal("evidence leaked across variants")
 	}
 }
+
+func TestDavyFlixQualityNamesAreNoIdentity(t *testing.T) {
+	store := New(nil, nil)
+	ctx := context.Background()
+	for _, name := range []string{"1080p", "rdaio2160p", "[RD+] 1080p WEB-DL HEVC DDP5.1"} {
+		// Another film of the same size was checked, or failed, under this name.
+		store.RecordObservation(ctx, Observation{ProviderKey: name, ReleaseName: name, Size: 3_840_000_000, State: StateCompleted})
+		store.RecordEvidence(ctx, name, 3_840_000_000, "", []byte("tracks"))
+		if state, known := store.Lookup(name, 3_840_000_000); known {
+			t.Fatalf("%q is known as %q, want unknown", name, state)
+		}
+		if _, ok := store.LookupEvidence(name, 3_840_000_000, ""); ok {
+			t.Fatalf("%q carries another film's tracks", name)
+		}
+	}
+	const episode = "Some.Show.S01E02.1080p.WEB-DL-GRP"
+	store.RecordObservation(ctx, Observation{ProviderKey: episode, ReleaseName: episode, State: StateCompleted})
+	if !store.Completed(episode, 0) {
+		t.Fatal("a real release name lost its state")
+	}
+}

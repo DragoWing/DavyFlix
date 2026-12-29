@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,9 +34,22 @@ const davyflixPrepareTrigger = "davyflix:prepare"
 // a start needs.
 const davyflixOpenLinkTimeout = 45 * time.Second
 
+// davyflixDVOnlyProfile is the Dolby Vision profile without a picture other
+// devices can show.
+const davyflixDVOnlyProfile = 5
+
 // errDavyFlixLinkRefused reports a provider that answered with an error, or
 // with an error video, instead of the prepared release.
 var errDavyFlixLinkRefused = errors.New("provider refused the prepared stream")
+
+type davyflixOpenedTitleKey struct{}
+
+// DavyFlixOpenedTitle marks the preparation of a title the viewer opened. It
+// may also use the check slot of versions that were picked, so it does not wait
+// behind the cards of the home screen.
+func DavyFlixOpenedTitle(ctx context.Context) context.Context {
+	return context.WithValue(ctx, davyflixOpenedTitleKey{}, true)
+}
 
 // DavyFlixDefaultVersionProbed reports whether the title's default version is
 // virtual and already carries probed tracks, so a start needs no listing and no
@@ -47,10 +62,22 @@ func (h *PlaybackHandler) DavyFlixDefaultVersionProbed(ctx context.Context, cont
 	return davyflixRowReady(row), true
 }
 
+// DavyFlixProbeStoredVersion probes the title's version as an earlier listing
+// stored it, without waiting for a new one: a start does no more than that
+// either. It returns false at once when no listing stored a stream yet.
+func (h *PlaybackHandler) DavyFlixProbeStoredVersion(ctx context.Context, contentID string, filter catalog.AccessFilter) bool {
+	row := h.davyflixDefaultRow(ctx, contentID, filter)
+	if row == nil || virtualPersistedSelectedProbeCandidate(row) == nil {
+		return false
+	}
+	filter.SelectedFileID = row.ID
+	return h.DavyFlixProbeDefaultVersion(ctx, contentID, filter)
+}
+
 // DavyFlixProbeDefaultVersion probes the title's default version and waits for
 // the result. It joins a probe the discovery already started for that title and
-// otherwise waits for a background slot, so preparations never take the slot
-// reserved for a version the viewer just picked.
+// otherwise waits for a background slot, so preparations of cards never take the
+// slot reserved for a version the viewer just picked.
 func (h *PlaybackHandler) DavyFlixProbeDefaultVersion(ctx context.Context, contentID string, filter catalog.AccessFilter) bool {
 	if h == nil || h.DefaultProbeTarget == nil ||
 		(h.VirtualPlaybackSourceProber == nil && h.VirtualPlaybackSourceProberWithHeaders == nil) {
@@ -69,6 +96,9 @@ func (h *PlaybackHandler) DavyFlixProbeDefaultVersion(ctx context.Context, conte
 	key := contentID + "\x00" + strconv.Itoa(row.ID)
 	for {
 		release, refusal, live := h.defaultProbeChains.acquire(key, false)
+		if refusal == defaultProbeChainRefusalCapacity && ctx.Value(davyflixOpenedTitleKey{}) != nil {
+			release, refusal, live = h.defaultProbeChains.acquire(key, true)
+		}
 		switch refusal {
 		case defaultProbeChainRefusalNone:
 			return h.davyflixRunProbe(ctx, contentID, filter, release)
@@ -107,6 +137,45 @@ func (h *PlaybackHandler) DavyFlixOpenDefaultLink(ctx context.Context, contentID
 	if row == nil || h.RemoteStreamRelay == nil {
 		return nil
 	}
+	if err := h.davyflixOpenLink(ctx, contentID, row, filter); err != nil {
+		return err
+	}
+	h.davyflixPrepareDirectVersion(ctx, contentID, row, filter)
+	return nil
+}
+
+// davyflixPrepareDirectVersion also readies the version a device without Dolby
+// Vision gets, when row is one it can't show (davyflix_direct_version.go). A
+// start would otherwise check those versions while the viewer waits.
+func (h *PlaybackHandler) davyflixPrepareDirectVersion(ctx context.Context, contentID string, row *models.MediaFile, filter catalog.AccessFilter) {
+	if row.PrimaryDVProfile() != davyflixDVOnlyProfile {
+		return
+	}
+	alternates, err := h.findAlternateFiles(ctx, row, filter)
+	if err != nil {
+		return
+	}
+	pref := h.virtualAudioLanguagePreferenceFor(ctx, filter.UserID, filter.ProfileID, "", row)
+	versions := davyflixDirectVersionOrder(row, alternates, pref)
+	for _, version := range versions[:min(len(versions), davyflixDirectVersionAtOnce)] {
+		own := filter
+		own.SelectedFileID = version.ID
+		if !h.DavyFlixProbeDefaultVersion(ctx, contentID, own) {
+			continue
+		}
+		checked := h.davyflixDefaultRow(ctx, contentID, own)
+		if checked == nil || checked.ID != version.ID || checked.PrimaryDVProfile() == davyflixDVOnlyProfile ||
+			!davyflixReplacesVersion(row, checked, pref) {
+			continue
+		}
+		if h.davyflixOpenLink(ctx, contentID, checked, own) == nil {
+			return
+		}
+	}
+}
+
+// davyflixOpenLink opens the link of one version and reads what a start needs.
+func (h *PlaybackHandler) davyflixOpenLink(ctx context.Context, contentID string, row *models.MediaFile, filter catalog.AccessFilter) error {
 	cand := virtualPersistedSelectedProbeCandidate(row)
 	if cand == nil {
 		return nil
@@ -168,11 +237,50 @@ func (h *PlaybackHandler) davyflixDefaultRow(ctx context.Context, contentID stri
 	if h == nil || h.DefaultProbeTarget == nil || contentID == "" {
 		return nil
 	}
+	ctx = context.WithValue(ctx, davyflixListedVersionKey{}, true)
 	row, err := h.DefaultProbeTarget.DefaultVirtualProbeTarget(ctx, contentID, filter)
 	if err != nil || row == nil || !isVirtualPlaybackFile(row) {
 		return nil
 	}
 	return row
+}
+
+type davyflixListedVersionKey struct{}
+
+// davyflixListedVersion returns the listed release that selected stands for. A
+// title whose streams were never searched only has placeholders, one per
+// quality, and a client that opened it then keeps naming the placeholder after
+// the search. It holds no stream to check; a start plays the first release
+// listed under it. Only the preparation asks for this.
+func davyflixListedVersion(ctx context.Context, versions []catalog.FileVersion, selected int) int {
+	if ctx.Value(davyflixListedVersionKey{}) == nil {
+		return selected
+	}
+	at := slices.IndexFunc(versions, func(v catalog.FileVersion) bool { return v.FileID == selected })
+	if at < 0 || !strings.HasPrefix(versions[at].FilePath, "virtual:") || virtualResultCandidateID(versions[at].FilePath) != "" {
+		return selected
+	}
+	placeholder, first := virtualPlaybackNeutralKey(versions[at].FilePath), 0
+	for _, version := range versions {
+		if version.Failed || virtualResultCandidateID(version.FilePath) == "" {
+			continue
+		}
+		if virtualPlaybackNeutralKey(version.FilePath) == placeholder {
+			return version.FileID
+		}
+		if first == 0 {
+			first = version.FileID
+		}
+	}
+	return cmp.Or(first, selected)
+}
+
+// DavyFlixPreparedFile is the version that filter's title is prepared with, or 0.
+func (h *PlaybackHandler) DavyFlixPreparedFile(ctx context.Context, contentID string, filter catalog.AccessFilter) int {
+	if row := h.davyflixDefaultRow(ctx, contentID, filter); row != nil {
+		return row.ID
+	}
+	return 0
 }
 
 // davyflixRowReady mirrors the gate of the start's fast path: complete probe

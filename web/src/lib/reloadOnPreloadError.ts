@@ -44,6 +44,35 @@ async function serverAnswers(): Promise<boolean> {
   }
 }
 
+/**
+ * DavyFlix: while the server restarts, the proxy in front of it answers 404 for
+ * the site's files, and a CDN can tell the browser to keep that answer for hours.
+ * A reload then gets the same 404 from the browser's cache. Fetch those files
+ * past the cache, which also replaces the kept answer. Returns whether that
+ * recovered one, so that a reload has something new to load.
+ */
+async function replaceKeptErrors(): Promise<boolean> {
+  const files = performance.getEntriesByType?.("resource") ?? []; // jsdom has none
+  const failed = files
+    .filter((entry) => ((entry as PerformanceResourceTiming).responseStatus ?? 0) >= 400)
+    .map((entry) => entry.name)
+    .filter((url) => url.startsWith(`${window.location.origin}/assets/`));
+  const recovered = await Promise.all(
+    [...new Set(failed)].map(async (url) => {
+      try {
+        const response = await fetch(url, {
+          cache: "reload",
+          signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return recovered.includes(true);
+}
+
 function failedStylesheet(event: Event): string | null {
   const message = (event as Event & { payload?: { message?: unknown } }).payload?.message;
   if (typeof message !== "string") return null;
@@ -93,6 +122,12 @@ export function installPreloadErrorReload(deps?: Partial<PreloadErrorReloadDeps>
   // The event is left uncancelled, so the failed import still rejects to its
   // caller (a route's error screen, a local boundary, a warm-up's catch).
   const handler = async (event: Event) => {
+    // Each such reload has one file fewer that fails, so it needs no guard.
+    if (await replaceKeptErrors()) {
+      setItem(GUARD_KEY, String(now()));
+      reload();
+      return;
+    }
     if (!guarded() && (await serverAnswers()) && !guarded()) {
       setItem(GUARD_KEY, String(now()));
       reload();

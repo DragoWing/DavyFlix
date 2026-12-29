@@ -2,6 +2,7 @@ package remotestream
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -73,6 +74,12 @@ func (c *davyflixCDN) requests() []string {
 	return got
 }
 
+func (c *davyflixCDN) returnFilm() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gone = false
+}
+
 func (c *davyflixCDN) dropFilm() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -89,7 +96,10 @@ func (c *davyflixCDN) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	var start, end int
-	if n, _ := fmt.Sscanf(req.Header.Get("Range"), "bytes=%d-%d", &start, &end); n < 2 {
+	if last, ok := strings.CutPrefix(req.Header.Get("Range"), "bytes=-"); ok {
+		n, _ := strconv.Atoi(last)
+		start, end = len(c.film)-n, len(c.film)-1
+	} else if n, _ := fmt.Sscanf(req.Header.Get("Range"), "bytes=%d-%d", &start, &end); n < 2 {
 		end = len(c.film) - 1
 	}
 	end = min(end, len(c.film)-1)
@@ -101,15 +111,14 @@ func (c *davyflixCDN) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 }
 
 // davyflixGet reads a relay URL. complete is false for a response cut short.
-func davyflixGet(t *testing.T, rawURL, byteRange, ifRange string) (got relayFetch, complete bool) {
+func davyflixGet(t *testing.T, rawURL, byteRange string) (got relayFetch, complete bool) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Range", byteRange)
-	if ifRange != "" {
-		req.Header.Set("If-Range", ifRange)
+	if byteRange != "" {
+		req.Header.Set("Range", byteRange)
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -135,20 +144,35 @@ func TestDavyFlixWarmStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
+	probeCtx, probeDone := context.WithCancel(context.Background())
+	warmed, _ := relay.DavyFlixWarmForProbe(probeCtx, relayURL)
+	probeDone() // a probe that ends early leaves the index coming
+	<-warmed
+	if got := provider.requests(); len(got) != 2 {
+		t.Fatalf("the probe's preparation asked for %q, want the head and the index", got)
+	}
 	if err := relay.DavyFlixWarm(context.Background(), relayURL, []float64{33}); err != nil {
 		t.Fatal(err)
 	}
-	if got := provider.requests(); len(got) != 3 {
-		t.Fatalf("preparation asked for %q, want the head, the index and the resume point", got)
+	if got := provider.requests(); len(got) != 2 {
+		t.Fatalf("preparation asked for %q, want a check of the link and the resume point", got)
 	}
 
 	size := int64(len(film))
-	tag := ""
+	// The check of the tracks gets the head without the provider; a player's
+	// request waits until the provider serves what follows.
+	provider.dropFilm()
+	if got, _ := davyflixGet(t, DavyFlixCheckURL(relayURL), "bytes=0-"); got.status != http.StatusPartialContent || !strings.HasPrefix(got.body, string(film[:davyflixWarmPiece])) {
+		t.Fatalf("a check got HTTP %d with %d bytes, want the prepared head", got.status, len(got.body))
+	}
+	provider.returnFilm()
+	provider.requests()
 	for _, tc := range []struct {
 		name, byteRange string
 		start, end      int64
 		upstream        string
 	}{
+		{"opened without a range", "", 0, size, "bytes=4194304-"},
 		{"head", "bytes=0-4194303", 0, 4 << 20, ""},
 		{"tail", "bytes=-131072", size - 128<<10, size, ""},
 		{"resume point", fmt.Sprintf("bytes=%d-%d", clusters[3], clusters[3]+4<<20-1), clusters[3], clusters[3] + 4<<20, ""},
@@ -156,35 +180,128 @@ func TestDavyFlixWarmStart(t *testing.T) {
 		{"whole film", "bytes=1000-", 1000, size, "bytes=4194304-"},
 		{"not prepared", "bytes=5000000-5000999", 5000000, 5001000, "bytes=5000000-5000999"},
 	} {
-		res, complete := davyflixGet(t, relayURL, tc.byteRange, tag)
-		if !complete || res.status != http.StatusPartialContent {
+		res, complete := davyflixGet(t, relayURL, tc.byteRange)
+		want, wantRange := http.StatusPartialContent, fmt.Sprintf("bytes %d-%d/%d", tc.start, tc.end-1, size)
+		if tc.byteRange == "" {
+			want, wantRange = http.StatusOK, ""
+		}
+		if !complete || res.status != want {
 			t.Fatalf("%s: status %d, complete %v", tc.name, res.status, complete)
 		}
 		if res.body != string(film[tc.start:tc.end]) {
 			t.Fatalf("%s: wrong bytes (%d)", tc.name, len(res.body))
 		}
-		if got, want := res.header.Get("Content-Range"), fmt.Sprintf("bytes %d-%d/%d", tc.start, tc.end-1, size); got != want {
-			t.Fatalf("%s: Content-Range %q, want %q", tc.name, got, want)
+		if got := res.header.Get("Content-Range"); got != wantRange {
+			t.Fatalf("%s: Content-Range %q, want %q", tc.name, got, wantRange)
 		}
 		if got := strings.Join(provider.requests(), " "); got != tc.upstream {
 			t.Fatalf("%s: provider asked for %q, want %q", tc.name, got, tc.upstream)
 		}
-		// Every response names the same file, also one straight from the provider.
-		if got := res.header.Get("ETag"); !strings.HasPrefix(got, `"`) || (tag != "" && got != tag) {
-			t.Fatalf("%s: ETag %q, want %q", tc.name, got, tag)
+		// The provider sent no ETag, so none may be made up: it would let the
+		// Android player open several connections for one film, which debrid
+		// services refuse.
+		if got := res.header.Get("ETag"); got != "" {
+			t.Fatalf("%s: ETag %q", tc.name, got)
 		}
-		tag = res.header.Get("ETag")
 	}
 
 	provider.dropFilm()
-	if res, complete := davyflixGet(t, relayURL, "bytes=0-", ""); complete {
-		t.Fatalf("a cut film read as complete (%d bytes)", len(res.body))
+	// The provider served this film a moment ago, so the player does not wait
+	// for it to answer; its next request finds out.
+	if res, complete := davyflixGet(t, relayURL, "bytes=0-"); complete || res.body != string(film[:davyflixWarmPiece]) {
+		t.Fatalf("got HTTP %d with %d bytes, want the prepared head only", res.status, len(res.body))
 	}
-	if res, _ := davyflixGet(t, relayURL, "bytes=0-", ""); res.status != http.StatusBadGateway {
+	if res, _ := davyflixGet(t, relayURL, "bytes=0-"); res.status != http.StatusBadGateway {
+		t.Fatalf("status %d after the prepared part was given up, want 502", res.status)
+	}
+
+	provider.returnFilm()
+	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err != nil {
+		t.Fatal(err)
+	}
+	relay.warm.mu.Lock()
+	for _, file := range relay.warm.files {
+		file.served = file.served.Add(-davyflixWarmTrust)
+	}
+	relay.warm.mu.Unlock()
+	provider.dropFilm()
+	// Nothing was sent yet, so the start can still turn to another stream.
+	if res, _ := davyflixGet(t, relayURL, "bytes=0-"); res.status != http.StatusBadGateway {
 		t.Fatalf("status %d after the provider dropped the film, want 502", res.status)
 	}
 	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err == nil {
 		t.Fatal("preparing a dropped film succeeded")
+	}
+}
+
+// A film nothing was prepared for is read once at the player's first requests;
+// the ones that follow are answered from memory.
+func TestDavyFlixWarmOnFirstRead(t *testing.T) {
+	film, _ := davyflixFilm()
+	provider := &davyflixCDN{film: film}
+	cdn := httptest.NewServer(provider)
+	defer cdn.Close()
+	relay := NewRelay()
+	relay.DavyFlixWarmOnFirstRead()
+	defer func() { _ = relay.Close(context.Background()) }()
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), cdn.URL+"/movie.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	size := len(film)
+	var start sync.WaitGroup
+	for _, part := range []struct {
+		byteRange string
+		want      string
+	}{
+		{"bytes=-131072", string(film[size-128<<10:])},
+		{"bytes=0-4194303", string(film[:4<<20])},
+	} {
+		start.Go(func() {
+			if got, complete := davyflixGet(t, relayURL, part.byteRange); !complete || got.body != part.want {
+				t.Errorf("%s: HTTP %d with %d bytes", part.byteRange, got.status, len(got.body))
+			}
+		})
+	}
+	start.Wait()
+	if got, complete := davyflixGet(t, relayURL, "bytes=500-999"); !complete || got.body != string(film[500:1000]) {
+		t.Errorf("a later read got HTTP %d with %d bytes", got.status, len(got.body))
+	}
+	if got := provider.requests(); len(got) != 2 {
+		t.Errorf("the provider was asked for %q, want the head and the end once", got)
+	}
+}
+
+// An MP4 index at the start can fill the head. The picture after it is what the
+// player reads next, so it is kept too, as one part with the head.
+func TestDavyFlixWarmLongHeader(t *testing.T) {
+	const media = 3800 << 10
+	film := make([]byte, 48<<20)
+	_, _ = rand.NewChaCha8([32]byte{2}).Read(film)
+	copy(film, "\x00\x00\x00\x10ftypisom\x00\x00\x00\x00")
+	binary.BigEndian.PutUint32(film[16:], media-16)
+	copy(film[20:], "moov")
+	provider := &davyflixCDN{film: film}
+	cdn := httptest.NewServer(provider)
+	defer cdn.Close()
+	relay := NewRelay()
+	defer func() { _ = relay.Close(context.Background()) }()
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), cdn.URL+"/movie.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err != nil {
+		t.Fatal(err)
+	}
+	provider.requests()
+	kept := media + davyflixWarmMedia
+	if got, complete := davyflixGet(t, relayURL, fmt.Sprintf("bytes=0-%d", kept-1)); !complete || got.body != string(film[:kept]) {
+		t.Errorf("HTTP %d with %d bytes", got.status, len(got.body))
+	}
+	if got := provider.requests(); len(got) != 0 {
+		t.Errorf("the provider was asked for %q", got)
 	}
 }
 
@@ -209,5 +326,33 @@ func TestDavyFlixMP4Index(t *testing.T) {
 		if got := davyflixReadLayout(head, 5000).index; got != tc.want {
 			t.Errorf("%s: %d, want %d", name, got, tc.want)
 		}
+	}
+}
+
+// A provider that ignores ranges sends the whole film. Reading ahead stops at
+// its limit and keeps nothing, and the player still gets the film.
+func TestDavyFlixWarmProviderWithoutRanges(t *testing.T) {
+	film, _ := davyflixFilm()
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "video/x-matroska")
+		w.Header().Set("Content-Length", strconv.Itoa(len(film)))
+		_, _ = w.Write(film)
+	}))
+	defer provider.Close()
+	relay := NewRelay()
+	relay.DavyFlixWarmOnFirstRead()
+	defer func() { _ = relay.Close(context.Background()) }()
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), provider.URL+"/film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err != nil {
+		t.Fatal(err)
+	}
+	done, _ := relay.DavyFlixWarmForProbe(context.Background(), relayURL)
+	<-done
+	if res, complete := davyflixGet(t, relayURL, "bytes=0-"); !complete || res.status != http.StatusOK || res.body != string(film) {
+		t.Fatalf("got HTTP %d with %d bytes, want the whole film", res.status, len(res.body))
 	}
 }
