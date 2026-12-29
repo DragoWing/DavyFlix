@@ -30,7 +30,7 @@ func show(state, update byte, y byte) []byte {
 
 func hideAll() []byte { return segment(segmentComposition, 7, 128, 4, 56, 16, 0, 0, 0, 0, 0, 0) }
 
-// ink is palette 0 with colour 1 at brightness y and opacity alpha.
+// ink is palette 0 with color 1 at brightness y and opacity alpha.
 func ink(y, alpha byte) []byte { return segment(segmentPalette, 0, 0, 1, y, 128, 128, alpha) }
 
 func packet(at time.Duration, segments ...[]byte) embeddedsub.Packet {
@@ -68,7 +68,7 @@ func TestPicturesFollowTheDisplaySets(t *testing.T) {
 }
 
 // TestAFadeFollowsTheTextAlone: a palette-only set that shows the text while it
-// dims a colour the text does not use is not mistaken for a fade out.
+// dims a color the text does not use is not mistaken for a fade out.
 func TestAFadeFollowsTheTextAlone(t *testing.T) {
 	object := segment(segmentObject, 0, 1, 0, firstInSequence|0x40, 0, 0, 6, 0, 1, 0, 1, 1, 0, 0)
 	tones := func(text, unused byte) []byte {
@@ -192,7 +192,7 @@ func track(n int) []embeddedsub.Packet {
 
 // TestReadCuesRunsTesseract reads a track over several processes: every
 // picture's text comes back at its own time whichever ends first, an error or
-// a cancelled read ends the rest, and no picture is left on disk.
+// a canceled read ends the rest, and no picture is left on disk.
 func TestReadCuesRunsTesseract(t *testing.T) {
 	const words = `[ "$1" = --list-langs ] && { echo eng; exit; }
 n=0; while read -r p; do n=$((n+1)); b=$(basename "$p" .png); printf '5\t%s\t1\t1\t1\t1\t0\t0\t9\t9\t95\tLine%s\n' $n $b; done < "$1"`

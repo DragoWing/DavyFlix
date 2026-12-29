@@ -47,7 +47,7 @@ type object struct {
 	rle           []byte
 }
 
-// palette holds each colour's brightness once blended onto black: 0 is clear
+// palette holds each color's brightness once blended onto black: 0 is clear
 // or black, 255 opaque white.
 type palette [256]uint8
 
@@ -252,7 +252,7 @@ func (d *decoder) hide(end time.Duration) (picture, bool) {
 	return picture{start: d.start, end: end, image: draw(d.shown, &d.tones)}, true
 }
 
-// ink is how bright the subtitle on screen is in tones. Only the colours its
+// ink is how bright the subtitle on screen is in tones. Only the colors its
 // objects draw count: a disc may change others in the same fade.
 func (d *decoder) ink(tones *palette) int {
 	var sum int
@@ -284,7 +284,7 @@ func draw(objects []placed, tones *palette) *image.Gray {
 	return img
 }
 
-// pixels counts the pixels shown in each colour.
+// pixels counts the pixels shown in each color.
 func (p *placed) pixels() *[256]int {
 	if p.counts == nil {
 		p.counts = &[256]int{}
@@ -309,16 +309,16 @@ func (p *placed) draw(img *image.Gray, top int, tones *palette) {
 	}
 }
 
-// run is the pixels of row y from column from up to to, all of one colour.
+// run is the pixels of row y from column from up to to, all of one color.
 type run struct {
 	y, from, to int
 	color       uint8
 }
 
 // runs expands the object's run-length coding and yields the part shown. A byte
-// other than 0 is one pixel of that colour. After a 0 comes a flag byte: 0
+// other than 0 is one pixel of that color. After a 0 comes a flag byte: 0
 // ends the row, else its low 6 bits, extended by a byte when 0x40 is set, are
-// the run's length, and 0x80 says a colour follows.
+// the run's length, and 0x80 says a color follows.
 func (p *placed) runs() iter.Seq[run] {
 	return func(yield func(run) bool) {
 		o := p.object
