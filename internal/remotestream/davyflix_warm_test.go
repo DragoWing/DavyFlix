@@ -95,7 +95,10 @@ func (c *davyflixCDN) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	var start, end int
-	if n, _ := fmt.Sscanf(req.Header.Get("Range"), "bytes=%d-%d", &start, &end); n < 2 {
+	if last, ok := strings.CutPrefix(req.Header.Get("Range"), "bytes=-"); ok {
+		n, _ := strconv.Atoi(last)
+		start, end = len(c.film)-n, len(c.film)-1
+	} else if n, _ := fmt.Sscanf(req.Header.Get("Range"), "bytes=%d-%d", &start, &end); n < 2 {
 		end = len(c.film) - 1
 	}
 	end = min(end, len(c.film)-1)
@@ -195,12 +198,70 @@ func TestDavyFlixWarmStart(t *testing.T) {
 	}
 
 	provider.dropFilm()
+	// The provider served this film a moment ago, so the player does not wait
+	// for it to answer; its next request finds out.
+	if res, complete := davyflixGet(t, relayURL, "bytes=0-"); complete || res.body != string(film[:davyflixWarmPiece]) {
+		t.Fatalf("got HTTP %d with %d bytes, want the prepared head only", res.status, len(res.body))
+	}
+	if res, _ := davyflixGet(t, relayURL, "bytes=0-"); res.status != http.StatusBadGateway {
+		t.Fatalf("status %d after the prepared part was given up, want 502", res.status)
+	}
+
+	provider.returnFilm()
+	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err != nil {
+		t.Fatal(err)
+	}
+	relay.warm.mu.Lock()
+	for _, file := range relay.warm.files {
+		file.served = file.served.Add(-davyflixWarmTrust)
+	}
+	relay.warm.mu.Unlock()
+	provider.dropFilm()
 	// Nothing was sent yet, so the start can still turn to another stream.
 	if res, _ := davyflixGet(t, relayURL, "bytes=0-"); res.status != http.StatusBadGateway {
 		t.Fatalf("status %d after the provider dropped the film, want 502", res.status)
 	}
 	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err == nil {
 		t.Fatal("preparing a dropped film succeeded")
+	}
+}
+
+// A film nothing was prepared for is read once at the player's first requests;
+// the ones that follow are answered from memory.
+func TestDavyFlixWarmOnFirstRead(t *testing.T) {
+	film, _ := davyflixFilm()
+	provider := &davyflixCDN{film: film}
+	cdn := httptest.NewServer(provider)
+	defer cdn.Close()
+	relay := NewRelay()
+	relay.DavyFlixWarmOnFirstRead()
+	defer func() { _ = relay.Close(context.Background()) }()
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), cdn.URL+"/movie.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	size := len(film)
+	var start sync.WaitGroup
+	for _, part := range []struct {
+		byteRange string
+		want      string
+	}{
+		{"bytes=-131072", string(film[size-128<<10:])},
+		{"bytes=0-4194303", string(film[:4<<20])},
+	} {
+		start.Go(func() {
+			if got, complete := davyflixGet(t, relayURL, part.byteRange); !complete || got.body != part.want {
+				t.Errorf("%s: HTTP %d with %d bytes", part.byteRange, got.status, len(got.body))
+			}
+		})
+	}
+	start.Wait()
+	if got, complete := davyflixGet(t, relayURL, "bytes=500-999"); !complete || got.body != string(film[500:1000]) {
+		t.Errorf("a later read got HTTP %d with %d bytes", got.status, len(got.body))
+	}
+	if got := provider.requests(); len(got) != 2 {
+		t.Errorf("the provider was asked for %q, want the head and the end once", got)
 	}
 }
 

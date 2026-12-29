@@ -138,6 +138,14 @@ func (c *davyflixRedirectCache) get(source string, now time.Time) (string, bool)
 	return entry.target, entry.target != ""
 }
 
+// known reports whether a source is remembered, also one that holds the media itself.
+func (c *davyflixRedirectCache) known(source string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.entries[source]
+	return ok && now.Before(entry.expiresAt)
+}
+
 func (c *davyflixRedirectCache) put(source, target string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

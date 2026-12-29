@@ -644,6 +644,8 @@ type Relay struct {
 	redirects davyflixRedirectCache
 	// warm holds the prepared parts of files (DavyFlix, davyflix_warm.go).
 	warm davyflixWarmCache
+	// warmOnFirstRead is set before the relay serves (DavyFlix).
+	warmOnFirstRead bool
 	// readAhead bounds the aggregate read-ahead bytes queued across every
 	// active stream on this relay. See relayReadAheadBudgetBytes.
 	readAhead *readAheadBudget
@@ -1444,12 +1446,18 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 				viaCachedTarget = true
 			}
 		}
+		askedAt := time.Now()
 		response, err = client.Do(attemptUpstream)
 		if viaCachedTarget && (err != nil ||
 			(response.StatusCode >= 400 && response.StatusCode != http.StatusRequestedRangeNotSatisfiable && response.StatusCode != http.StatusPreconditionFailed) ||
 			davyflixIsProviderErrorVideo(request.Context(), source, response)) {
 			if err == nil {
 				_ = response.Body.Close()
+			} else if request.Context().Err() != nil {
+				// The player hung up, as it does at every seek. The next
+				// request can use the link, unless it kept this one waiting.
+				r.davyflixForgetStalledRedirect(request.Context(), source, askedAt)
+				return errors.New("remote stream request canceled")
 			}
 			r.redirects.drop(source)
 			attempt--

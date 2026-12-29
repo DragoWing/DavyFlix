@@ -252,15 +252,21 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   geopende titel), anders de laatst gespeelde, anders de standaardversie.
 - De relay leest daarna ook wat een start als eerste nodig heeft en bewaart het 25 minuten in het geheugen: de eerste 4 MB,
   de index aan het eind (Matroska Cues of MP4 moov, hooguit 6 MB) en 4 MB vanaf het hervatpunt (met en zonder de 7 s die de apps
-  teruggaan). Zo'n verzoek krijgt antwoord uit het geheugen. Loopt het verder dan het bewaarde stuk, dan opent de relay eerst
-  de provider voor het vervolg en stuurt hij pas iets als die antwoordt, zodat een geweigerde stream nog door een andere
-  vervangen kan worden (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 96 MB; elk gelezen
+  teruggaan). Zo'n verzoek krijgt antwoord uit het geheugen. Loopt het verder dan het bewaarde stuk, dan vraagt de relay
+  het vervolg bij de provider. Gaf die de film in de laatste 10 minuten nog, dan gaat het bewaarde stuk meteen naar de speler;
+  anders pas als de provider antwoordt, zodat een geweigerde stream nog door een andere vervangen kan worden
+  (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 96 MB; elk gelezen
   byte telt bij de provider, dus maak de stukken niet zomaar groter.
 - Ook een niet klaargezette start haalt het begin en de index op tijdens de controle, niet erna (`DavyFlixWarmForProbe`, haak in de
   virtuele prober in `internal/api/router.go`): eerst het begin, dan leest ffprobe dat uit het geheugen terwijl de index binnenkomt.
   De laatste 1 MB komt tegelijk met het begin binnen. ffprobe leest via `DavyFlixCheckURL`: die krijgt het begin meteen uit het
   geheugen en wacht op het einde dat al onderweg is, in plaats van beide opnieuw bij de provider te vragen. "Starttijd per titel"
   toont de delen van de controle (link, begin, sporen).
+- Is er niets bewaard (server herstart, of ouder dan 25 minuten), dan leest de relay begin en index bij het eerste verzoek van de
+  speler (`DavyFlixWarmOnFirstRead`); de volgende verzoeken komen uit het geheugen. Een start doet er 4 tot 6 na elkaar, en elk
+  kostte 1 tot 3 s bij de provider.
+- Een speler die ophangt (bij elke sprong) laat de onthouden link staan. Vergat de relay hem dan, dan kostte elk volgend verzoek
+  een nieuwe link.
 - Verzin nooit een ETag als de provider er geen geeft. Met een ETag haalt de Android-speler (`ParallelRange`) een film met 4
   verbindingen tegelijk op; weigert de debrid-dienst er een, dan wisselt de server halverwege van stream en blijft de eerste
   start laden (28 december 2026).

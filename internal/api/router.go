@@ -1907,6 +1907,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			deps.PluginService.AddLifecycleHook(func(context.Context) { playbackHandler.BestResultCache.Clear() })
 		}
 		playbackHandler.RemoteStreamRelay = remoteStreamRelay
+		remoteStreamRelay.DavyFlixWarmOnFirstRead()
 		playbackHandler.DavyFlixProbeBeforeStart = true
 		if settingsRepo != nil {
 			store := settingsRepo

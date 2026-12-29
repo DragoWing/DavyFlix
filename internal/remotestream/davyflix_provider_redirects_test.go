@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -149,5 +150,28 @@ func TestDavyFlixRelayForgetsBrokenRedirect(t *testing.T) {
 	}
 	if hits := providerHits.Load(); hits != 2 {
 		t.Fatalf("provider asked %d times, want 2 (once at start, once after the link broke)", hits)
+	}
+}
+
+// A player closes its connection at every seek. That says nothing about the
+// download link, so the next request must not ask the provider for a new one.
+func TestDavyFlixRelayKeepsRedirectWhenPlayerHangsUp(t *testing.T) {
+	const source = "http://192.168.1.50:3000/playback/movie.mkv"
+	relay := NewRelay()
+	relay.insecureClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return nil, request.Context().Err()
+	})}
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	relay.redirects.put(source, "http://192.168.1.60:8080/dl/movie.mkv", time.Now())
+	hungUp, hangUp := context.WithCancel(context.Background())
+	hangUp()
+	request := httptest.NewRequestWithContext(hungUp, http.MethodGet, strings.TrimPrefix(relayURL, relay.baseURL), nil)
+	relay.handle(httptest.NewRecorder(), request)
+	if _, ok := relay.redirects.get(source, time.Now()); !ok {
+		t.Fatal("the link was forgotten")
 	}
 }

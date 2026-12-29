@@ -8,9 +8,14 @@ package remotestream
 // the debrid service's CDN after the viewer pressed Play. The preparation of a
 // title (internal/api/handlers/davyflix_prepare.go) reads them beforehand, and
 // the relay then answers those ranges from memory. For a range that runs on past
-// the prepared part it first opens the provider for the rest, and sends nothing
-// until that answers: a response that already started can no longer turn to
-// another stream when the provider refuses this one.
+// the prepared part it opens the provider for the rest. When the provider served
+// this film moments ago (davyflixWarmTrust) the prepared bytes go out right away;
+// otherwise nothing is sent until the provider answers, because a response that
+// already started can no longer turn to another stream.
+//
+// A film nothing was prepared for (the server restarted, or the prepared part
+// expired) is read the same way at the player's first request
+// (davyflixWarmForPlayer), so that only that first request waits.
 
 import (
 	"bytes"
@@ -59,8 +64,14 @@ const (
 	// includes the debrid service making the link. Checking beside it is no
 	// faster: that needs the same link, and then several reads of its own.
 	davyflixWarmHeadWait = 10 * time.Second
-	// davyflixWarmPartWait bounds how long a check waits for the end of the file.
-	davyflixWarmPartWait        = 4 * time.Second
+	// davyflixWarmPartWait bounds how long a request waits for the end of the file.
+	davyflixWarmPartWait = 4 * time.Second
+	// davyflixWarmTrust is how long after the provider served a film its
+	// prepared part is sent before the provider answers for what follows.
+	davyflixWarmTrust = 10 * time.Minute
+	// davyflixWarmRetry: a file that could not be kept is not read for a player
+	// again within this time.
+	davyflixWarmRetry           = time.Minute
 	davyflixWarmForProbeTimeout = 45 * time.Second
 
 	rangeUnitPrefix = "bytes="
@@ -80,6 +91,8 @@ type davyflixWarmFile struct {
 	header   http.Header
 	segments []davyflixWarmSegment
 	at       time.Time
+	// served is when the provider last answered for this file.
+	served time.Time
 }
 
 func (f *davyflixWarmFile) size() (n int) {
@@ -106,44 +119,82 @@ func (f *davyflixWarmFile) from(offset int64) []byte {
 type davyflixWarmCache struct {
 	mu    sync.Mutex
 	files map[string]*davyflixWarmFile
-	// filling holds the files whose parts are still coming in for a check.
+	// filling holds the files whose parts are still coming in. The channel
+	// closes at every part that arrives, and once no more will.
 	filling map[string]chan struct{}
+	// tried is when a player's request last had a file read.
+	tried map[string]time.Time
 }
 
-// fill marks key as being read until done is called.
-func (c *davyflixWarmCache) fill(key string) (done func()) {
+// fill marks key as being read until done is called. It reports false when it
+// already is.
+func (c *davyflixWarmCache) fill(key string) (done func(), started bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.fillLocked(key)
+}
+
+func (c *davyflixWarmCache) fillLocked(key string) (done func(), started bool) {
 	if _, busy := c.filling[key]; busy || key == "" {
-		return func() {}
+		return func() {}, false
 	}
 	if c.filling == nil {
 		c.filling = make(map[string]chan struct{})
 	}
-	ch := make(chan struct{})
-	c.filling[key] = ch
+	c.filling[key] = make(chan struct{})
 	return sync.OnceFunc(func() {
 		c.mu.Lock()
+		defer c.mu.Unlock()
+		close(c.filling[key])
 		delete(c.filling, key)
-		c.mu.Unlock()
-		close(ch)
-	})
+	}), true
 }
 
-// filled waits until the parts of key that are being read are in.
-func (c *davyflixWarmCache) filled(ctx context.Context, key string) {
+// fillOnce is fill for a file that nothing is kept of, once per davyflixWarmRetry:
+// a provider without ranges leaves nothing to keep, and must not be asked twice
+// at every request.
+func (c *davyflixWarmCache) fillOnce(key string, now time.Time) (done func(), started bool) {
 	c.mu.Lock()
-	ch := c.filling[key]
-	c.mu.Unlock()
-	if ch == nil {
-		return
+	defer c.mu.Unlock()
+	if file := c.files[key]; file != nil {
+		if now.Sub(file.at) < davyflixWarmTTL {
+			return func() {}, false
+		}
+		delete(c.files, key)
 	}
-	wait := time.NewTimer(davyflixWarmPartWait)
-	defer wait.Stop()
-	select {
-	case <-ch:
-	case <-wait.C:
-	case <-ctx.Done():
+	if last, ok := c.tried[key]; ok && now.Sub(last) < davyflixWarmRetry {
+		return func() {}, false
+	}
+	done, started = c.fillLocked(key)
+	if started {
+		if c.tried == nil {
+			c.tried = make(map[string]time.Time)
+		}
+		maps.DeleteFunc(c.tried, func(_ string, last time.Time) bool { return now.Sub(last) >= davyflixWarmRetry })
+		c.tried[key] = now
+	}
+	return done, started
+}
+
+// await returns the kept parts of key once enough accepts them, no more of them
+// are coming in, or limit passed.
+func (c *davyflixWarmCache) await(ctx context.Context, key string, limit time.Duration, enough func(*davyflixWarmFile) bool) *davyflixWarmFile {
+	timeout := time.NewTimer(limit)
+	defer timeout.Stop()
+	for {
+		c.mu.Lock()
+		file, step := c.files[key], c.filling[key]
+		c.mu.Unlock()
+		if step == nil || (file != nil && enough(file)) {
+			return file
+		}
+		select {
+		case <-step:
+		case <-timeout.C:
+			return file
+		case <-ctx.Done():
+			return file
+		}
 	}
 }
 
@@ -171,6 +222,10 @@ func (c *davyflixWarmCache) put(key string, file *davyflixWarmFile, now time.Tim
 		c.files = make(map[string]*davyflixWarmFile)
 	}
 	c.files[key] = file
+	if step := c.filling[key]; step != nil {
+		close(step)
+		c.filling[key] = make(chan struct{})
+	}
 	total := 0
 	for existing, f := range c.files {
 		if now.Sub(f.at) >= davyflixWarmTTL {
@@ -251,6 +306,10 @@ func (r *Relay) davyflixServeWarm(w http.ResponseWriter, request *http.Request, 
 			return false, nil
 		}
 	}
+	check := request.URL.Query().Has(davyflixCheckQuery)
+	if !check {
+		r.davyflixWarmForPlayer(ctx, request, relayToken, contentKey)
+	}
 	file := r.warm.get(contentKey, time.Now())
 	if file == nil {
 		return false, nil
@@ -264,10 +323,9 @@ func (r *Relay) davyflixServeWarm(w http.ResponseWriter, request *http.Request, 
 	}
 	length := end - start + 1
 	data := file.from(start)
-	check := request.URL.Query().Has(davyflixCheckQuery)
-	if check && len(data) == 0 {
-		r.warm.filled(ctx, contentKey)
-		if now := r.warm.get(contentKey, time.Now()); now != nil && now.total == file.total {
+	if len(data) == 0 && (check || start >= file.total-davyflixWarmTailRead) {
+		now := r.warm.await(ctx, contentKey, davyflixWarmPartWait, func(f *davyflixWarmFile) bool { return len(f.from(start)) > 0 })
+		if now != nil && now.total == file.total {
 			data = now.from(start)
 		}
 	}
@@ -292,6 +350,8 @@ func (r *Relay) davyflixServeWarm(w http.ResponseWriter, request *http.Request, 
 		if err := joined.writeWarm(); err != nil {
 			return true, err
 		}
+	} else if r.redirects.known(source, time.Now()) && time.Since(file.served) < davyflixWarmTrust {
+		joined.writeAhead()
 	}
 
 	rest := request.Clone(davyflixUpstreamOnly(ctx))
@@ -302,10 +362,18 @@ func (r *Relay) davyflixServeWarm(w http.ResponseWriter, request *http.Request, 
 	}
 	rest.Header.Set("Range", rangeUnitPrefix+strconv.FormatInt(next, 10)+"-"+restEnd)
 	err = r.proxyWithClient(joined, rest, source, relayToken, client, extraHeaders)
-	if joined.started || ctx.Err() != nil {
+	joined.waitSent()
+	if joined.continued || ctx.Err() != nil {
 		return true, err
 	}
+	if check {
+		return true, err
+	}
+	// The provider does not serve what follows: the next request asks it.
 	r.warm.drop(contentKey)
+	if joined.started {
+		return true, err
+	}
 	if errors.Is(err, errDavyFlixWarmChanged) {
 		return false, nil // the file is another one now: read it all from the provider
 	}
@@ -321,7 +389,30 @@ type davyflixWarmJoin struct {
 	header     http.Header // of the upstream response
 	wantRange  string
 	matches    bool
-	started    bool
+	started    bool // the response to the player started
+	continued  bool // the provider's bytes follow
+	sent       chan struct{}
+	sentErr    error
+}
+
+// writeAhead starts to send the warm bytes while the provider is asked for what
+// follows them.
+func (w *davyflixWarmJoin) writeAhead() {
+	w.started = true
+	w.sent = make(chan struct{})
+	go func() {
+		defer close(w.sent)
+		w.sentErr = w.sendWarm()
+		if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+			flusher.Flush()
+		}
+	}()
+}
+
+func (w *davyflixWarmJoin) waitSent() {
+	if w.sent != nil {
+		<-w.sent
+	}
 }
 
 func (w *davyflixWarmJoin) Header() http.Header { return w.header }
@@ -339,11 +430,19 @@ func (w *davyflixWarmJoin) Write(body []byte) (int, error) {
 			return 0, err
 		}
 	}
+	w.continued = true
+	if w.waitSent(); w.sentErr != nil {
+		return 0, w.sentErr
+	}
 	return w.ResponseWriter.Write(body)
 }
 
 func (w *davyflixWarmJoin) writeWarm() error {
 	w.started = true
+	return w.sendWarm()
+}
+
+func (w *davyflixWarmJoin) sendWarm() error {
 	maps.Copy(w.ResponseWriter.Header(), w.warmHeader)
 	w.ResponseWriter.WriteHeader(http.StatusPartialContent)
 	_, err := w.ResponseWriter.Write(w.warm) //nolint:gosec // G705: film bytes from the provider, sent with its media type.
@@ -351,9 +450,41 @@ func (w *davyflixWarmJoin) writeWarm() error {
 }
 
 func (w *davyflixWarmJoin) Flush() {
+	w.waitSent()
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok && w.started {
 		flusher.Flush()
 	}
+}
+
+// DavyFlixWarmOnFirstRead makes the relay read the parts a start needs at the
+// player's first request for a film that was not prepared.
+func (r *Relay) DavyFlixWarmOnFirstRead() { r.warmOnFirstRead = true }
+
+// davyflixWarmForPlayer waits for the head of a file that is being read, and
+// starts reading it when a player opens a film nothing is kept of. A start sends
+// several requests one after another (the head, the index, the head again), and
+// a provider that takes seconds for each made the viewer wait for all of them.
+func (r *Relay) davyflixWarmForPlayer(ctx context.Context, request *http.Request, relayToken, contentKey string) {
+	first, last, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(request.Header.Get("Range")), rangeUnitPrefix), "-")
+	at, err := strconv.ParseInt(first, 10, 64)
+	if !ok || (first != "" && (err != nil || at >= davyflixWarmPiece)) || (first == "" && last == "") {
+		return // it opens no film
+	}
+	if r.warmOnFirstRead {
+		if done, started := r.warm.fillOnce(contentKey, time.Now()); started {
+			target := *request.URL
+			target.RawQuery = ""
+			// The next request of the player needs these parts too, also when this one ends.
+			warmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), davyflixWarmForProbeTimeout)
+			go func() {
+				defer done()
+				defer cancel()
+				// A source that can't be read fails the player's own request.
+				_ = r.davyflixWarmToken(warmCtx, relayToken, &target, nil, davyflixWarmHooks{answered: func() {}, headRead: func() {}})
+			}()
+		}
+	}
+	r.warm.await(ctx, contentKey, davyflixWarmHeadWait, func(*davyflixWarmFile) bool { return true })
 }
 
 // DavyFlixWarm reads the parts of a registered source a start needs: its head,
@@ -416,6 +547,10 @@ func (r *Relay) davyflixWarm(ctx context.Context, relayURL string, starts []floa
 	if r == nil || !ok || err != nil {
 		return errors.New("not a relay source")
 	}
+	return r.davyflixWarmToken(ctx, token, target, starts, hooks)
+}
+
+func (r *Relay) davyflixWarmToken(ctx context.Context, token string, target *url.URL, starts []float64, hooks davyflixWarmHooks) error {
 	r.mu.Lock()
 	contentKey := ""
 	if entry := r.entries[token]; entry != nil {
@@ -424,7 +559,7 @@ func (r *Relay) davyflixWarm(ctx context.Context, relayURL string, starts []floa
 	r.mu.Unlock()
 	ctx = davyflixUpstreamOnly(ctx)
 
-	filled := r.warm.fill(contentKey)
+	filled, _ := r.warm.fill(contentKey)
 	defer filled()
 	// Read the end of a new file beside its head; it takes the same link.
 	var end <-chan davyflixWarmSegment
@@ -543,8 +678,15 @@ func (r *Relay) davyflixWarmHead(ctx context.Context, target *url.URL, contentKe
 		_, _, err := r.davyflixReadPart(ctx, target, 0, 1)
 		if err != nil {
 			r.warm.drop(contentKey)
+			return known, err
 		}
-		return known, err
+		if now := r.warm.get(contentKey, time.Now()); now != nil {
+			known = now // parts may have come in meanwhile
+		}
+		checked := *known
+		checked.served = time.Now()
+		r.warm.put(contentKey, &checked, time.Now())
+		return &checked, nil
 	}
 	head, header, err := r.davyflixReadPartFrom(ctx, target, 0, davyflixWarmPiece, answered)
 	if err != nil {
@@ -555,7 +697,7 @@ func (r *Relay) davyflixWarmHead(ctx context.Context, target *url.URL, contentKe
 		return nil, nil
 	}
 	file := &davyflixWarmFile{
-		total: total, header: make(http.Header), at: time.Now(),
+		total: total, header: make(http.Header), at: time.Now(), served: time.Now(),
 		segments: []davyflixWarmSegment{{data: head}},
 	}
 	for _, name := range []string{headerContentType, headerETag, headerLastModified} {
@@ -591,7 +733,7 @@ func (r *Relay) davyflixReadPartFrom(ctx context.Context, target *url.URL, start
 // nil, is called when a successful response starts.
 func (r *Relay) davyflixRead(ctx context.Context, target *url.URL, byteRange string, limit int, answered func(http.Header)) *davyflixPartWriter {
 	part := &davyflixPartWriter{header: make(http.Header), limit: limit, answered: answered}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil) //nolint:gosec // G704: handed to r.handle, never sent; the token was checked there.
 	if err != nil {
 		return part
 	}
