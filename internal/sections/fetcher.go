@@ -4316,13 +4316,15 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		"mi.type = 'series'",
 		// A season newer than any the profile has watched (joined from
 		// `watched` below) arrived recently with at least one playable file
-		// in an in-scope library.
+		// in an in-scope library. DavyFlix: arrived means aired. A virtual
+		// library adds all seasons of a show at once, so by created_at a show
+		// that ended years ago looked like it had returned.
 		fmt.Sprintf(`EXISTS (
 			SELECT 1
 			FROM episodes ne
 			WHERE ne.series_id = mi.content_id
 			  AND ne.season_number > 0
-			  AND ne.created_at > NOW() - make_interval(days => $3)
+			  AND COALESCE(ne.air_date, ne.created_at) > NOW() - make_interval(days => $3)
 			  AND ne.season_number > COALESCE(w.max_season, 0)
 			  AND EXISTS (
 				SELECT 1 FROM media_files mf
@@ -4360,10 +4362,10 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		)
 		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id WHERE %s
 		ORDER BY (
-			SELECT MAX(ord.created_at)
+			SELECT MAX(COALESCE(ord.air_date, ord.created_at))
 			FROM episodes ord
 			WHERE ord.series_id = mi.content_id
-			  AND ord.created_at > NOW() - make_interval(days => $3)
+			  AND COALESCE(ord.air_date, ord.created_at) BETWEEN NOW() - make_interval(days => $3) AND NOW()
 		) DESC NULLS LAST, mi.content_id ASC
 		LIMIT $%d`,
 		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "), argIdx,

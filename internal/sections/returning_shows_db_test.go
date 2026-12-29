@@ -57,6 +57,7 @@ func TestReturningShowsDB(t *testing.T) {
 	// watched (0 for none), newAge is how long ago S2E1 was added.
 	newest, older := id("newest"), id("older")
 	caughtUp, noFile, stale, otherProfile, unwatched := id("caught-up"), id("no-file"), id("stale"), id("other-profile-series"), id("unwatched")
+	ended, airedNow := id("ended"), id("aired-now")
 	series := []struct {
 		id         string
 		watched    int
@@ -71,6 +72,8 @@ func TestReturningShowsDB(t *testing.T) {
 		{stale, 1, profileID, 60 * 24 * time.Hour, false},
 		{otherProfile, 1, otherProfileID, time.Hour, false},
 		{unwatched, 0, "", time.Hour, false},
+		{ended, 1, profileID, time.Hour, false},
+		{airedNow, 1, profileID, 60 * 24 * time.Hour, false},
 	}
 	var seriesIDs []string
 	for _, s := range series {
@@ -105,13 +108,18 @@ func TestReturningShowsDB(t *testing.T) {
 	}
 	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT unnest($1::text[]), $2`, seriesIDs, folderID)
 
+	// DavyFlix: a virtual library adds old and coming seasons at once, so the
+	// air date decides when it is known, not when the episode was added.
+	exec(`UPDATE episodes SET air_date = CURRENT_DATE - 3000 WHERE content_id = $1`, ended+"-s2e1")
+	exec(`UPDATE episodes SET air_date = CURRENT_DATE - 10 WHERE content_id = $1`, airedNow+"-s2e1")
+
 	section := ResolvedSection{ID: id("section"), SectionType: SectionReturningShows, ItemLimit: 20}
 	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{folderID}}
 	got, err := NewFetcher(pool).FetchOne(ctx, section, nil, []int{folderID}, userID, profileID, filter)
 	if err != nil {
 		t.Fatalf("FetchOne: %v", err)
 	}
-	if ids, want := contentIDs(got.Items), []string{newest, older}; strings.Join(ids, ",") != strings.Join(want, ",") {
+	if ids, want := contentIDs(got.Items), []string{newest, older, airedNow}; strings.Join(ids, ",") != strings.Join(want, ",") {
 		t.Fatalf("row = %v, want %v", ids, want)
 	}
 }
