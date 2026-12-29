@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { normalizeQueryDefinition, type QueryDefinition } from "@/api/types";
 import { isNotFoundProblem, problemFieldDetail, v2, V2ProblemError } from "@/api/v2/request";
+import { davyflixSyncRunningText } from "@/davyflix/collections/syncRunning";
 import { useDebounce } from "@/hooks/useDebounce";
 import { artworkSlotLabel, draftFieldLabel, saveFailed } from "@/lib/collections/copy";
 import { changedFields, mergeDraft, takeFields, type DraftField } from "@/lib/collections/draft";
@@ -209,6 +210,12 @@ export function useScopeSync<Raw extends WireCollection>(scope: CollectionScope<
     retry: false,
     mutationFn: (id: string) => scope.sync(id),
     onSuccess: (result, id) => {
+      if (result.status === "running") {
+        // DavyFlix: a long sync goes on after the server has answered.
+        toast.info(davyflixSyncRunningText());
+        void scope.invalidate(queryClient, id);
+        return;
+      }
       const matched = {
         count: result.itemsMatched,
         count_text: result.itemsMatched,

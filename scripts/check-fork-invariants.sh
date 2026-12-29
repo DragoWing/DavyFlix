@@ -474,6 +474,14 @@ else
   reject "collection sync must not lock per episode or fail on one unconfirmed movie (release_overrides.go, library_collection_service.go)"
 fi
 
+# 32. "Sync now" outlives its request: a proxy that gives up must not cancel it.
+if grep -q 'davyflixManualSyncs.run(ctx, id' internal/api/handlers/admin_collections_service.go \
+  && grep -q 'davyflixSyncRunningText()' web/src/hooks/queries/collectionScope.ts; then
+  pass "manual collection sync runs apart from its request"
+else
+  reject "Sync now must run detached from the request (davyflix_collection_sync.go, collectionScope.ts)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
