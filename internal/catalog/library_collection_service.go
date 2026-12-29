@@ -593,6 +593,9 @@ type collectionVirtualCreationTracker struct {
 	items       map[string]preparedCollectionItem
 	err         error
 	releaseGate *theatricalReleaseGate
+	// releaseLookupErr is the last failed release lookup (not a "no release"
+	// answer) of this run.
+	releaseLookupErr error
 }
 
 // movieReleaseIdentities unions an item's scalar external IDs with its
@@ -657,6 +660,15 @@ type collectionVirtualVariantCache struct {
 // release policy rejections.
 var ErrMemberVariantsUnavailable = fmt.Errorf("%w: getting virtual profile variants", ErrProviderUnavailable)
 
+// ErrMemberReleaseUnconfirmed marks one movie whose home release could not be
+// confirmed: TMDB lists none, its date is in the future, or the lookup failed.
+//
+// DavyFlix: upstream fails the whole collection sync on such a movie, so one
+// title without release data (for example a request that is already in the
+// library), or one slow TMDB answer out of a hundred, kept a list from ever
+// updating. Here it costs the collection only that movie.
+var ErrMemberReleaseUnconfirmed = fmt.Errorf("%w: movie release unconfirmed", ErrProviderUnavailable)
+
 func (s *LibraryCollectionService) hasCommittedCollectionState(ctx context.Context, collectionID, itemID string) (bool, error) {
 	if s == nil || s.collections == nil || s.collections.pool == nil {
 		return false, nil
@@ -716,7 +728,7 @@ func (s *LibraryCollectionService) resolveAcceptanceMember(
 	if tracker.err != nil {
 		return preparedCollectionItem{}, false, "", tracker.err
 	}
-	if !errors.Is(err, ErrMemberVariantsUnavailable) {
+	if !errors.Is(err, ErrMemberVariantsUnavailable) && !errors.Is(err, ErrMemberReleaseUnconfirmed) {
 		return preparedCollectionItem{}, false, "", err
 	}
 	hasState, stateErr := s.hasCommittedCollectionState(ctx, collection.ID, member.MediaItemID)
@@ -749,8 +761,10 @@ func (s *LibraryCollectionService) prepareVirtualAcceptanceMembers(
 	prepared := make(map[string]preparedCollectionItem, len(matched))
 	accepted := make([]LibraryCollectionItemInput, 0, len(matched))
 	var warnings []string
+	confirmed := false
 	for _, member := range matched {
 		if physical[member.MediaItemID] {
+			confirmed = true
 			accepted = append(accepted, member)
 			continue
 		}
@@ -760,6 +774,8 @@ func (s *LibraryCollectionService) prepareVirtualAcceptanceMembers(
 		}
 		if warn != "" {
 			warnings = append(warnings, warn)
+		} else {
+			confirmed = true
 		}
 		if keep {
 			if itemCandidate.item != nil {
@@ -767,6 +783,11 @@ func (s *LibraryCollectionService) prepareVirtualAcceptanceMembers(
 			}
 			accepted = append(accepted, member)
 		}
+	}
+	// DavyFlix: one unconfirmed movie costs only itself, but when TMDB could
+	// answer for no member at all the run must still report the outage.
+	if !confirmed && tracker.releaseLookupErr != nil {
+		return nil, nil, nil, tracker.releaseLookupErr
 	}
 	return accepted, prepared, warnings, nil
 }
@@ -1110,10 +1131,7 @@ func (s *LibraryCollectionService) EnsureCollectionItemMaterializedWithOptions(
 			} else if isFutureDate(item.Year, relDate) {
 				err := fmt.Errorf("%w: movie is not yet released", ErrProviderUnavailable)
 				s.observeCollectionMovieReleaseRejection(ctx, movieIDs, "future_date")
-				if tracker != nil {
-					tracker.err = err
-				}
-				return nil, err
+				return nil, fmt.Errorf("%w: %w", ErrMemberReleaseUnconfirmed, err)
 			} else {
 				tmdbID, _ := strconv.Atoi(item.TmdbID)
 				released, lookupErr = gate.lookupProvider(ctx, tmdbID)
@@ -1121,14 +1139,14 @@ func (s *LibraryCollectionService) EnsureCollectionItemMaterializedWithOptions(
 		}
 		if lookupErr != nil || !released {
 			err := lookupErr
+			if err != nil && tracker != nil {
+				tracker.releaseLookupErr = err
+			}
 			if err == nil {
 				err = fmt.Errorf("%w: movie has no confirmed home release", ErrProviderUnavailable)
 			}
 			s.observeCollectionMovieReleaseRejection(ctx, movieIDs, "no_home_release")
-			if tracker != nil {
-				tracker.err = err
-			}
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrMemberReleaseUnconfirmed, err)
 		}
 	}
 	var variants []VirtualPlaybackVariant

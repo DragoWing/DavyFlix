@@ -464,6 +464,16 @@ else
   reject "the test server must not migrate or work on the live database (cmd/silo/davyflix_test_server.go)"
 fi
 
+# 31. A collection sync takes one release lock per show, not per episode, and an
+# unconfirmed movie costs only itself.
+if grep -q '"catalog:release:%s:%s:%s"' internal/catalog/release_overrides.go \
+  && grep -q 'keys = slices.Compact(keys)' internal/catalog/release_overrides.go \
+  && [ "$(grep -c 'ErrMemberReleaseUnconfirmed' internal/catalog/library_collection_service.go)" -ge 4 ]; then
+  pass "collection sync survives long series and unconfirmed movies"
+else
+  reject "collection sync must not lock per episode or fail on one unconfirmed movie (release_overrides.go, library_collection_service.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
