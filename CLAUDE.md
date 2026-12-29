@@ -293,7 +293,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een film zonder bevestigde digitale release, of waarvan TMDB niet antwoordt, laat niet meer de hele lijst mislukken
   (`ErrMemberReleaseUnconfirmed` in `library_collection_service.go`): stond hij al in de collectie dan blijft hij, anders
   wordt hij overgeslagen, met een waarschuwing. Kan TMDB voor geen enkele titel antwoorden, dan mislukt de sync wel.
-- `scripts/check-fork-invariants.sh` (check 31) en `TestDavyFlixSeriesCollectionSyncFitsLockTableDB` bewaken dit na een sync.
+- "Sync now" loopt los van het verzoek (`internal/api/handlers/davyflix_collection_sync.go`): een lijst met lange series duurt
+  langer dan een proxy wacht (Cloudflare: 120 s), en de afgebroken verbinding brak ook de sync af. Na 50 s antwoordt de server
+  met status `running` en loopt de sync door (hooguit 15 minuten, 3 tegelijk). Een fout staat in Admin → Logs.
+- `scripts/check-fork-invariants.sh` (check 31 en 32) en `TestDavyFlixSeriesCollectionSyncFitsLockTableDB` bewaken dit na een sync.
 
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 
@@ -538,7 +541,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   al heeft (poster, achtergrond, seizoen, aflevering) en zoom in op het gezicht. De uitsnede gaat als gewone upload naar de server,
   dus alle apps tonen hem. Zet zulke beelden nooit zelf in de repository: die is openbaar en er zitten rechten op.
 - De profieleditor biedt alleen nog de ingebouwde set; een profiel met een oude DiceBear- of genummerde avatar houdt die.
-- `scripts/check-fork-invariants.sh` (check 32) bewaakt de bedrading na een sync.
+- `scripts/check-fork-invariants.sh` (check 33) bewaakt de bedrading na een sync.
 
 ## Feestdag-thema's (DavyFlix-afwijking)
 

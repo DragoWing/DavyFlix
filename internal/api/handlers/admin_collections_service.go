@@ -592,7 +592,7 @@ func (h *LibraryCollectionHandler) SyncAdminCollection(ctx context.Context, id s
 	if h.service == nil {
 		return nil, apiError(503, "service_unavailable", "Collection sync is not configured")
 	}
-	return h.service.SyncCollection(ctx, id)
+	return davyflixManualSyncs.run(ctx, id, davyflixSyncAnswerWithin, h.service.SyncCollection)
 }
 func (h *LibraryCollectionHandler) ListAdminCollectionTemplates(ctx context.Context) ([]templates.BundleWithTemplates, error) {
 	return h.templateRegistry().BundlesWithTemplates(), nil
