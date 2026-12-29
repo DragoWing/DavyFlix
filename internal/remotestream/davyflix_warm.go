@@ -19,6 +19,7 @@ package remotestream
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -56,6 +57,11 @@ const (
 	// davyflixWarmTailRead is read beside the head: the index of most films and
 	// their tags fit in it, and both are what a check asks for next.
 	davyflixWarmTailRead = 1 << 20
+	// davyflixWarmMedia is how much of the picture itself is kept when what comes
+	// before it (an MP4 index, attachments) fills most of the head.
+	davyflixWarmMedia = 3 << 20
+	// davyflixWarmHeadMax: a longer header is not kept whole, only the picture after it.
+	davyflixWarmHeadMax = 10 << 20
 	// davyflixWarmMinServe: fewer warm bytes than this are not worth splitting
 	// a request for.
 	davyflixWarmMinServe = 64 << 10
@@ -111,6 +117,19 @@ func (f *davyflixWarmFile) from(offset int64) []byte {
 		}
 	}
 	return best
+}
+
+// with returns the file with one more part. A part that follows the head
+// becomes one with it, so that a read runs on from one into the other.
+func (f *davyflixWarmFile) with(part davyflixWarmSegment) *davyflixWarmFile {
+	next := *f
+	next.segments = slices.Clone(f.segments)
+	if head := next.segments[0]; part.start == head.end() {
+		next.segments[0].data = slices.Concat(head.data, part.data)
+	} else {
+		next.segments = append(next.segments, part)
+	}
+	return &next
 }
 
 // davyflixWarmCache holds the warm parts per relay content key. Files and their
@@ -317,7 +336,12 @@ func (r *Relay) davyflixServeWarm(w http.ResponseWriter, request *http.Request, 
 	if condition := request.Header.Get("If-Range"); condition != "" && condition != file.header.Get(headerETag) {
 		return false, nil
 	}
-	start, end, open, ok := davyflixParseRange(request.Header.Get("Range"), file.total)
+	byteRange := request.Header.Get("Range")
+	whole := byteRange == ""
+	if whole {
+		byteRange = "bytes=0-" // the Android player opens a film without a range
+	}
+	start, end, open, ok := davyflixParseRange(byteRange, file.total)
 	if !ok {
 		return false, nil
 	}
@@ -336,12 +360,16 @@ func (r *Relay) davyflixServeWarm(w http.ResponseWriter, request *http.Request, 
 	}
 	header := file.header.Clone()
 	header.Set(headerAcceptRanges, "bytes")
-	header.Set(headerContentRange, fmt.Sprintf("bytes %d-%d/%d", start, end, file.total))
+	status := http.StatusOK
+	if !whole {
+		status = http.StatusPartialContent
+		header.Set(headerContentRange, fmt.Sprintf("bytes %d-%d/%d", start, end, file.total))
+	}
 	header.Set(headerContentLength, strconv.FormatInt(length, 10))
 	next := start + int64(len(data))
 	slog.InfoContext(ctx, "davyflix: relay serves a prepared part", "component", "remotestream",
 		"content_key", contentKey, "range", request.Header.Get("Range"), "bytes", len(data), "complete", next > end)
-	joined := &davyflixWarmJoin{ResponseWriter: w, warm: data, warmHeader: header, header: make(http.Header),
+	joined := &davyflixWarmJoin{ResponseWriter: w, warm: data, warmHeader: header, warmStatus: status, header: make(http.Header),
 		wantRange: fmt.Sprintf("bytes %d-%d/%d", next, end, file.total)}
 	if next > end {
 		return true, joined.writeWarm()
@@ -386,6 +414,7 @@ type davyflixWarmJoin struct {
 	http.ResponseWriter
 	warm       []byte
 	warmHeader http.Header
+	warmStatus int
 	header     http.Header // of the upstream response
 	wantRange  string
 	matches    bool
@@ -444,7 +473,7 @@ func (w *davyflixWarmJoin) writeWarm() error {
 
 func (w *davyflixWarmJoin) sendWarm() error {
 	maps.Copy(w.ResponseWriter.Header(), w.warmHeader)
-	w.ResponseWriter.WriteHeader(http.StatusPartialContent)
+	w.ResponseWriter.WriteHeader(w.warmStatus)
 	_, err := w.ResponseWriter.Write(w.warm) //nolint:gosec // G705: film bytes from the provider, sent with its media type.
 	return err
 }
@@ -465,7 +494,8 @@ func (r *Relay) DavyFlixWarmOnFirstRead() { r.warmOnFirstRead = true }
 // several requests one after another (the head, the index, the head again), and
 // a provider that takes seconds for each made the viewer wait for all of them.
 func (r *Relay) davyflixWarmForPlayer(ctx context.Context, request *http.Request, relayToken, contentKey string) {
-	first, last, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(request.Header.Get("Range")), rangeUnitPrefix), "-")
+	byteRange := cmp.Or(strings.TrimSpace(request.Header.Get("Range")), "bytes=0-")
+	first, last, ok := strings.Cut(strings.TrimPrefix(byteRange, rangeUnitPrefix), "-")
 	at, err := strconv.ParseInt(first, 10, 64)
 	if !ok || (first != "" && (err != nil || at >= davyflixWarmPiece)) || (first == "" && last == "") {
 		return // it opens no film
@@ -573,11 +603,18 @@ func (r *Relay) davyflixWarmToken(ctx context.Context, token string, target *url
 	if err != nil || known == nil {
 		return err
 	}
-	if end != nil {
-		if part := <-end; len(part.data) > 0 && part.end() == known.total {
-			next := *known
-			next.segments = append(slices.Clone(known.segments), part)
-			known = &next
+	layout := davyflixReadLayout(known.segments[0].data, known.total)
+	media := r.davyflixReadMedia(endCtx, target, known, layout.media)
+	for end != nil || media != nil {
+		var part davyflixWarmSegment
+		select {
+		case part = <-end:
+			end = nil
+		case part = <-media:
+			media = nil
+		}
+		if len(part.data) > 0 {
+			known = known.with(part)
 			r.warm.put(contentKey, known, time.Now())
 		}
 	}
@@ -592,13 +629,10 @@ func (r *Relay) davyflixWarmToken(ctx context.Context, token string, target *url
 		if err != nil || int64(len(data)) != length {
 			return false
 		}
-		next := *known
-		next.segments = append(slices.Clone(known.segments), davyflixWarmSegment{start: start, data: data})
-		known = &next
+		known = known.with(davyflixWarmSegment{start: start, data: data})
 		r.warm.put(contentKey, known, time.Now())
 		return true
 	}
-	layout := davyflixReadLayout(known.segments[0].data, known.total)
 	tail := max(0, known.total-davyflixWarmTail)
 	if layout.index < 0 || known.total-layout.index > davyflixWarmIndexMax {
 		if layout.index >= 0 && !add(layout.index, davyflixWarmIndexMax) {
@@ -627,9 +661,32 @@ func (r *Relay) davyflixReadEnd(ctx context.Context, target *url.URL, total int6
 		read <- davyflixWarmSegment{}
 		return read
 	}
+	return r.davyflixReadBeside(ctx, target, start, total-start)
+}
+
+// davyflixReadMedia reads the first picture of a film whose header, which ends
+// at media, leaves too little of it in the head. It returns nil when there is
+// enough, or all of that is kept already.
+func (r *Relay) davyflixReadMedia(ctx context.Context, target *url.URL, file *davyflixWarmFile, media int64) <-chan davyflixWarmSegment {
+	head := file.segments[0].end()
+	end := min(media+davyflixWarmMedia, file.total)
+	if media <= 0 || head >= end || head >= media+davyflixWarmMedia/2 || len(file.from(media)) >= davyflixWarmMedia/2 {
+		return nil
+	}
+	start := head
+	if end > davyflixWarmHeadMax {
+		start = max(head, media)
+	}
+	return r.davyflixReadBeside(ctx, target, start, end-start)
+}
+
+// davyflixReadBeside reads a part while other work goes on. The channel gets one
+// answer, empty when the part could not be read.
+func (r *Relay) davyflixReadBeside(ctx context.Context, target *url.URL, start, length int64) <-chan davyflixWarmSegment {
+	read := make(chan davyflixWarmSegment, 1)
 	go func() {
-		data, _, err := r.davyflixReadPart(ctx, target, start, total-start)
-		if err != nil || int64(len(data)) != total-start {
+		data, _, err := r.davyflixReadPart(ctx, target, start, length)
+		if err != nil || int64(len(data)) != length {
 			read <- davyflixWarmSegment{}
 			return
 		}
@@ -781,6 +838,8 @@ func (w *davyflixPartWriter) Write(body []byte) (int, error) {
 // none after the head, or its format is unknown.
 type davyflixLayout struct {
 	index int64
+	// media is where the picture starts, or 0 when that is not known.
+	media int64
 	// Matroska only.
 	cues       int64
 	segment    int64
@@ -791,7 +850,7 @@ type davyflixLayout struct {
 func davyflixReadLayout(head []byte, total int64) davyflixLayout {
 	layout := davyflixLayout{index: -1, cues: -1, nsPerTick: 1_000_000}
 	if len(head) >= 8 && string(head[4:8]) == "ftyp" {
-		layout.index = davyflixMP4Index(head, total)
+		layout.index, layout.media = davyflixMP4Index(head, total)
 		return layout
 	}
 	r := bytes.NewReader(head)
@@ -808,6 +867,9 @@ func davyflixReadLayout(head []byte, total int64) davyflixLayout {
 	for at = layout.segment; ; {
 		id, size, headerLen, err = matroska.ReadElementHeader(r, at)
 		if err != nil || id == matroska.IDCluster || size < 0 {
+			if at < total {
+				layout.media = at // also where the head ends before the first cluster
+			}
 			break
 		}
 		if id == matroska.IDCues {
@@ -869,23 +931,23 @@ func (l davyflixLayout) cluster(file *davyflixWarmFile, seconds float64) (int64,
 }
 
 // davyflixMP4Index returns where the moov box of an MP4 file is when it comes
-// after the media, or -1.
-func davyflixMP4Index(head []byte, total int64) int64 {
+// after the media, or -1, and where the media starts.
+func davyflixMP4Index(head []byte, total int64) (index, media int64) {
 	for at := int64(0); at >= 0 && at+16 <= int64(len(head)); {
 		size := int64(binary.BigEndian.Uint32(head[at:]))
 		if size == 1 {
 			size = int64(binary.BigEndian.Uint64(head[at+8:])) //nolint:gosec // G115: a wrapped size is negative and refused below.
 		}
+		next := at + size
 		switch kind := string(head[at+4 : at+8]); {
-		case kind == "moov" || size < 8:
-			return -1
+		case size < 8 || next < 0 || next >= total:
+			return -1, 0
+		case kind == "moov":
+			return -1, next
 		case kind == "mdat":
-			if next := at + size; next > 0 && next < total {
-				return next
-			}
-			return -1
+			return next, at
 		}
-		at += size
+		at = next
 	}
-	return -1
+	return -1, 0
 }
