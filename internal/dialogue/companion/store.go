@@ -144,18 +144,21 @@ type table struct {
 // noID is the SQL for a row with no id or revision of its own to report.
 const noID = "0::bigint"
 
+// columnFingerprint is the column that says what a row was written from.
+const columnFingerprint = "fingerprint"
+
 var (
-	digests = table{name: "dialogue_digests", fresh: "fingerprint", fingerprinted: true,
+	digests = table{name: "dialogue_digests", fresh: columnFingerprint, fingerprinted: true,
 		payload: "events", id: noID, revision: noID,
 		reset: "fingerprint = NULL, events = NULL"}
-	recaps = table{name: "dialogue_recaps", fresh: "fingerprint", fingerprinted: true,
+	recaps = table{name: "dialogue_recaps", fresh: columnFingerprint, fingerprinted: true,
 		payload: "bullets", id: "id", revision: "revision",
 		reset: "fingerprint = NULL, bullets = NULL", onComplete: "revision = revision + 1"}
 	translations = table{name: "dialogue_recap_translations", fresh: "recap_revision",
 		payload: "bullets", id: noID, revision: "recap_revision",
 		reset: "recap_revision = EXCLUDED.recap_revision, bullets = NULL",
 		guard: " AND recap_revision = (SELECT revision FROM dialogue_recaps WHERE id = recap_id)"}
-	digestTranslations = table{name: "dialogue_digest_translations", fresh: "fingerprint", textual: true,
+	digestTranslations = table{name: "dialogue_digest_translations", fresh: columnFingerprint, textual: true,
 		payload: "events", id: noID, revision: noID,
 		reset: "fingerprint = EXCLUDED.fingerprint, events = NULL",
 		guard: ` AND fingerprint = (SELECT d.fingerprint FROM dialogue_digests d

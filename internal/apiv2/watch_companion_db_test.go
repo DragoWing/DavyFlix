@@ -87,7 +87,7 @@ func decodeWatchLines(t *testing.T, rec *httptest.ResponseRecorder) watchLinesRe
 // line once. It drives the operation over Postgres with a real DetailService,
 // handler, transcript store and lister, and a fake access seam that gives
 // each profile its own filter.
-func TestWatchDialogueLinesDB(t *testing.T) {
+func TestWatchDialogueLinesDB(t *testing.T) { //nolint:funlen // upstream function exceeds Vio's 100-line limit; refactor tracked separately
 	pool := viewerAccessTestPool(t)
 	fx := seedDialogueFixture(t, pool)
 	store := &countingTranscripts{ReadStore: dialogue.NewStore(pool)}

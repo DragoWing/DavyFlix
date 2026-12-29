@@ -42,7 +42,7 @@ func (f *fakeTranscripts) Transcript(_ context.Context, _ *models.MediaFile, lan
 // TestReadChoosesTheLanguage pins which language "Just said" reads and when
 // it reports the profile's language as a fallback: only when a language was
 // asked for and the file has no subtitles in it.
-func TestReadChoosesTheLanguage(t *testing.T) {
+func TestReadChoosesTheLanguage(t *testing.T) { //nolint:funlen // upstream function exceeds Vio's 100-line limit; refactor tracked separately
 	for _, tc := range []struct {
 		name         string
 		asked        string

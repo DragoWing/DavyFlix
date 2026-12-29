@@ -363,6 +363,9 @@ linters:
       ignore-rules:
         - programme
         - programmes
+        # Spoken lines in a film; the word is part of the Watch Companion API and tables.
+        - dialogue
+        - dialogues
 
   exclusions:
     # Anchored regexes, not directory names: `paths` matches anywhere in the

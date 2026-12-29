@@ -75,7 +75,7 @@ func mustFingerprint(t *testing.T, in PlanInput, descriptors map[int]dialogue.So
 // TestFingerprintProperty checks what moves a fingerprint: any change to a
 // source descriptor, a cut span, a synopsis or the prompt or transcript
 // version, and nothing else.
-func TestFingerprintProperty(t *testing.T) {
+func TestFingerprintProperty(t *testing.T) { //nolint:funlen // upstream function exceeds Vio's 100-line limit; refactor tracked separately
 	base := mustFingerprint(t, fixtureInput(), fixtureDescriptors())
 	differs := func(t *testing.T, what, got string) {
 		t.Helper()

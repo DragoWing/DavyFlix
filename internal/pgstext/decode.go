@@ -326,7 +326,7 @@ func (p *placed) runs() iter.Seq[run] {
 		for i := 0; i < len(o.rle) && y < o.height; {
 			color, length := o.rle[i], 1
 			i++
-			if color == 0 {
+			if color == 0 { //nolint:nestif // upstream branch nesting exceeds Vio's limit; refactor tracked separately
 				if i >= len(o.rle) {
 					return
 				}
