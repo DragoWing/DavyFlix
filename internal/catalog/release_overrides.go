@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -53,7 +54,15 @@ func (id ReleaseIdentity) Validate() error {
 	return nil
 }
 
+// DavyFlix: every episode of a show shares one key per provider ID. Upstream
+// keys each episode, and a collection sync holds the locks of all its shows
+// until it commits: a list like "Airing Today" then needs tens of thousands of
+// entries in PostgreSQL's lock table (about 6,400 by default) and fails. The
+// writer (Mutate) uses this same key, so it still waits for every reader.
 func (id ReleaseIdentity) lockKey() string {
+	if id.MediaType == "episode" {
+		return fmt.Sprintf("catalog:release:%s:%s:%s", id.MediaType, id.Provider, id.ProviderID)
+	}
 	return fmt.Sprintf("catalog:release:%s:%s:%s:%d:%d", id.MediaType, id.Provider, id.ProviderID, id.SeasonNumber, id.EpisodeNumber)
 }
 
@@ -430,6 +439,9 @@ func lockReleaseIdentitiesTx(ctx context.Context, tx pgx.Tx, ids []ReleaseIdenti
 	for _, id := range sorted {
 		keys = append(keys, id.lockKey())
 	}
+	// Sorted identities keep one show's episodes together, so equal keys are
+	// adjacent.
+	keys = slices.Compact(keys)
 	_, err := tx.Exec(ctx, `
 		SELECT pg_advisory_xact_lock_shared(hashtextextended(k, 0))
 		FROM unnest($1::text[]) WITH ORDINALITY AS t(k, ord)

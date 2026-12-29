@@ -302,7 +302,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   AIOStreams is dat vaak een andere release. Admin → Playback → Bufferen zet de standaard voor alle profielen
   (`defaults.playback.buffering_quality_mode`); een eigen keuze van een profiel gaat voor. Standaard blijft Automatisch.
 - `admin_default` op `playback.buffering_quality_mode` in `contracts/settings/v1/manifest.json` is van ons; zet het na een sync terug
-  en draai `make settings-bindings`. Web: `web/src/davyflix/buffering/`. `scripts/check-fork-invariants.sh` (check 31) bewaakt dit.
+  en draai `make settings-bindings`. Web: `web/src/davyflix/buffering/`. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit.
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
@@ -338,6 +338,19 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   zet hem aan. `scripts/check-fork-invariants.sh` (check 23) bewaakt de bedrading.
 - Pluginmanifesten worden via de plugincache gelezen (`loadInstallationManifest`), niet via het opgeslagen
   `install_path`: dat kan nog naar een oude cachemap (`/tmp/silo-plugins`) wijzen.
+
+## Collecties bijwerken (DavyFlix-afwijking)
+
+- Een sync houdt per serie één slot per provider-ID vast, niet per aflevering (`lockKey` in
+  `internal/catalog/release_overrides.go`). Upstream nam er een per aflevering tot het einde van de sync, waardoor een
+  lijst met veel lange series (Airing Today, Popular TV Shows) de slotentabel van PostgreSQL vulde ("out of shared memory").
+- Een film zonder bevestigde digitale release, of waarvan TMDB niet antwoordt, laat niet meer de hele lijst mislukken
+  (`ErrMemberReleaseUnconfirmed` in `library_collection_service.go`): stond hij al in de collectie dan blijft hij, anders
+  wordt hij overgeslagen, met een waarschuwing. Kan TMDB voor geen enkele titel antwoorden, dan mislukt de sync wel.
+- "Sync now" loopt los van het verzoek (`internal/api/handlers/davyflix_collection_sync.go`): een lijst met lange series duurt
+  langer dan een proxy wacht (Cloudflare: 120 s), en de afgebroken verbinding brak ook de sync af. Na 50 s antwoordt de server
+  met status `running` en loopt de sync door (hooguit 15 minuten, 3 tegelijk). Een fout staat in Admin → Logs.
+- `scripts/check-fork-invariants.sh` (check 31 en 32) en `TestDavyFlixSeriesCollectionSyncFitsLockTableDB` bewaken dit na een sync.
 
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 

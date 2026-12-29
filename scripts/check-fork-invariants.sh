@@ -474,7 +474,25 @@ else
   reject "the test server must not migrate or work on the live database (cmd/silo/davyflix_test_server.go)"
 fi
 
-# 31. The administrator sets "Lower quality when buffering" for every profile:
+# 31. A collection sync takes one release lock per show, not per episode, and an
+# unconfirmed movie costs only itself.
+if grep -q '"catalog:release:%s:%s:%s"' internal/catalog/release_overrides.go \
+  && grep -q 'keys = slices.Compact(keys)' internal/catalog/release_overrides.go \
+  && [ "$(grep -c 'ErrMemberReleaseUnconfirmed' internal/catalog/library_collection_service.go)" -ge 4 ]; then
+  pass "collection sync survives long series and unconfirmed movies"
+else
+  reject "collection sync must not lock per episode or fail on one unconfirmed movie (release_overrides.go, library_collection_service.go)"
+fi
+
+# 32. "Sync now" outlives its request: a proxy that gives up must not cancel it.
+if grep -q 'davyflixManualSyncs.run(ctx, id' internal/api/handlers/admin_collections_service.go \
+  && grep -q 'davyflixSyncRunningText()' web/src/hooks/queries/collectionScope.ts; then
+  pass "manual collection sync runs apart from its request"
+else
+  reject "Sync now must run detached from the request (davyflix_collection_sync.go, collectionScope.ts)"
+fi
+
+# 33. The administrator sets "Lower quality when buffering" for every profile:
 # the manifest marks it admin_default and Admin -> Playback has the field.
 if python3 - <<'PY' && grep -q 'BufferingDefaultAdminField form' web/src/pages/admin-settings/PlaybackSettings.tsx; then
 import json, sys
