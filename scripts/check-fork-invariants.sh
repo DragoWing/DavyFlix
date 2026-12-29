@@ -515,6 +515,14 @@ else
   reject "admin default for playback.buffering_quality_mode missing (web/src/davyflix/buffering)"
 fi
 
+# 35. "Show new episodes first" goes by air date for virtual episodes, not by when
+# a sync added their files.
+if grep -q 'nextUpReleaseLateral+davyflixNextUpReleaseLateral' internal/catalog/nextup_repo.go; then
+  pass "new episodes first follows the air date of virtual episodes"
+else
+  reject "virtual next-up episodes must rank by air date (internal/catalog/davyflix_nextup_release.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

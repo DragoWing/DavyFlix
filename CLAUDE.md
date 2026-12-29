@@ -363,6 +363,13 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   seizoenen tegelijk toe, dus daar stonden ook gestopte series tussen. `lookback_days` wordt nog aanvaard maar doet niets.
 - De uitleg bij de rij komt uit `web/src/i18n/davyflixRequestWording.ts`. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit.
 
+## Nieuwe afleveringen eerst (DavyFlix-afwijking)
+
+- Met "Show new episodes first" (`ui.next_up_new_releases_first`) telt een virtuele aflevering als nieuw vanaf haar uitzenddatum
+  (`internal/catalog/davyflix_nextup_release.go`, haak in `buildListNextUpQuery`). Upstream neemt het moment waarop de aflevering in
+  de bibliotheek kwam; een sync voegt oude series in één keer toe, waardoor die boven een net uitgezonden aflevering stonden.
+- `scripts/check-fork-invariants.sh` (check 35) en `TestDavyFlixNextUpNewEpisodesFollowAirDateDB` bewaken dit na een sync.
+
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 
 - Een virtuele serie koppelt al haar afleveringen aan de bibliotheek, ook die nog niet zijn uitgezonden;
@@ -429,6 +436,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Of een play Completed is, volgt uit het verste punt dat door kijken bereikt is (`WatchTime.FurthestPosition`), niet alleen
   uit de laatste positie: een film die uit was en daarna opnieuw begon of terugspoelde blijft Completed
   (`internal/api/handlers/davyflix_history_outcome.go`). Doorspoelen naar het einde telt daarbij niet als kijken.
+  Migratie `20261229112012` zette oude Partial-rijen met minstens 95% gemeten kijktijd eenmalig op Completed.
 - De afspeelmethode van een samengevoegde rij is die van de langste kijksessie (`longerStretch` in `playback_admin_store.go`),
   zodat een afgebroken transcode van een minuut niet het label van een hele film bepaalt.
 - De pagina Playback History toont lopende sessies bovenaan, met "Speelt nu" of "Gepauzeerd" (`web/src/davyflix/history/`). Ze staan
