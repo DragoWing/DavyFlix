@@ -328,3 +328,31 @@ func TestDavyFlixMP4Index(t *testing.T) {
 		}
 	}
 }
+
+// A provider that ignores ranges sends the whole film. Reading ahead stops at
+// its limit and keeps nothing, and the player still gets the film.
+func TestDavyFlixWarmProviderWithoutRanges(t *testing.T) {
+	film, _ := davyflixFilm()
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "video/x-matroska")
+		w.Header().Set("Content-Length", strconv.Itoa(len(film)))
+		_, _ = w.Write(film)
+	}))
+	defer provider.Close()
+	relay := NewRelay()
+	relay.DavyFlixWarmOnFirstRead()
+	defer func() { _ = relay.Close(context.Background()) }()
+	relayURL, release, err := relay.RegisterInsecure(context.Background(), provider.URL+"/film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := relay.DavyFlixWarm(context.Background(), relayURL, nil); err != nil {
+		t.Fatal(err)
+	}
+	done, _ := relay.DavyFlixWarmForProbe(context.Background(), relayURL)
+	<-done
+	if res, complete := davyflixGet(t, relayURL, "bytes=0-"); !complete || res.status != http.StatusOK || res.body != string(film) {
+		t.Fatalf("got HTTP %d with %d bytes, want the whole film", res.status, len(res.body))
+	}
+}

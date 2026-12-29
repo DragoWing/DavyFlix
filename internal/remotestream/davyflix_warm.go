@@ -787,9 +787,11 @@ func (r *Relay) davyflixReadPartFrom(ctx context.Context, target *url.URL, start
 }
 
 // davyflixRead sends one range request through the relay. answered, which may be
-// nil, is called when a successful response starts.
-func (r *Relay) davyflixRead(ctx context.Context, target *url.URL, byteRange string, limit int, answered func(http.Header)) *davyflixPartWriter {
-	part := &davyflixPartWriter{header: make(http.Header), limit: limit, answered: answered}
+// nil, is called when a successful response starts. The result is named because
+// it is also returned when the relay aborts the response with a panic, as it
+// does at limit when the provider ignores the range and sends the whole file.
+func (r *Relay) davyflixRead(ctx context.Context, target *url.URL, byteRange string, limit int, answered func(http.Header)) (part *davyflixPartWriter) {
+	part = &davyflixPartWriter{header: make(http.Header), limit: limit, answered: answered}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil) //nolint:gosec // G704: handed to r.handle, never sent; the token was checked there.
 	if err != nil {
 		return part
