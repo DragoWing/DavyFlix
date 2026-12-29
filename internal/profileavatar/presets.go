@@ -33,6 +33,9 @@ func KnownPreset(id string) bool {
 	if _, ok := legacyPresetIDs[id]; ok {
 		return true
 	}
+	if IsDavyFlixPreset(id) { // DavyFlix
+		return true
+	}
 	_, _, ok := parseDiceBearPresetID(id)
 	return ok
 }
@@ -40,6 +43,9 @@ func KnownPreset(id string) bool {
 func bundledAvatarURL(id string) string {
 	if style, seed, ok := parseDiceBearPresetID(id); ok {
 		return diceBearAvatarURL(style, seed)
+	}
+	if IsDavyFlixPreset(id) { // DavyFlix
+		return DavyFlixPresetURL(id)
 	}
 	return "/profile-avatars/" + id + ".svg"
 }

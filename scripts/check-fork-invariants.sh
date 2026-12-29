@@ -474,6 +474,18 @@ else
   reject "collection sync must not lock per episode or fail on one unconfirmed movie (release_overrides.go, library_collection_service.go)"
 fi
 
+# 32. Every profile has an avatar: the built-in one until it picks or uploads its own.
+if [ "$(grep -c 'profileavatar.WithDavyFlixDefaults(' internal/api/handlers/profiles.go)" -ge 1 ] \
+  && grep -q 'withDavyFlixDefaultAvatar(ctx, store, p)' internal/api/handlers/profiles.go \
+  && grep -q 'profileavatar.WithDavyFlixDefaults(rows)' internal/api/handlers/admin_users_service.go \
+  && grep -q 'profileavatar.IsDavyFlixPreset(id)' internal/api/handlers/profile_avatars.go \
+  && grep -q 'registerDavyFlixAvatars(reg)' internal/apiv2/document.go \
+  && grep -q '<AvatarPicker />' web/src/pages/settings/InterfaceSettings.tsx; then
+  pass "every profile has an avatar"
+else
+  reject "profiles without an own avatar must get a built-in one (internal/profileavatar/davyflix_presets.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

@@ -357,6 +357,7 @@ var householdGateExemptOperations = map[string]string{
 	"cancelVirtualCandidatesRefresh": "owner-scoped async re-list job",
 	"requestVirtualRelease":          "owner-scoped provider release request",
 	"listSeasonalThemes":             "static seasonal holiday and vibe catalog",
+	"getProfileAvatarCatalog":        "static list of built-in avatars", // DavyFlix
 }
 
 // TestHouseholdProfileGateCoversProfileOptionalOperations: every operation

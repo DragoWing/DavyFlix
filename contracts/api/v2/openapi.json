@@ -1963,7 +1963,7 @@
         "additionalProperties": false,
         "properties": {
           "avatar": {
-            "description": "Avatar reference; empty when none",
+            "description": "Avatar reference. A profile that has not chosen or uploaded an avatar reports the built-in one it gets by default",
             "examples": [
               "preset:fox"
             ],
@@ -55632,7 +55632,7 @@
             "type": "boolean"
           },
           "avatar": {
-            "description": "Avatar reference; empty when none",
+            "description": "Avatar reference. A profile that has not chosen or uploaded an avatar reports the built-in one it gets by default",
             "examples": [
               "preset:fox"
             ],
@@ -55825,6 +55825,50 @@
         ],
         "type": "object"
       },
+      "ProfileAvatarCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileAvatarCategory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "type": "object"
+      },
+      "ProfileAvatarCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "examples": [
+              "animals"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Animals"
+            ],
+            "type": "string"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileAvatarPreset"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "presets"
+        ],
+        "type": "object"
+      },
       "ProfileAvatarForm": {
         "additionalProperties": false,
         "properties": {
@@ -55841,11 +55885,50 @@
         ],
         "type": "object"
       },
+      "ProfileAvatarPreset": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Refer to it as preset:\u003cid\u003e in a profile's avatar",
+            "examples": [
+              "farm-davyflix-fox"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Fox"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Public path of the picture",
+            "examples": [
+              "/profile-avatars/farm-davyflix-fox.png"
+            ],
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "url"
+        ],
+        "type": "object"
+      },
       "ProfileCollection": {
         "additionalProperties": false,
         "properties": {
           "avatar_upload_enabled": {
             "description": "Whether this server accepts avatar uploads (an avatar store is configured)",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "farm_avatars_supported": {
+            "description": "Whether getProfileAvatarCatalog lists built-in avatars",
             "examples": [
               true
             ],
@@ -55888,6 +55971,7 @@
         },
         "required": [
           "avatar_upload_enabled",
+          "farm_avatars_supported",
           "max_advisory_age_supported",
           "require_advisory_age_supported",
           "items"
@@ -56531,7 +56615,7 @@
             "type": "boolean"
           },
           "avatar": {
-            "description": "Preset avatar reference; null removes the avatar",
+            "description": "Preset avatar reference; null brings the default built-in avatar back",
             "examples": [
               "preset:fox"
             ],
@@ -235568,6 +235652,161 @@
         "x-silo-demo-restricted": true,
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/profiles/avatar-catalog": {
+      "get": {
+        "operationId": "getProfileAvatarCatalog",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Language of the labels as a BCP 47 tag: Dutch for nl, English otherwise",
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "description": "Language of the labels as a BCP 47 tag: Dutch for nl, English otherwise",
+              "examples": [
+                "nl-NL"
+              ],
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileAvatarCatalog"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the built-in profile avatars (DavyFlix).",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "profile_scoped"
       }
     },
     "/api/v2/profiles/household/sessions": {

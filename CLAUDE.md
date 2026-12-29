@@ -522,6 +522,24 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   profielthema gaat voor op de accentkleur van Admin → Branding. De videospeler blijft zwart.
 - De Android-apps (DragoWing/DavyFlix-Android) lezen en schrijven dezelfde key; houd de kleuren gelijk.
 
+## Avatars: iedereen heeft er een (DavyFlix-afwijking)
+
+- Een profiel zonder eigen avatar krijgt vanzelf een van de 48 ingebouwde (`internal/profileavatar/davyflix_presets.go`,
+  `WithDavyFlixDefaults`). Dat wordt bij het lezen berekend uit het profiel-ID en nergens opgeslagen: een gekozen of geüploade
+  avatar wint altijd, en wie die weghaalt krijgt de ingebouwde terug. Binnen een account krijgen geen twee profielen dezelfde.
+- De afbeeldingen (`web/public/profile-avatars/farm-davyflix-*.png`) tekent `web/scripts/generate-davyflix-avatars.mjs`. De id's
+  beginnen met `farm-` en zijn PNG, want alleen dat tonen en kiezen de Android-apps. Zet een nieuwe avatar in het script, in
+  `davyflix_presets.go` en in `web/src/davyflix/avatars/presets.ts`. Teken eigen figuren per genre, nooit een kopie van een bestaand film- of seriepersonage.
+- `GET /api/v2/profiles/avatar-catalog` en `farm_avatars_supported` in de profielenlijst zetten de kiezer in de apps aan (zelfde
+  vorm als Silo's boerderij-avatars).
+- Elk profiel kiest of uploadt zijn eigen avatar: website Instellingen → Interface (`web/src/davyflix/avatars/AvatarPicker.tsx`),
+  apps "Avatar kiezen". De profieleditor blijft van het hoofdprofiel.
+- Personage als avatar (website, `ScenePicker.tsx` en `CropDialog.tsx`): kies een populaire of gezochte titel, een beeld dat de server
+  al heeft (poster, achtergrond, seizoen, aflevering) en zoom in op het gezicht. De uitsnede gaat als gewone upload naar de server,
+  dus alle apps tonen hem. Zet zulke beelden nooit zelf in de repository: die is openbaar en er zitten rechten op.
+- De profieleditor biedt alleen nog de ingebouwde set; een profiel met een oude DiceBear- of genummerde avatar houdt die.
+- `scripts/check-fork-invariants.sh` (check 32) bewaakt de bedrading na een sync.
+
 ## Feestdag-thema's (DavyFlix-afwijking)
 
 - Admin → Uiterlijk → Kleuren → "Feestdag-thema's" (serverinstelling `branding.davyflix_holiday_theme`):

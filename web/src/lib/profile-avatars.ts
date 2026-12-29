@@ -1,5 +1,6 @@
 import type { Profile } from "@/api/types";
-import { t } from "@/i18n";
+import { DAVYFLIX_AVATAR_STYLE, davyFlixAvatars } from "@/davyflix/avatars/presets"; // DavyFlix
+import { appIntl, t } from "@/i18n";
 
 export interface ProfileAvatarPreset {
   id: string;
@@ -82,6 +83,16 @@ const LEGACY_PROFILE_AVATAR_PRESETS: ProfileAvatarPreset[] = [
 ];
 
 export const PROFILE_AVATAR_STYLES: ProfileAvatarStyleOption[] = [
+  {
+    // DavyFlix: the built-in avatars, which the Android apps show too.
+    id: DAVYFLIX_AVATAR_STYLE,
+    label: "DavyFlix",
+    get summary() {
+      return appIntl().locale.toLowerCase().startsWith("nl")
+        ? "Films, series en dieren"
+        : "Movies, series and animals";
+    },
+  },
   {
     id: "identicon",
     get label() {
@@ -255,6 +266,7 @@ export function buildProfileAvatarPresetBatch(styleId: string, batch = 0): Profi
   const normalizedStyle = PROFILE_AVATAR_STYLES.some((style) => style.id === styleId)
     ? styleId
     : (PROFILE_AVATAR_STYLES[0]?.id ?? "identicon");
+  if (normalizedStyle === DAVYFLIX_AVATAR_STYLE) return davyFlixAvatars(appIntl().locale); // DavyFlix
 
   return Array.from({ length: PROFILE_AVATAR_OPTION_COUNT }, (_, index) => {
     const adjective =
@@ -279,7 +291,11 @@ export function resolveProfileAvatarPreset(
   if (diceBear) {
     return createDiceBearPreset(diceBear.styleId, diceBear.seed);
   }
-  return LEGACY_PROFILE_AVATAR_PRESETS.find((preset) => preset.id === avatarRef) ?? null;
+  return (
+    LEGACY_PROFILE_AVATAR_PRESETS.find((preset) => preset.id === avatarRef) ??
+    davyFlixAvatars(appIntl().locale).find((preset) => preset.id === avatarRef) ?? // DavyFlix
+    null
+  );
 }
 
 export function parseProfileAvatarPresetRef(avatarRef: string | null | undefined) {
@@ -294,4 +310,11 @@ export function parseProfileAvatarPresetRef(avatarRef: string | null | undefined
 
 export function resolveProfileAvatarImage(profile: Pick<Profile, "avatar_url"> | null | undefined) {
   return profile?.avatar_url ?? "";
+}
+
+/** DavyFlix: replaces upstream's hint, which is about DiceBear and initials. */
+export function avatarPresetsHint() {
+  return appIntl().locale.toLowerCase().startsWith("nl")
+    ? "Kies een avatar. Kies je niets, dan krijgt het profiel er vanzelf een. Een eigen foto gaat voor."
+    : "Choose an avatar. Without a choice the profile gets one by itself. Your own photo wins.";
 }

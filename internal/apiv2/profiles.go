@@ -16,7 +16,7 @@ import (
 
 // ProfileAvatar is a profile's avatar as every profile projection reports it.
 type ProfileAvatar struct {
-	Avatar       string `json:"avatar" doc:"Avatar reference; empty when none" example:"preset:fox"`
+	Avatar       string `json:"avatar" doc:"Avatar reference. A profile that has not chosen or uploaded an avatar reports the built-in one it gets by default" example:"preset:fox"`
 	AvatarURL    string `json:"avatar_url,omitempty" format:"uri-reference" doc:"Where to fetch the avatar; absent when there is none to fetch" example:"/avatars/presets/fox.png"`
 	AvatarSource string `json:"avatar_source" enum:"none,preset,upload" example:"preset"`
 }
@@ -57,7 +57,7 @@ type Profile struct {
 // leaves the field unchanged; null clears a nullable one.
 type ProfileUpdate struct {
 	Name                       *string       `json:"name,omitempty" nullable:"false" minLength:"1" maxLength:"64" doc:"Display name; leading and trailing spaces are trimmed" example:"Alice"`
-	Avatar                     Patch[string] `json:"avatar,omitzero" doc:"Preset avatar reference; null removes the avatar" example:"preset:fox"`
+	Avatar                     Patch[string] `json:"avatar,omitzero" doc:"Preset avatar reference; null brings the default built-in avatar back" example:"preset:fox"`
 	PIN                        Patch[string] `json:"pin,omitzero" minLength:"1" maxLength:"72" doc:"New PIN, 1 to 72 bytes; null removes the PIN. An empty string is rejected, not a clear" example:"1234"`
 	IsChild                    *bool         `json:"is_child,omitempty" nullable:"false" example:"false"`
 	MaxContentRating           Patch[string] `json:"max_content_rating,omitzero" doc:"Content-rating ceiling; null removes it" example:"PG-13"`
@@ -129,6 +129,9 @@ type ProfileOutput struct {
 type ProfileCollection struct {
 	Collection[Profile]
 	AvatarUploadEnabled bool `json:"avatar_upload_enabled" doc:"Whether this server accepts avatar uploads (an avatar store is configured)" example:"true"`
+	// FarmAvatarsSupported (DavyFlix) makes the Android apps offer the built-in
+	// avatars of getProfileAvatarCatalog.
+	FarmAvatarsSupported bool `json:"farm_avatars_supported" doc:"Whether getProfileAvatarCatalog lists built-in avatars" example:"true"`
 	// MaxAdvisoryAgeSupported is the feature flag for the advisory-age limit.
 	// updateProfile and createProfile reject unknown members, so a client must
 	// not send max_advisory_age to a server that does not report this.
@@ -696,6 +699,7 @@ func (reg *Registry) listProfiles(ctx context.Context, _ *struct{}) (*ProfileCol
 	return &ProfileCollectionOutput{Body: ProfileCollection{
 		Collection:                  NewCollection(items),
 		AvatarUploadEnabled:         view.AvatarUploadEnabled,
+		FarmAvatarsSupported:        true, // DavyFlix
 		MaxAdvisoryAgeSupported:     true,
 		RequireAdvisoryAgeSupported: true,
 		MaxProfiles:                 maxProfiles,
