@@ -113,9 +113,9 @@ func (tasteMatchRecipe) Definition() RecipeDefinition {
 }
 
 // ReturningShowsParams configures returning_shows: series the profile has
-// watched that received a brand-new season within the lookback window.
+// watched that are still returning.
 type ReturningShowsParams struct {
-	LookbackDays int `json:"lookback_days,omitempty"` // default 30
+	LookbackDays int `json:"lookback_days,omitempty"` // DavyFlix: still accepted, has no effect
 }
 
 type returningShowsRecipe struct{}

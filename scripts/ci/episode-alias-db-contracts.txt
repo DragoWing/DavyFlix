@@ -16,7 +16,6 @@
 ./internal/catalog TestRecentTVAliasMembershipDB
 
 # Returning shows count alias-owned files and ignore alias arrivals.
-./internal/sections TestReturningShowsAliasDB
 ./internal/sections TestReturningShowsDB
 
 # Watch counts, reconciliation repair, and the canonical storage write boundary.

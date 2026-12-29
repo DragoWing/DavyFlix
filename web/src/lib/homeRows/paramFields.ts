@@ -13,7 +13,6 @@ const FIELD_KEYS: Record<string, { primary?: string[]; more?: string[] }> = {
   recently_released: { primary: ["filter_library_ids", "filter_library_id", "library_ids"] },
   watchlist: { more: ["filter_type", "filter_library_ids", "sort", "order"] },
   favorites: { more: ["filter_type", "filter_library_ids", "sort", "order"] },
-  returning_shows: { more: ["lookback_days"] },
   short_watches: { more: ["max_minutes"] },
   anniversaries: { more: ["milestone_years"] },
   taste_match: { more: ["genre"] },

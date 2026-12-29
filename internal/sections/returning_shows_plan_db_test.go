@@ -63,17 +63,16 @@ func TestReturningShowsPlansEachProfileDB(t *testing.T) {
 	})
 	profile := uuid.NewString()
 	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'Viewer')`, profile, userID)
-	// Both series have an old and a new season; the profile watched the old one
-	// of the first and both of the second.
-	for _, series := range []string{"returning", "caught-up"} {
+	// The profile watched both series; only one is still returning.
+	for _, series := range []string{"returning", "ended"} {
 		id := prefix + series
-		exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'series', $1, 'matched')`, id)
+		exec(`INSERT INTO media_items (content_id, type, title, status, show_status) VALUES ($1, 'series', $1, 'matched', $2)`, id, series)
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, library)
 		exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, created_at)
 			SELECT $1 || '-' || n, $1, n, 1, 'Episode', NOW() - CASE n WHEN 1 THEN INTERVAL '1 year' ELSE INTERVAL '1 day' END FROM generate_series(1, 2) n`, id)
 		exec(`INSERT INTO media_files (media_folder_id, file_path, episode_id) SELECT $2, '/' || content_id, content_id FROM episodes WHERE series_id = $1`, id, library)
 		exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed)
-			SELECT content_id, $2, $3, content_id, true FROM episodes WHERE series_id = $1 AND (season_number = 1 OR $1 LIKE '%caught-up')`, id, userID, profile)
+			SELECT content_id, $2, $3, content_id, true FROM episodes WHERE series_id = $1`, id, userID, profile)
 	}
 
 	row, err := NewFetcher(pool).FetchOne(ctx, ResolvedSection{SectionType: SectionReturningShows, ItemLimit: 20}, nil, []int{library}, userID, profile, catalog.AccessFilter{})
@@ -81,7 +80,7 @@ func TestReturningShowsPlansEachProfileDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := contentIDs(row.Items); !slices.Equal(got, []string{prefix + "returning"}) {
-		t.Errorf("Returning Shows = %v, want only the series with an unwatched new season", got)
+		t.Errorf("Returning Shows = %v, want only the series that is still returning", got)
 	}
 	var named int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_prepared_statements

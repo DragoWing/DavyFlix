@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -4262,75 +4263,20 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 	return items, len(items), nil
 }
 
-// fetchReturningShows returns series the profile has watched that received a
-// brand-new season (episodes in a season newer than any the profile has
-// watched, with at least one present file) within the lookback window,
-// newest arrivals first.
+// fetchReturningShows returns the series the profile has watched that are still
+// returning: the next known air date first, then the most recently aired.
+//
+// DavyFlix: upstream lists series that got a later season in the last 30 days,
+// going by when its episodes were added. A virtual library adds all seasons at
+// once, so shows that ended years ago looked like they had returned.
 func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
 	if userID <= 0 || profileID == "" {
 		return []*models.MediaItem{}, 0, nil
 	}
 
-	var p recipes.ReturningShowsParams
-	if len(s.Config) > 0 {
-		_ = json.Unmarshal(s.Config, &p)
-	}
-	days := p.LookbackDays
-	if days <= 0 {
-		days = 30
-	}
-
-	// The new-season file check below must only count files in libraries the
-	// viewer can actually reach: section scope intersected with the viewer's
-	// allowed set, minus disabled libraries. Without this, a file that only
-	// exists in an out-of-scope folder would surface the series here.
-	scopeIDs := libraryIDs
-	if libraryID != nil {
-		scopeIDs = []int{*libraryID}
-	}
-	allowedFolders, none := filter.LibraryScope(scopeIDs)
-	if none {
-		return []*models.MediaItem{}, 0, nil
-	}
-
-	var conditions []string
-	var args []any
-
-	// $1..$3 are shared by several subqueries below.
-	args = append(args, userID, profileID, days)
+	args := []any{userID, profileID, showstatus.Returning}
+	conditions := []string{"mi.type = 'series'", "mi.show_status = $3"}
 	argIdx := 4
-
-	fileScopeCond := ""
-	if len(allowedFolders) > 0 {
-		fileScopeCond += fmt.Sprintf("\n\t\t\t\t  AND mf.media_folder_id = ANY($%d)", argIdx)
-		args = append(args, allowedFolders)
-		argIdx++
-	}
-	if len(filter.DisabledLibraryIDs) > 0 {
-		fileScopeCond += fmt.Sprintf("\n\t\t\t\t  AND NOT (mf.media_folder_id = ANY($%d))", argIdx)
-		args = append(args, filter.DisabledLibraryIDs)
-		argIdx++
-	}
-
-	conditions = append(conditions,
-		"mi.type = 'series'",
-		// A season newer than any the profile has watched (joined from
-		// `watched` below) arrived recently with at least one playable file
-		// in an in-scope library.
-		fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM episodes ne
-			WHERE ne.series_id = mi.content_id
-			  AND ne.season_number > 0
-			  AND ne.created_at > NOW() - make_interval(days => $3)
-			  AND ne.season_number > COALESCE(w.max_season, 0)
-			  AND EXISTS (
-				SELECT 1 FROM media_files mf
-				WHERE mf.episode_id = ne.content_id
-				  AND mf.missing_since IS NULL%s
-			  )
-		)`, fileScopeCond),
-	)
 
 	fromClause, libConditions, libArgs, newArgIdx := buildLibraryScope(libraryID, libraryIDs, nil, filter.DisabledLibraryIDs, argIdx)
 	conditions = append(conditions, libConditions...)
@@ -4343,14 +4289,11 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		limit = 20
 	}
 
-	// `watched` reads the profile's history once: the series it has watched
-	// and the highest season watched in each. Correlating that lookup per
-	// series let Postgres's cached generic plan (which can't see how much
-	// history $1/$2 select) rescan the whole history once per watched series,
-	// turning a ~0.5s query into 10-40s for long-history profiles.
+	// `watched` reads the profile's history once. Correlating that lookup per
+	// series let Postgres rescan the whole history once per watched series.
 	query := fmt.Sprintf(
 		`WITH watched AS MATERIALIZED (
-			SELECT we.series_id, MAX(we.season_number) AS max_season
+			SELECT we.series_id
 			FROM user_watch_history uwh
 			JOIN episodes we ON we.content_id = uwh.media_item_id
 			WHERE uwh.user_id = $1
@@ -4359,12 +4302,8 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 			GROUP BY we.series_id
 		)
 		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id WHERE %s
-		ORDER BY (
-			SELECT MAX(ord.created_at)
-			FROM episodes ord
-			WHERE ord.series_id = mi.content_id
-			  AND ord.created_at > NOW() - make_interval(days => $3)
-		) DESC NULLS LAST, mi.content_id ASC
+		ORDER BY CASE WHEN mi.next_air_date_at >= CURRENT_DATE THEN mi.next_air_date_at END ASC NULLS LAST,
+			mi.last_air_date_at DESC NULLS LAST, mi.content_id ASC
 		LIMIT $%d`,
 		itemColumns("mi"), fromClause, strings.Join(conditions, " AND "), argIdx,
 	)

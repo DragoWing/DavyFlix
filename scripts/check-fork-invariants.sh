@@ -468,7 +468,9 @@ fi
 # unconfirmed movie costs only itself.
 if grep -q '"catalog:release:%s:%s:%s"' internal/catalog/release_overrides.go \
   && grep -q 'keys = slices.Compact(keys)' internal/catalog/release_overrides.go \
-  && [ "$(grep -c 'ErrMemberReleaseUnconfirmed' internal/catalog/library_collection_service.go)" -ge 4 ]; then
+  && [ "$(grep -c 'ErrMemberReleaseUnconfirmed' internal/catalog/library_collection_service.go)" -ge 5 ] \
+  && grep -q 'davyflixReuseEpisodePlans(ctx, tx)' internal/catalog/item_repo.go \
+  && grep -q 'davyflixCurrentEpisodeFiles(ctx, tx' internal/catalog/item_repo.go; then
   pass "collection sync survives long series and unconfirmed movies"
 else
   reject "collection sync must not lock per episode or fail on one unconfirmed movie (release_overrides.go, library_collection_service.go)"
@@ -480,6 +482,15 @@ if grep -q 'davyflixManualSyncs.run(ctx, id' internal/api/handlers/admin_collect
   pass "manual collection sync runs apart from its request"
 else
   reject "Sync now must run detached from the request (davyflix_collection_sync.go, collectionScope.ts)"
+fi
+
+# 33. Returning Shows lists series that are still returning. By the date their
+# episodes were added, a virtual library's ended shows looked like they returned.
+if grep -q '"mi.show_status = ' internal/sections/fetcher.go \
+  && ! grep -q '^  returning_shows:.*lookback_days' web/src/lib/homeRows/paramFields.ts; then
+  pass "Returning Shows goes by series status"
+else
+  reject "Returning Shows must go by show_status (fetchReturningShows in internal/sections/fetcher.go)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
