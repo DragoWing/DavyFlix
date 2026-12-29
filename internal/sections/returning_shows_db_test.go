@@ -13,11 +13,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
-// TestReturningShowsDB pins which series Returning Shows surfaces: a season
-// newer than any the profile watched, added inside the lookback window, with a
-// present file, newest arrival first. It forces the generic plan Postgres
-// caches for a statement a connection keeps running, the plan that made this
-// query slow.
+// TestReturningShowsDB pins which series Returning Shows lists: the ones the
+// profile watched that are still returning, next air date first. It forces the
+// generic plan Postgres caches for a statement a connection keeps running.
 func TestReturningShowsDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -53,24 +51,24 @@ func TestReturningShowsDB(t *testing.T) {
 	}
 	profileID, otherProfileID := id("profile"), id("other-profile")
 
-	// Each series has S1E1 and S2E1. watched is the season this profile
-	// watched (0 for none), newAge is how long ago S2E1 was added.
-	newest, older := id("newest"), id("older")
-	caughtUp, noFile, stale, otherProfile, unwatched := id("caught-up"), id("no-file"), id("stale"), id("other-profile-series"), id("unwatched")
+	// Every episode was added just now, as a virtual library does; only the
+	// series status decides. nextAir and lastAir are days from today.
+	soon, later, noDate, pastDate := id("soon"), id("later"), id("no-date"), id("past-date")
 	series := []struct {
-		id         string
-		watched    int
-		watchedBy  string
-		newAge     time.Duration
-		missingNew bool
+		id        string
+		status    string
+		watchedBy string
+		nextAir   *int
+		lastAir   int
 	}{
-		{newest, 1, profileID, time.Hour, false},
-		{older, 1, profileID, 48 * time.Hour, false},
-		{caughtUp, 2, profileID, time.Hour, false},
-		{noFile, 1, profileID, time.Hour, true},
-		{stale, 1, profileID, 60 * 24 * time.Hour, false},
-		{otherProfile, 1, otherProfileID, time.Hour, false},
-		{unwatched, 0, "", time.Hour, false},
+		{later, "returning", profileID, new(60), -200},
+		{soon, "returning", profileID, new(3), -300},
+		{noDate, "returning", profileID, nil, -20},
+		{pastDate, "returning", profileID, new(-5), -40},
+		{id("cancelled"), "cancelled", profileID, nil, -10}, //nolint:misspell // the catalog's show_status spelling
+		{id("ended"), "ended", profileID, new(5), -10},
+		{id("other-profile-series"), "returning", otherProfileID, new(1), -10},
+		{id("unwatched"), "returning", "", new(1), -10},
 	}
 	var seriesIDs []string
 	for _, s := range series {
@@ -78,7 +76,6 @@ func TestReturningShowsDB(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM user_watch_history WHERE user_id = $1`, userID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(ctx, `DELETE FROM episodes WHERE series_id = ANY($1)`, seriesIDs)
 		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, seriesIDs)
@@ -86,21 +83,14 @@ func TestReturningShowsDB(t *testing.T) {
 	})
 
 	for _, s := range series {
-		s1, s2 := s.id+"-s1e1", s.id+"-s2e1"
-		exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', $1, 'matched', '{}'::text[])`, s.id)
-		exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, rating_imdb, created_at)
-			VALUES ($1, $3, 1, 1, 'One', '', 30, 0, NOW() - interval '400 days'), ($2, $3, 2, 1, 'Two', '', 30, 0, NOW() - make_interval(secs => $4))`,
-			s1, s2, s.id, s.newAge.Seconds())
-		exec(`INSERT INTO media_files (episode_id, media_folder_id, file_path, duration) VALUES ($1, $2, '/returning/' || $1, 1800)`, s1, folderID)
-		if s.missingNew {
-			exec(`INSERT INTO media_files (episode_id, media_folder_id, file_path, duration, missing_since) VALUES ($1, $2, '/returning/' || $1, 1800, NOW())`, s2, folderID)
-		} else {
-			exec(`INSERT INTO media_files (episode_id, media_folder_id, file_path, duration) VALUES ($1, $2, '/returning/' || $1, 1800)`, s2, folderID)
-		}
-		if s.watched > 0 {
-			watchedEpisode := fmt.Sprintf("%s-s%de1", s.id, s.watched)
+		episode := s.id + "-s1e1"
+		exec(`INSERT INTO media_items (content_id, type, title, status, genres, show_status, next_air_date_at, last_air_date_at)
+			VALUES ($1, 'series', $1, 'matched', '{}'::text[], $2, CURRENT_DATE + $3::int, CURRENT_DATE + $4::int)`, s.id, s.status, s.nextAir, s.lastAir)
+		exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, rating_imdb)
+			VALUES ($1, $2, 1, 1, 'One', '', 30, 0)`, episode, s.id)
+		if s.watchedBy != "" {
 			exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at) VALUES ($1, $2, $3, $4, NOW() - interval '200 days')`,
-				id("history-"+s.id), userID, s.watchedBy, watchedEpisode)
+				id("history-"+s.id), userID, s.watchedBy, episode)
 		}
 	}
 	exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT unnest($1::text[]), $2`, seriesIDs, folderID)
@@ -111,7 +101,7 @@ func TestReturningShowsDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchOne: %v", err)
 	}
-	if ids, want := contentIDs(got.Items), []string{newest, older}; strings.Join(ids, ",") != strings.Join(want, ",") {
+	if ids, want := contentIDs(got.Items), []string{soon, later, noDate, pastDate}; strings.Join(ids, ",") != strings.Join(want, ",") {
 		t.Fatalf("row = %v, want %v", ids, want)
 	}
 }

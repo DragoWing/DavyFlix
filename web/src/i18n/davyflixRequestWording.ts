@@ -8,6 +8,9 @@ import type { MessageFormatElement } from "react-intl";
  * overwritten on every sync, so this replaces those messages when a catalog
  * loads. English and Dutch only; other languages keep the upstream wording.
  * The Android apps use the same words (`davyflix/updater-res` there).
+ *
+ * Also the text of the Returning Shows row, which lists watched series that are
+ * still returning, not ones that just got a season.
  */
 
 type Part = string | { arg: string };
@@ -20,6 +23,16 @@ function message(...parts: Part[]): MessageFormatElement[] {
 
 const WORDING: Record<string, Record<string, MessageFormatElement[]>> = {
   en: {
+    "home.recipe.returningShowsDefault.description": message(
+      "Shows you've watched that are coming back.",
+    ),
+    "web.home.rows.describe.ownReturningShows": message("Shows you watched that are coming back"),
+    "web.home.rows.describe.returningShows": message(
+      "Shows each viewer watched that are coming back",
+    ),
+    "web.home.rows.kindSentences.returningShows": message(
+      "Shows each viewer watched that are coming back.",
+    ),
     "web.requests.status.queued": message("Waiting for release"),
     "web.requests.download.waiting": message("Waiting for release"),
     "web.requests.cancel.description": message(
@@ -42,6 +55,18 @@ const WORDING: Record<string, Record<string, MessageFormatElement[]>> = {
     ),
   },
   nl: {
+    "home.recipe.returningShowsDefault.description": message(
+      "Series die je hebt gekeken en die terugkomen.",
+    ),
+    "web.home.rows.describe.ownReturningShows": message(
+      "Series die je hebt gekeken en die terugkomen",
+    ),
+    "web.home.rows.describe.returningShows": message(
+      "Series die een kijker heeft gekeken en die terugkomen",
+    ),
+    "web.home.rows.kindSentences.returningShows": message(
+      "Series die elke kijker heeft gekeken en die terugkomen.",
+    ),
     "web.requests.status.queued": message("Wacht op release"),
     "web.requests.download.waiting": message("Wacht op release"),
     "web.requests.cancel.description": message(

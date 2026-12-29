@@ -302,7 +302,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   AIOStreams is dat vaak een andere release. Admin → Playback → Bufferen zet de standaard voor alle profielen
   (`defaults.playback.buffering_quality_mode`); een eigen keuze van een profiel gaat voor. Standaard blijft Automatisch.
 - `admin_default` op `playback.buffering_quality_mode` in `contracts/settings/v1/manifest.json` is van ons; zet het na een sync terug
-  en draai `make settings-bindings`. Web: `web/src/davyflix/buffering/`. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit.
+  en draai `make settings-bindings`. Web: `web/src/davyflix/buffering/`. `scripts/check-fork-invariants.sh` (check 34) bewaakt dit.
 
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
@@ -347,10 +347,21 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een film zonder bevestigde digitale release, of waarvan TMDB niet antwoordt, laat niet meer de hele lijst mislukken
   (`ErrMemberReleaseUnconfirmed` in `library_collection_service.go`): stond hij al in de collectie dan blijft hij, anders
   wordt hij overgeslagen, met een waarschuwing. Kan TMDB voor geen enkele titel antwoorden, dan mislukt de sync wel.
+- Afleveringen opslaan (`internal/catalog/davyflix_episode_materialize.go`): een re-sync schrijft alleen afleveringen die anders
+  zijn, en PostgreSQL maakt het queryplan van de catalogustrigger één keer per serie in plaats van per aflevering. Zonder dat haalde
+  Popular TV Shows de limiet van 15 minuten niet en begon elke poging opnieuw.
 - "Sync now" loopt los van het verzoek (`internal/api/handlers/davyflix_collection_sync.go`): een lijst met lange series duurt
   langer dan een proxy wacht (Cloudflare: 120 s), en de afgebroken verbinding brak ook de sync af. Na 50 s antwoordt de server
   met status `running` en loopt de sync door (hooguit 15 minuten, 3 tegelijk). Een fout staat in Admin → Logs.
 - `scripts/check-fork-invariants.sh` (check 31 en 32) en `TestDavyFlixSeriesCollectionSyncFitsLockTableDB` bewaken dit na een sync.
+
+## Rij Returning Shows (DavyFlix-afwijking)
+
+- De rij toont series die het profiel heeft gekeken en die de status `returning` hebben (`show_status`, dezelfde als het label op
+  de poster), met de eerstvolgende uitzending vooraan (`fetchReturningShows` in `internal/sections/fetcher.go`). Upstream toont
+  series die de afgelopen 30 dagen een later seizoen kregen, op de datum van toevoegen; een virtuele bibliotheek voegt alle
+  seizoenen tegelijk toe, dus daar stonden ook gestopte series tussen. `lookback_days` wordt nog aanvaard maar doet niets.
+- De uitleg bij de rij komt uit `web/src/i18n/davyflixRequestWording.ts`. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit.
 
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 

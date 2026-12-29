@@ -338,16 +338,6 @@ export function ParamFields({
     case "watchlist":
     case "favorites":
       return <PersonalListFields {...props} libraries={libraries} />;
-    case "returning_shows":
-      return (
-        <NumberField
-          {...props}
-          paramKey="lookback_days"
-          label={t("web.home.addRow.params.lookBack")}
-          placeholder={30}
-          hint={t("web.home.addRow.params.lookBackHint")}
-        />
-      );
     case "short_watches":
       return (
         <NumberField
