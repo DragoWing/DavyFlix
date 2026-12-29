@@ -4,16 +4,52 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// newDavyFlixCollectionSyncTestPool connects without the global wipe of
+// newVirtualMediaTestPool, so the dbpins runner can run these tests: it removes
+// only the rows they seed, before and after each test.
+func newDavyFlixCollectionSyncTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	cleanup := func() {
+		for _, statement := range []string{
+			`DELETE FROM library_collections WHERE id IN ('davyflix-airing','davyflix-western')`,
+			`DELETE FROM media_files WHERE media_folder_id IN (981,982)`,
+			`DELETE FROM media_items WHERE content_id LIKE 'df-soap-%' OR content_id LIKE 'movie-tmdb-9820_'`,
+			`DELETE FROM media_folders WHERE id IN (981,982)`,
+		} {
+			if _, err := pool.Exec(context.Background(), statement); err != nil {
+				t.Errorf("clean up test rows: %v", err)
+			}
+		}
+	}
+	cleanup()
+	t.Cleanup(func() {
+		cleanup()
+		pool.Close()
+	})
+	return pool
+}
 
 // TestDavyFlixSeriesCollectionSyncFitsLockTableDB syncs a list like "Airing
 // Today": many long-running series at once. Every episode used to take one
 // advisory lock per provider ID, all held until the sync committed, so such a
 // list ran PostgreSQL out of lock space (SQLSTATE 53200) and failed every time.
 func TestDavyFlixSeriesCollectionSyncFitsLockTableDB(t *testing.T) {
-	pool := newVirtualMediaTestPool(t)
+	pool := newDavyFlixCollectionSyncTestPool(t)
 	ctx := context.Background()
 	const seriesCount, episodesPerSeries = 40, 500
 	if _, err := pool.Exec(ctx, `
@@ -66,7 +102,7 @@ func TestDavyFlixSeriesCollectionSyncFitsLockTableDB(t *testing.T) {
 // and a movie the collection already holds stays. A complete provider outage
 // still fails the run.
 func TestDavyFlixUnconfirmedMovieDoesNotFailCollectionDB(t *testing.T) {
-	pool := newVirtualMediaTestPool(t)
+	pool := newDavyFlixCollectionSyncTestPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO media_folders(id,name,type,enabled) VALUES(982,'Westerns','movies',true);
