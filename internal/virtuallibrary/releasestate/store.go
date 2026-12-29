@@ -138,7 +138,7 @@ func (s *Store) RecordObservation(ctx context.Context, obs Observation) {
 	}
 	name := observationName(obs)
 	state := normalizeState(obs.State)
-	if name == "" || state == StateUnknown {
+	if name == "" || state == StateUnknown || !davyflixNamesRelease(name) { // DavyFlix: davyflixNamesRelease
 		return
 	}
 	if obs.At.IsZero() {
@@ -540,7 +540,7 @@ func (s *Store) Lookup(providerKey string, size int64) (state string, known bool
 		return StateUnknown, false
 	}
 	key := normalizeProviderKey(providerKey)
-	if key == "" {
+	if key == "" || !davyflixNamesRelease(key) { // DavyFlix: davyflixNamesRelease
 		return StateUnknown, false
 	}
 	bucket := releaseidentity.SizeBucket(size)
@@ -590,7 +590,7 @@ func (s *Store) RecordEvidence(ctx context.Context, providerKey string, size int
 		return
 	}
 	name := releaseidentity.CanonicalName(providerKey)
-	if name == "" {
+	if name == "" || !davyflixNamesRelease(name) { // DavyFlix: davyflixNamesRelease
 		return
 	}
 	variant = strings.TrimSpace(variant)
@@ -641,7 +641,7 @@ func (s *Store) LookupEvidence(providerKey string, size int64, variant string) (
 		return nil, false
 	}
 	name := releaseidentity.CanonicalName(providerKey)
-	if name == "" {
+	if name == "" || !davyflixNamesRelease(name) { // DavyFlix: davyflixNamesRelease
 		return nil, false
 	}
 	variant = strings.TrimSpace(variant)

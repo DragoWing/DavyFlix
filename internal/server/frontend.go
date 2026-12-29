@@ -242,6 +242,9 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// on a text/html module. A 404 surfaces the real condition so the client
 	// preload-error handler can reload onto the current build.
 	if strings.HasPrefix(path, "/assets/") {
+		// DavyFlix: a CDN in front may otherwise keep the 404, and tell
+		// browsers to, after the server that has the file is up.
+		w.Header().Set("Cache-Control", "no-store")
 		http.NotFound(w, r)
 		return
 	}

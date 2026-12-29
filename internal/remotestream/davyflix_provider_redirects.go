@@ -43,6 +43,10 @@ const (
 
 	davyflixMP4Ext = ".mp4"
 
+	// davyflixOpeningWait bounds how long a request waits for the link another
+	// one already asked for, before it asks the provider itself.
+	davyflixOpeningWait = 6 * time.Second
+
 	// davyflixCachedTargetFirstByteTimeout bounds the wait for the first media
 	// byte from a remembered download link. A healthy debrid link answers in a
 	// second or two; one that stopped serving (after many seeks the debrid
@@ -74,10 +78,50 @@ type davyflixRedirect struct {
 }
 
 // davyflixRedirectCache maps a provider source URL to the download link it
-// redirected to. The zero value is ready to use.
+// redirected to; an empty target is a source that did not redirect. The zero value is ready to use.
 type davyflixRedirectCache struct {
 	mu      sync.Mutex
 	entries map[string]davyflixRedirect
+	// opening holds the sources whose first request is still on its way.
+	opening map[string]chan struct{}
+}
+
+// open returns the remembered download link of a source. When there is none,
+// the first request asks the provider and the ones that arrive meanwhile wait
+// for its link: a start sends several at once, and each used to make the debrid
+// service produce a link of its own. opened must be called once the response
+// headers are in, or the request failed.
+func (c *davyflixRedirectCache) open(ctx context.Context, source string) (target string, ok bool, opened func()) {
+	nothing := func() {}
+	c.mu.Lock()
+	if entry, known := c.entries[source]; known && time.Now().Before(entry.expiresAt) {
+		c.mu.Unlock()
+		return entry.target, entry.target != "", nothing
+	}
+	if first, busy := c.opening[source]; busy {
+		c.mu.Unlock()
+		wait := time.NewTimer(davyflixOpeningWait)
+		defer wait.Stop()
+		select {
+		case <-first:
+		case <-wait.C:
+		case <-ctx.Done():
+		}
+		target, ok = c.get(source, time.Now())
+		return target, ok, nothing
+	}
+	if c.opening == nil {
+		c.opening = make(map[string]chan struct{})
+	}
+	done := make(chan struct{})
+	c.opening[source] = done
+	c.mu.Unlock()
+	return "", false, sync.OnceFunc(func() {
+		c.mu.Lock()
+		delete(c.opening, source)
+		c.mu.Unlock()
+		close(done)
+	})
 }
 
 func (c *davyflixRedirectCache) get(source string, now time.Time) (string, bool) {
@@ -91,7 +135,15 @@ func (c *davyflixRedirectCache) get(source string, now time.Time) (string, bool)
 		delete(c.entries, source)
 		return "", false
 	}
-	return entry.target, true
+	return entry.target, entry.target != ""
+}
+
+// known reports whether a source is remembered, also one that holds the media itself.
+func (c *davyflixRedirectCache) known(source string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.entries[source]
+	return ok && now.Before(entry.expiresAt)
 }
 
 func (c *davyflixRedirectCache) put(source, target string, now time.Time) {
@@ -132,8 +184,11 @@ func (r *Relay) davyflixRememberRedirect(source string, response *http.Response)
 		return
 	}
 	final := response.Request.URL.String()
-	if final == "" || final == source || isHLSPlaylistResponse(response) {
+	if final == "" || isHLSPlaylistResponse(response) {
 		return
+	}
+	if final == source {
+		final = "" // it holds the media itself: nothing to wait for
 	}
 	r.redirects.put(source, final, time.Now())
 }

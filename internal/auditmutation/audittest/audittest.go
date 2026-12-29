@@ -5,8 +5,8 @@ package audittest
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,7 +39,9 @@ type Request struct {
 // the request writes are deleted when the test ends.
 func Context(t *testing.T, pool *pgxpool.Pool, req Request) (context.Context, *auditmutation.LogContext) {
 	t.Helper()
-	nodeID := fmt.Sprintf("audittest-%d", time.Now().UnixNano())
+	// No clock digits: AssertNoSecrets would now and then find a test's PIN in
+	// them. rand.Text has no 0, 1, 8 or 9.
+	nodeID := "audittest-" + rand.Text()
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM activity_log WHERE node_id = $1`, nodeID)
 	})

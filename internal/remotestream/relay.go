@@ -644,6 +644,8 @@ type Relay struct {
 	redirects davyflixRedirectCache
 	// warm holds the prepared parts of files (DavyFlix, davyflix_warm.go).
 	warm davyflixWarmCache
+	// warmOnFirstRead is set before the relay serves (DavyFlix).
+	warmOnFirstRead bool
 	// readAhead bounds the aggregate read-ahead bytes queued across every
 	// active stream on this relay. See relayReadAheadBudgetBytes.
 	readAhead *readAheadBudget
@@ -1351,7 +1353,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return errors.New("prepare remote stream request")
 	}
 	for _, header := range []string{"Range", "If-Range", "If-Modified-Since", "If-None-Match", "If-Match", "If-Unmodified-Since", headerAccept, headerUserAgent} {
-		if value := request.Header.Get(header); value != "" && !davyflixOwnETag(value) {
+		if value := request.Header.Get(header); value != "" {
 			upstream.Header.Set(header, value)
 		}
 	}
@@ -1424,7 +1426,8 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 	// DavyFlix: send the request straight to the download link this source
 	// redirected to before, instead of asking the provider (and its debrid
 	// service) again. A failure there forgets the link and asks the provider.
-	cachedTarget, useCachedTarget := r.redirects.get(source, time.Now())
+	cachedTarget, useCachedTarget, opened := r.redirects.open(request.Context(), source)
+	defer opened()
 	var servedViaCachedTarget bool
 	for attempt := 0; ; attempt++ {
 		// Clone per iteration: client.Do (via redirect handling) may mutate
@@ -1443,12 +1446,18 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 				viaCachedTarget = true
 			}
 		}
+		askedAt := time.Now()
 		response, err = client.Do(attemptUpstream)
 		if viaCachedTarget && (err != nil ||
 			(response.StatusCode >= 400 && response.StatusCode != http.StatusRequestedRangeNotSatisfiable && response.StatusCode != http.StatusPreconditionFailed) ||
 			davyflixIsProviderErrorVideo(request.Context(), source, response)) {
 			if err == nil {
 				_ = response.Body.Close()
+			} else if request.Context().Err() != nil {
+				// The player hung up, as it does at every seek. The next
+				// request can use the link, unless it kept this one waiting.
+				r.davyflixForgetStalledRedirect(request.Context(), source, askedAt)
+				return errors.New("remote stream request canceled")
 			}
 			r.redirects.drop(source)
 			attempt--
@@ -1539,9 +1548,7 @@ func (r *Relay) proxyWithClient(w http.ResponseWriter, request *http.Request, so
 		return errProviderErrorVideo
 	}
 	r.davyflixRememberRedirect(source, response)
-	if contentKey != "" {
-		davyflixEnsureETag(request.Context(), response) // DavyFlix
-	}
+	opened()
 	if isDASHManifestResponse(response, nil) {
 		return errors.New("remote DASH manifests are not supported")
 	}

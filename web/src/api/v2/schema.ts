@@ -18403,6 +18403,38 @@ export interface components {
       /** Format: int64 */
       sync_runs_24h: number;
     };
+    AdminDavyFlixCheckedVersion: {
+      /** @description The reason behind the result */
+      detail?: string;
+      /**
+       * @description worse means another resolution or audio language
+       * @enum {string}
+       */
+      result: "plays" | "converts" | "unplayable" | "lacks_subtitle" | "worse" | "unavailable";
+      /** Format: int64 */
+      size_bytes?: number;
+      /**
+       * @description The codec and dynamic range; absent when they were not read
+       * @example hevc, hdr10
+       */
+      video?: string;
+    };
+    AdminDavyFlixPrepareStep: {
+      /**
+       * Format: int64
+       * @description How long before Play this stage was reached
+       */
+      before_ms: number;
+      /** @description It was about another version than the one that was played */
+      other_version: boolean;
+      /** @description Why it failed, as the server's log names it */
+      reason?: string;
+      /**
+       * @description checked: the version known before the new listing was checked
+       * @enum {string}
+       */
+      stage: "asked" | "started" | "listed" | "checked" | "ready" | "failed" | "no_budget";
+    };
     AdminDavyFlixPresence: {
       /** @enum {string} */
       activity:
@@ -18465,6 +18497,13 @@ export interface components {
       /** @example DavyFlix Android TV */
       client?: string;
       content_id: string;
+      /** @description Why the server chose that delivery */
+      decision_reason?: string;
+      /**
+       * @description How the stream is sent: as it is, repackaged or transcoded
+       * @example original_http
+       */
+      delivery?: string;
       /**
        * Format: int64
        * @description From pressing Play to the first picture, measured by the client; absent until it reports
@@ -18480,6 +18519,8 @@ export interface components {
        * @description Asking the provider for streams
        */
       listing_ms: number;
+      /** @description What was done for this title before the viewer pressed Play, oldest first; empty when nothing was */
+      preparation: components["schemas"]["AdminDavyFlixPrepareStep"][];
       /** @description The server had listed and probed the stream before the viewer pressed Play */
       prepared: boolean;
       /**
@@ -18487,6 +18528,8 @@ export interface components {
        * @description Reading the stream's tracks
        */
       probe_ms: number;
+      /** @description The first reads of the film by the player, in order. Only for a film that is sent as it is */
+      requests: components["schemas"]["AdminDavyFlixStartRequest"][];
       /** @example 1080p */
       resolution?: string;
       /**
@@ -18501,6 +18544,8 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       started_at: string;
+      /** @description The stages of server_ms that took noticeable time, in order. A stage and its own parts are both listed */
+      steps: components["schemas"]["AdminDavyFlixStartStep"][];
       /** @example American Horror Story S01E03 */
       title?: string;
       /**
@@ -18510,9 +18555,65 @@ export interface components {
       user_id: string;
       /** @description The release that was played */
       version?: string;
+      /** @description Set when the device could not play the default version as it is: the search for another version */
+      version_search?: components["schemas"]["AdminDavyFlixVersionSearch"];
+      /**
+       * @description The codec and dynamic range of the played version
+       * @example hevc, hdr10
+       */
+      video?: string;
     };
     AdminDavyFlixStartList: {
       items: components["schemas"]["AdminDavyFlixStart"][];
+    };
+    AdminDavyFlixStartRequest: {
+      /**
+       * Format: int64
+       * @description From the playback plan to this request
+       */
+      after_ms: number;
+      /**
+       * @description The asked byte range
+       * @example bytes=0-
+       */
+      range?: string;
+      /**
+       * Format: int64
+       * @description The part of wait_ms before the server asked the provider
+       */
+      resolve_ms: number;
+      /**
+       * Format: int64
+       * @description From this request to its first bytes; absent when they never came
+       */
+      wait_ms?: number;
+    };
+    AdminDavyFlixStartStep: {
+      /** Format: int64 */
+      ms: number;
+      /** @example transport_readiness */
+      name: string;
+    };
+    AdminDavyFlixVersionSearch: {
+      /** @description The considered versions, with what came of each */
+      checked: components["schemas"]["AdminDavyFlixCheckedVersion"][];
+      /**
+       * Format: int64
+       * @description Those of the same resolution and audio language
+       */
+      eligible: number;
+      /**
+       * Format: int64
+       * @description The other versions of the title
+       */
+      listed: number;
+      /**
+       * Format: int64
+       * @description Those that were opened to check them
+       */
+      opened: number;
+      /** @description The viewer picked this version, so no other was searched */
+      picked: boolean;
     };
     AdminDeviceCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */

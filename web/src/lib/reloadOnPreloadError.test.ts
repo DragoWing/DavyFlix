@@ -75,6 +75,29 @@ describe("installPreloadErrorReload", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("fetches a file whose error the browser kept past its cache, then reloads", async () => {
+    const { reload, deps } = harness(() => 1_000_000);
+    deps.setItem("silo:preload-error-reload-at", "999000"); // a reload alone did not help
+    stubServer(true);
+    const url = `${window.location.origin}/assets/Login-abc.js`;
+    const files = [
+      { name: url, responseStatus: 404 } as PerformanceResourceTiming,
+      {
+        name: `${window.location.origin}/assets/Home-abc.js`,
+        responseStatus: 200,
+      } as PerformanceResourceTiming,
+    ];
+    vi.stubGlobal("performance", { now: () => 0, getEntriesByType: () => files });
+    cleanups.push(installPreloadErrorReload(deps));
+
+    failChunk();
+    await expectReloads(reload, 1);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      url,
+      expect.objectContaining({ cache: "reload" }),
+    );
+  });
+
   it("reloads again once the guard window has passed (a later deploy)", async () => {
     let clock = 1_000_000;
     const { reload, deps } = harness(() => clock);

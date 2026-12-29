@@ -320,7 +320,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 		source = fmt.Sprintf("(SELECT * FROM playback_sessions_sync WHERE session_id = $%d UNION ALL %s AND lc.session_id = $%d::uuid)",
 			len(args)-1, lifecycleOnlySessions, len(args))
 	case query.Lifecycle:
-		source = "(SELECT * FROM playback_sessions_sync UNION ALL " + lifecycleOnlySessions + ")"
+		source = "(SELECT * FROM playback_sessions_sync UNION ALL " + lifecycleOnlySessions + davyflixStillReporting + ")"
 	}
 	lifecycleColumns, lifecycleJoin, pausedColumn := "NULL::bigint", "", "COALESCE(s.is_paused, FALSE)"
 	if query.Lifecycle {

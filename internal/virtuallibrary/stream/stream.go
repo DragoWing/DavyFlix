@@ -14,6 +14,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/lang"
 )
 
+// davyflixFolderSizePattern matches AIOStreams' "2.03 / 291 GB": the size of the
+// file, then of the pack it is in.
+var davyflixFolderSizePattern = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)(\s*(?:TB|GB|MB)\b)`)
+
 var streamSizePattern = regexp.MustCompile(`(?i)\b\d+(?:\.\d+)?\s*(?:TB|GB|MB)\b`)
 var languagePattern = regexp.MustCompile(`(?i)\b(?:eng|en|fra|fre|fr|deu|ger|de|ita|es|spa|jpn|kor|zho|chi|por|rus|ara)\b`)
 var (
@@ -554,11 +558,25 @@ func DedupeLanguageAliases(languages []string) []string {
 	return out
 }
 
+// davyflixFileSizeText drops the pack's size, so the file's own is read. The
+// file can never be larger than its pack.
+func davyflixFileSizeText(text string) string {
+	return davyflixFolderSizePattern.ReplaceAllStringFunc(text, func(match string) string {
+		parts := davyflixFolderSizePattern.FindStringSubmatch(match)
+		file, fileErr := strconv.ParseFloat(parts[1], 64)
+		pack, packErr := strconv.ParseFloat(parts[2], 64)
+		if fileErr != nil || packErr != nil || file > pack {
+			return match
+		}
+		return parts[1] + parts[3]
+	})
+}
+
 // ParseStreamMetadata fills FileSize, AudioLanguages, SubtitleLanguages,
 // Container, ExpiresAt, and RequestHeaders on the candidate.
 func ParseStreamMetadata(s *StreamCandidate) {
 	text := s.Name + " " + s.Description + " " + s.Title
-	if size := streamSizePattern.FindString(text); size != "" {
+	if size := streamSizePattern.FindString(davyflixFileSizeText(text)); size != "" {
 		parts := strings.Fields(strings.ToUpper(size))
 		if len(parts) == 2 {
 			if value, err := strconv.ParseFloat(parts[0], 64); err == nil {
