@@ -486,7 +486,7 @@ fi
 
 # 33. Returning Shows lists series that are still returning. By the date their
 # episodes were added, a virtual library's ended shows looked like they returned.
-if grep -q 'mi.show_status = \$3' internal/sections/fetcher.go \
+if grep -q '"mi.show_status = ' internal/sections/fetcher.go \
   && ! grep -q '^  returning_shows:.*lookback_days' web/src/lib/homeRows/paramFields.ts; then
   pass "Returning Shows goes by series status"
 else
