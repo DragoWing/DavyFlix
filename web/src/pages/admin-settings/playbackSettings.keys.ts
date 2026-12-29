@@ -1,4 +1,5 @@
 import type { Translate } from "@/i18n";
+import { BUFFERING_DEFAULT_KEY } from "@/davyflix/buffering/bufferingDefault";
 
 // Shown without a disclosure: the controls a household admin actually
 // touches, including the HDR tone mapping switches, throttling and where
@@ -105,6 +106,7 @@ export const MARKER_KEYS = [
 // loaded or saved here.
 export const KEYS = [
   ...WATCH_KEYS,
+  BUFFERING_DEFAULT_KEY, // DavyFlix
   ...SPEED_TEST_KEYS,
   ...TRANSCODING_ESSENTIAL_KEYS,
   ...TRANSCODING_ADVANCED_KEYS,

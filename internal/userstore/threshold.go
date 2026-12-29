@@ -92,6 +92,13 @@ func ResolveProgressState(position, duration float64, t ProgressThresholds) (pos
 	return position, false, false
 }
 
+// BelowMinResume reports whether position is too early to be a resume point
+// (DavyFlix). It is for positions that did not pass ResolveProgressState on
+// their way in: a tracker's import, or a row stored before the floor applied.
+func (t ProgressThresholds) BelowMinResume(position, duration float64) bool {
+	return position > 0 && t.belowMinResume(position, duration)
+}
+
 func (t ProgressThresholds) belowMinResume(position, duration float64) bool {
 	// A fixed time into playback needs no runtime; a share of it does.
 	if t.MinResumeSeconds > 0 {

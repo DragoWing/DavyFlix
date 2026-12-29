@@ -63,7 +63,15 @@ export function normalizeStreamDecision(decision?: string): string {
  * authoritative value, shared with the other admin clients); the local
  * fallback below covers servers that don't emit the field yet.
  */
-export function classifyActivityMethod(session: AdminSession): string {
+export function classifyActivityMethod(
+  session: Pick<AdminSession, "play_method"> &
+    Partial<
+      Pick<
+        AdminSession,
+        "effective_play_method" | "video_decision" | "audio_decision" | "transcode_audio"
+      >
+    >,
+): string {
   if (session.effective_play_method) {
     return session.effective_play_method;
   }

@@ -34,16 +34,20 @@ func TestAdminHistoryMergesPlaysDB(t *testing.T) {
 		completed       bool
 		reason          PlaybackEndReason
 		mediaItemID     string
+		method          string
 	}
 	record := func(id string, a attempt) {
 		t.Helper()
 		if a.mediaItemID == "" {
 			a.mediaItemID = item
 		}
+		if a.method == "" {
+			a.method = "direct"
+		}
 		started, ended := base.Add(a.start), base.Add(a.end)
 		if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
 			SessionID: id, UserID: account, ProfileID: "p-1", MediaItemID: a.mediaItemID, MediaFileID: 7,
-			PlayMethod: "direct_play", StartedAt: started.Format(time.RFC3339Nano), EndedAt: ended.Format(time.RFC3339Nano),
+			PlayMethod: a.method, VideoDecision: a.method, StartedAt: started.Format(time.RFC3339Nano), EndedAt: ended.Format(time.RFC3339Nano),
 			WatchedSeconds: a.until, Completed: a.completed, EndReason: a.reason,
 			Watch: playback.WatchTime{Measured: true, StartPosition: a.startPos, PlayedSeconds: ended.Sub(started).Seconds(), Since: started, Until: ended},
 		}); err != nil {
@@ -61,7 +65,7 @@ func TestAdminHistoryMergesPlaysDB(t *testing.T) {
 	}
 
 	play, switched, failed, resumed := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
-	record(play, attempt{start: 0, end: 20 * time.Minute, until: 1200, reason: PlaybackEndAborted})
+	record(play, attempt{start: 0, end: 20 * time.Minute, until: 1200, reason: PlaybackEndAborted, method: "transcode"})
 	// A stream switch a minute later, a 10 s failed attempt, then the viewer
 	// resumes an hour after that.
 	record(switched, attempt{start: 21 * time.Minute, end: 50 * time.Minute, startPos: 1200, until: 2940, reason: PlaybackEndAborted})
@@ -73,6 +77,11 @@ func TestAdminHistoryMergesPlaysDB(t *testing.T) {
 	want := map[string]mergedPlayRow{play: {Ended: base.Add(2*time.Hour + 40*time.Minute), Watched: 5300, Played: 1200 + 1740 + 10 + 2400, Completed: true, Reason: string(PlaybackEndStopped)}}
 	if got := rows(); len(got) != 1 || got[play] != want[play] {
 		t.Fatalf("history after one sitting = %+v, want %+v", got, want)
+	}
+	// The first 20 minutes were transcoded, the longer rest played directly.
+	var method, video string
+	if err := pool.QueryRow(ctx, `SELECT play_method, video_decision FROM admin_playback_history WHERE session_id = $1`, play).Scan(&method, &video); err != nil || method != "direct" || video != "direct" {
+		t.Fatalf("play's method = %q, video %q (%v), want direct", method, video, err)
 	}
 	if got := endReason(failed); got != PlaybackEndAborted {
 		t.Fatalf("a merged session's end reason = %q, want its own %q", got, PlaybackEndAborted)

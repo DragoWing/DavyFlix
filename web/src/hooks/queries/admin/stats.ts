@@ -59,7 +59,11 @@ export function useAdminSessions() {
     staleTime: ADMIN_STALE_TIME,
     // DavyFlix: while something plays, re-read the positions every few seconds
     // even when no realtime frame arrives, so the live play times stay in step.
-    refetchInterval: (query) =>
-      query.state.data?.some((session) => !session.is_paused) ? 5_000 : false,
+    // Paused sessions are re-read too, to tell a pause from a player that is gone.
+    refetchInterval: (query) => {
+      const sessions = query.state.data;
+      if (!sessions?.length) return false;
+      return sessions.some((session) => !session.is_paused) ? 5_000 : 15_000;
+    },
   });
 }

@@ -148,6 +148,7 @@
 
 # A watched special does not anchor Next Up for a series with regular seasons.
 ./internal/catalog TestNextUpSkipsSpecialAnchorsPostgres
+./internal/catalog TestDavyFlixNextUpNewEpisodesFollowAirDateDB
 ./internal/catalog TestResumableNextUpWaitsForAccessibleFilePostgres
 
 # A finished regular episode does not push a half-watched special off Continue Watching.
@@ -1960,6 +1961,7 @@
 
 # DavyFlix: a collection sync fits PostgreSQL's lock table and survives one
 # movie without a confirmed home release.
+./internal/catalog TestDavyFlixResyncWritesOnlyChangedEpisodesDB
 ./internal/catalog TestDavyFlixSeriesCollectionSyncFitsLockTableDB
 ./internal/catalog TestDavyFlixUnconfirmedMovieDoesNotFailCollectionDB
 

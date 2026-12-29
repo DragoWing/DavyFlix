@@ -250,6 +250,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/davyflixstarts`, in het geheugen; `GET /api/v2/admin/davyflix/start-times`; web `web/src/davyflix/starts/`).
 - `scripts/check-fork-invariants.sh` (check 28) bewaakt de bedrading na een sync.
 
+## Kwaliteit verlagen bij bufferen (DavyFlix-afwijking)
+
+- Blijft een video op Auto bufferen, dan kiest de server een andere stream met een lagere bitrate (`lowerBufferedVersion`). Bij
+  AIOStreams is dat vaak een andere release. Admin → Playback → Bufferen zet de standaard voor alle profielen
+  (`defaults.playback.buffering_quality_mode`); een eigen keuze van een profiel gaat voor. Standaard blijft Automatisch.
+- `admin_default` op `playback.buffering_quality_mode` in `contracts/settings/v1/manifest.json` is van ons; zet het na een sync terug
+  en draai `make settings-bindings`. Web: `web/src/davyflix/buffering/`. `scripts/check-fork-invariants.sh` (check 34) bewaakt dit.
+
 ## Virtuele bibliotheken (DavyFlix-afwijking)
 
 - Roots `virtual://movies` en `virtual://series` (ook `virtual:/…` na `filepath.Clean`) zijn geen
@@ -293,10 +301,28 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een film zonder bevestigde digitale release, of waarvan TMDB niet antwoordt, laat niet meer de hele lijst mislukken
   (`ErrMemberReleaseUnconfirmed` in `library_collection_service.go`): stond hij al in de collectie dan blijft hij, anders
   wordt hij overgeslagen, met een waarschuwing. Kan TMDB voor geen enkele titel antwoorden, dan mislukt de sync wel.
+- Afleveringen opslaan (`internal/catalog/davyflix_episode_materialize.go`): een re-sync schrijft alleen afleveringen die anders
+  zijn, en PostgreSQL maakt het queryplan van de catalogustrigger één keer per serie in plaats van per aflevering. Zonder dat haalde
+  Popular TV Shows de limiet van 15 minuten niet en begon elke poging opnieuw.
 - "Sync now" loopt los van het verzoek (`internal/api/handlers/davyflix_collection_sync.go`): een lijst met lange series duurt
   langer dan een proxy wacht (Cloudflare: 120 s), en de afgebroken verbinding brak ook de sync af. Na 50 s antwoordt de server
   met status `running` en loopt de sync door (hooguit 15 minuten, 3 tegelijk). Een fout staat in Admin → Logs.
 - `scripts/check-fork-invariants.sh` (check 31 en 32) en `TestDavyFlixSeriesCollectionSyncFitsLockTableDB` bewaken dit na een sync.
+
+## Rij Returning Shows (DavyFlix-afwijking)
+
+- De rij toont series die het profiel heeft gekeken en die de status `returning` hebben (`show_status`, dezelfde als het label op
+  de poster), met de eerstvolgende uitzending vooraan (`fetchReturningShows` in `internal/sections/fetcher.go`). Upstream toont
+  series die de afgelopen 30 dagen een later seizoen kregen, op de datum van toevoegen; een virtuele bibliotheek voegt alle
+  seizoenen tegelijk toe, dus daar stonden ook gestopte series tussen. `lookback_days` wordt nog aanvaard maar doet niets.
+- De uitleg bij de rij komt uit `web/src/i18n/davyflixRequestWording.ts`. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit.
+
+## Nieuwe afleveringen eerst (DavyFlix-afwijking)
+
+- Met "Show new episodes first" (`ui.next_up_new_releases_first`) telt een virtuele aflevering als nieuw vanaf haar uitzenddatum
+  (`internal/catalog/davyflix_nextup_release.go`, haak in `buildListNextUpQuery`). Upstream neemt het moment waarop de aflevering in
+  de bibliotheek kwam; een sync voegt oude series in één keer toe, waardoor die boven een net uitgezonden aflevering stonden.
+- `scripts/check-fork-invariants.sh` (check 35) en `TestDavyFlixNextUpNewEpisodesFollowAirDateDB` bewaken dit na een sync.
 
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 
@@ -361,6 +387,14 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `internal/api/handlers/playback_history_merge.go`, aangeroepen vanuit `historyBatch`.
 - Top titles en Most active profiles tellen een voltooiing binnen 3 uur na de vorige van hetzelfde
   profiel en dezelfde titel niet opnieuw (`adminTopActivityPlaysCTE`).
+- Of een play Completed is, volgt uit het verste punt dat door kijken bereikt is (`WatchTime.FurthestPosition`), niet alleen
+  uit de laatste positie: een film die uit was en daarna opnieuw begon of terugspoelde blijft Completed
+  (`internal/api/handlers/davyflix_history_outcome.go`). Doorspoelen naar het einde telt daarbij niet als kijken.
+  Migratie `20261229112012` zette oude Partial-rijen met minstens 95% gemeten kijktijd eenmalig op Completed.
+- De afspeelmethode van een samengevoegde rij is die van de langste kijksessie (`longerStretch` in `playback_admin_store.go`),
+  zodat een afgebroken transcode van een minuut niet het label van een hele film bepaalt.
+- De pagina Playback History toont lopende sessies bovenaan, met "Speelt nu" of "Gepauzeerd" (`web/src/davyflix/history/`). Ze staan
+  nog niet in de database en tellen niet mee in Completed en Partial; dat gebeurt bij het stoppen.
 - `scripts/check-fork-invariants.sh` (check 12) en `TestAdminHistoryMergesPlaysDB` bewaken dit na een sync.
 
 ## Bekeken bij het einde (DavyFlix-afwijking)
@@ -378,6 +412,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De migratie `20261209070000_davyflix_watched_near_end.sql` paste de regel eenmalig toe op bestaande
   admin-geschiedenis, de bijbehorende kijkgeschiedenis en hervatpunten, met hun oude datum: trackers krijgen
   ze als geschiedenis op de dag van kijken, niet als nieuwe scrobble.
+- Minimum voor Continue Watching ("Show in Continue Watching after", standaard 5%): `ResolveProgressState` slaat eronder niets
+  op. Een tracker als Simkl kreeg zo'n korte start wel als scrobble en gaf hem bij de voortgangsimport terug, dus de import
+  (`ImportProgress` in `internal/watchsync/service.go`) en de rij zelf (`collectContinueProgressItems` in
+  `internal/sections/fetcher.go`) passen het minimum ook toe (`ProgressThresholds.BelowMinResume`).
 - `scripts/check-fork-invariants.sh` (check 21) bewaakt dit na een sync.
 
 ## Sync naar Simkl en andere trackers (DavyFlix-afwijking)
@@ -423,6 +461,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/api/handlers/davyflix_live_progress.go`) synchroniseren direct.
 - Clients sturen voortgang elke 3 s en direct bij play/pauze/seek: web `useWatchProgress.ts`, Android en TV in
   DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
+- Meldt een speler zich een minuut of langer niet, dan toont zijn kaart "Al N min geen signaal" (`SilentPlayerNote`). Een speler
+  meldt zich ook tijdens pauze elke paar seconden, dus Paused zonder die melding is een echte pauze.
 - Series: `/admin/sessions` geeft `series_name`/`episode_name`; `web/src/api/v2/adminSessions.ts` zet ze om naar
   `series_title` en `media_title`, zodat kaart en detailvenster "American Horror Story" met "S01A03 · Murder House"
   tonen.
@@ -543,7 +583,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Naast de ingebouwde set blijven Bottts Neutral en Fun Emoji (DiceBear) te kiezen, op verzoek van Davy: `OFFERED_AVATAR_STYLES` in
   `presets.ts` voor de website, `DavyFlixGeneratedStyles` in `davyflix_presets.go` voor de apps. Ze zijn nooit de automatische avatar.
   Een profiel met een andere oude DiceBear- of genummerde avatar houdt die.
-- `scripts/check-fork-invariants.sh` (check 33) bewaakt de bedrading na een sync.
+- `scripts/check-fork-invariants.sh` (check 37) bewaakt de bedrading na een sync.
 
 ## Feestdag-thema's (DavyFlix-afwijking)
 

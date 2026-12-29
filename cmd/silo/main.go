@@ -1728,7 +1728,7 @@ func main() {
 		// fills the registry once the plugin service starts.
 		watchProviderRegistry = watchsync.NewRegistry()
 		watchProviderRepo = watchsync.NewPostgresRepository(deps.DB, deps.SecretCipher)
-		watchProviderService = watchsync.NewService(watchProviderRepo, watchProviderRegistry)
+		watchProviderService = watchsync.NewService(watchProviderRepo, watchProviderRegistry).WithSettings(settingsRepo)
 		deps.WatchProviderService = watchProviderService
 		deps.WatchProviderRegistry = watchProviderRegistry
 	}

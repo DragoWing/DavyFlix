@@ -3852,9 +3852,23 @@ func materializeVirtualPlaybackEpisodesDetailedTx(ctx context.Context, tx pgx.Tx
 	distinctEpisodes = len(episodes)
 	seenMaterialized := make(map[episodeFileKey]struct{}, len(bases)*len(episodes))
 
+	// DavyFlix: a list of long series must fit the sync's time limit.
+	restorePlans, err := davyflixReuseEpisodePlans(ctx, tx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
 	for _, base := range bases {
 		parsed, _ := url.Parse(base.filePath)
 		identifier := strings.TrimPrefix(parsed.EscapedPath(), "/")
+		ps := base.probeSource
+		if ps == "" {
+			ps = "virtual_collection"
+		}
+		current, err := davyflixCurrentEpisodeFiles(ctx, tx, seriesID, base, ps, linkLibraries)
+		if err != nil {
+			return 0, 0, 0, err
+		}
+		claimPaths := make([]string, 0, len(episodes))
 		for _, episode := range episodes {
 			episodeURI := &url.URL{
 				Scheme:   "virtual",
@@ -3868,9 +3882,10 @@ func materializeVirtualPlaybackEpisodesDetailedTx(ctx context.Context, tx pgx.Tx
 				continue
 			}
 			seenMaterialized[key] = struct{}{}
-			ps := base.probeSource
-			if ps == "" {
-				ps = "virtual_collection"
+			claimPaths = append(claimPaths, path)
+			if current[path] == (davyflixEpisodeFile{episodeID: episode.id, season: episode.season, episode: episode.episode}) {
+				filesExisting++
+				continue
 			}
 
 			var exists bool
@@ -3930,27 +3945,31 @@ func materializeVirtualPlaybackEpisodesDetailedTx(ctx context.Context, tx pgx.Tx
 					return 0, 0, 0, fmt.Errorf("link released virtual episode library: %w", err)
 				}
 			}
-
-			// Inherit actual base file claims
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO virtual_media_file_source_claims(
-					plugin_installation_id, source_key, content_id, media_folder_id,
-					file_path, last_seen_at, staged_until, updated_at
-				)
-				SELECT claim.plugin_installation_id, claim.source_key, claim.content_id, claim.media_folder_id,
-				       $1, NOW(), claim.staged_until, NOW()
-				FROM virtual_media_file_source_claims claim
-				WHERE claim.plugin_installation_id = $2
-				  AND claim.content_id = $3
-				  AND claim.media_folder_id = $4
-				  AND claim.file_path = $5
-				ON CONFLICT (plugin_installation_id, source_key, content_id, media_folder_id, file_path)
-				DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at, staged_until = EXCLUDED.staged_until, updated_at = NOW()`,
-				path, base.ownerID, seriesID, base.folderID, base.filePath,
-			); err != nil {
-				return 0, 0, 0, fmt.Errorf("claim released virtual episode: %w", err)
-			}
 		}
+
+		// Inherit actual base file claims
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO virtual_media_file_source_claims(
+				plugin_installation_id, source_key, content_id, media_folder_id,
+				file_path, last_seen_at, staged_until, updated_at
+			)
+			SELECT claim.plugin_installation_id, claim.source_key, claim.content_id, claim.media_folder_id,
+			       episode.path, NOW(), claim.staged_until, NOW()
+			FROM virtual_media_file_source_claims claim
+			CROSS JOIN unnest($1::text[]) AS episode(path)
+			WHERE claim.plugin_installation_id = $2
+			  AND claim.content_id = $3
+			  AND claim.media_folder_id = $4
+			  AND claim.file_path = $5
+			ON CONFLICT (plugin_installation_id, source_key, content_id, media_folder_id, file_path)
+			DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at, staged_until = EXCLUDED.staged_until, updated_at = NOW()`,
+			claimPaths, base.ownerID, seriesID, base.folderID, base.filePath,
+		); err != nil {
+			return 0, 0, 0, fmt.Errorf("claim released virtual episodes: %w", err)
+		}
+	}
+	if err := restorePlans(); err != nil {
+		return 0, 0, 0, err
 	}
 
 	if err := cleanupStaleVirtualEpisodesTx(ctx, tx, seriesID, collectionID, expectedOwners, expectedPaths, expectedFolders); err != nil {

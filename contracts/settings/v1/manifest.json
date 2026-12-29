@@ -204,7 +204,8 @@
       "category": "playback",
       "label": "Lower quality when buffering",
       "description": "What Silo does on Auto when playback keeps buffering. Silo always asks before lowering a quality you picked.",
-      "recommended_control": "select"
+      "recommended_control": "select",
+      "admin_default": true
     },
     {
       "key": "player.video_skip_back_seconds",

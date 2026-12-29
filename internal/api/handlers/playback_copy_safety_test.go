@@ -108,6 +108,8 @@ func TestHandleStartPlaybackV3DoesNotBlockOnCopySafetyScan(t *testing.T) {
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
 	}
+	// The ensure runs on a detached refresh that the start does not wait for.
+	handler.probeRefreshWG.Wait()
 	if ensurer.calls() == 0 {
 		t.Fatal("start did not resolve the cached copy-safety verdict")
 	}

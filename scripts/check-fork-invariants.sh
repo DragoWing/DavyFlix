@@ -214,7 +214,9 @@ fi
 if grep -q 'queueHistoryMerge(batch, entry)' internal/api/handlers/playback_admin_store.go \
   && grep -q 'isShortPlaybackAttempt(entry)' internal/api/handlers/playback_admin_store.go \
   && grep -q 'historyPlayKeySQL' internal/api/handlers/playback_lifecycle.go \
-  && grep -q 'adminTopActivityPlaysCTE' internal/api/handlers/admin_stats_top.go; then
+  && grep -q 'adminTopActivityPlaysCTE' internal/api/handlers/admin_stats_top.go \
+  && grep -q 'historyPlayOutcome(session' internal/api/handlers/playback.go \
+  && grep -q 'mergeLivePlays(' web/src/pages/AdminPlaybackHistory.tsx; then
   pass "admin playback history merges sessions into plays"
 else
   reject "play merging missing from historyBatch, RecordEnd or the top-activity plays count"
@@ -327,6 +329,8 @@ fi
 # (internal/userstore/davyflix_watched_rule.go).
 if grep -q 'completed = IsWatchedPosition(position, duration, t)' internal/userstore/threshold.go \
   && grep -q 'WithCredits(file.CreditsStart)' internal/api/handlers/playback.go \
+  && grep -q 'thresholds.BelowMinResume(' internal/watchsync/service.go \
+  && grep -q 'thresholds.BelowMinResume(' internal/sections/fetcher.go \
   && ! grep -q 'WatchedFraction(thresholds.WatchedPct)' internal/watchstate/service.go; then
   pass "watched near the end (credits marker or end tail)"
 else
@@ -468,7 +472,9 @@ fi
 # unconfirmed movie costs only itself.
 if grep -q '"catalog:release:%s:%s:%s"' internal/catalog/release_overrides.go \
   && grep -q 'keys = slices.Compact(keys)' internal/catalog/release_overrides.go \
-  && [ "$(grep -c 'ErrMemberReleaseUnconfirmed' internal/catalog/library_collection_service.go)" -ge 4 ]; then
+  && [ "$(grep -c 'ErrMemberReleaseUnconfirmed' internal/catalog/library_collection_service.go)" -ge 5 ] \
+  && grep -q 'davyflixReuseEpisodePlans(ctx, tx)' internal/catalog/item_repo.go \
+  && grep -q 'davyflixCurrentEpisodeFiles(ctx, tx' internal/catalog/item_repo.go; then
   pass "collection sync survives long series and unconfirmed movies"
 else
   reject "collection sync must not lock per episode or fail on one unconfirmed movie (release_overrides.go, library_collection_service.go)"
@@ -482,7 +488,7 @@ else
   reject "Sync now must run detached from the request (davyflix_collection_sync.go, collectionScope.ts)"
 fi
 
-# 33. Every profile has an avatar: the built-in one until it picks or uploads its own.
+# 37. Every profile has an avatar: the built-in one until it picks or uploads its own.
 if [ "$(grep -c 'profileavatar.WithDavyFlixDefaults(' internal/api/handlers/profiles.go)" -ge 1 ] \
   && grep -q 'withDavyFlixDefaultAvatar(ctx, store, p)' internal/api/handlers/profiles.go \
   && grep -q 'profileavatar.WithDavyFlixDefaults(rows)' internal/api/handlers/admin_users_service.go \
@@ -492,6 +498,35 @@ if [ "$(grep -c 'profileavatar.WithDavyFlixDefaults(' internal/api/handlers/prof
   pass "every profile has an avatar"
 else
   reject "profiles without an own avatar must get a built-in one (internal/profileavatar/davyflix_presets.go)"
+fi
+
+# 33. Returning Shows lists series that are still returning. By the date their
+# episodes were added, a virtual library's ended shows looked like they returned.
+if grep -q '"mi.show_status = ' internal/sections/fetcher.go \
+  && ! grep -q '^  returning_shows:.*lookback_days' web/src/lib/homeRows/paramFields.ts; then
+  pass "Returning Shows goes by series status"
+else
+  reject "Returning Shows must go by show_status (fetchReturningShows in internal/sections/fetcher.go)"
+fi
+
+# 34. The administrator sets "Lower quality when buffering" for every profile:
+# the manifest marks it admin_default and Admin -> Playback has the field.
+if python3 - <<'PY' && grep -q 'BufferingDefaultAdminField form' web/src/pages/admin-settings/PlaybackSettings.tsx; then
+import json, sys
+defs = json.load(open("contracts/settings/v1/manifest.json"))["definitions"]
+sys.exit(not any(d["key"] == "playback.buffering_quality_mode" and d.get("admin_default") for d in defs))
+PY
+  pass "server-wide default for lowering quality when buffering"
+else
+  reject "admin default for playback.buffering_quality_mode missing (web/src/davyflix/buffering)"
+fi
+
+# 35. "Show new episodes first" goes by air date for virtual episodes, not by when
+# a sync added their files.
+if grep -q 'nextUpReleaseLateral+davyflixNextUpReleaseLateral' internal/catalog/nextup_repo.go; then
+  pass "new episodes first follows the air date of virtual episodes"
+else
+  reject "virtual next-up episodes must rank by air date (internal/catalog/davyflix_nextup_release.go)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not

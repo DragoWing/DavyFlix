@@ -1234,6 +1234,10 @@ func (s *LibraryCollectionService) ReconcileMissingCollectionVirtualItems(ctx co
 				// Benign concurrent modification: item was removed from collection while batch was processing
 				continue
 			}
+			if errors.Is(err, ErrMemberReleaseUnconfirmed) {
+				// DavyFlix: a kept movie that waits for its release is not a sync failure.
+				continue
+			}
 			slog.WarnContext(ctx, "failed to materialize missing collection virtual item during routine reconciliation",
 				"component", "catalog", "collection_id", collection.ID, "content_id", item.ContentID, "error", err)
 			batchErrors = errors.Join(batchErrors, fmt.Errorf("%s: %w", item.ContentID, err))

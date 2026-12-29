@@ -28,5 +28,13 @@ func (h *PlaybackHandler) progressDurationSeconds(ctx context.Context, file *mod
 	if minutes := h.virtualExpectedRuntimeMinutes(ctx, file); minutes > 0 {
 		return float64(minutes) * 60
 	}
+	// ItemLookup is not wired in this fork, so the lookup above only knows
+	// episodes. Without a duration a film showed up in Continue Watching from
+	// its first second and could never count as watched.
+	if file.EpisodeID == "" && file.ContentID != "" && h.DavyFlixTitleLookup != nil {
+		if item, err := h.DavyFlixTitleLookup.GetByID(ctx, file.ContentID); err == nil && item != nil && item.Runtime > 0 {
+			return float64(item.Runtime) * 60
+		}
+	}
 	return 0
 }

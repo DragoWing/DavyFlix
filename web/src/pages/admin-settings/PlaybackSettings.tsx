@@ -28,6 +28,7 @@ import { SettingField, SettingFieldRow, SettingFieldStatus } from "./SettingFiel
 import { SaveBar } from "@/components/SaveBar";
 import { useT } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
+import { BufferingDefaultAdminField } from "@/davyflix/buffering/BufferingDefaultAdminField";
 import { MarkerTasksCard } from "./MarkerTasksCard";
 import { TrickplayNodeCapacityField } from "./TrickplayNodeCapacityField";
 import { DEFAULT_FFMPEG_PATH, DEFAULT_TRANSCODE_DIR } from "./settingsPathDefaults";
@@ -496,6 +497,9 @@ export default function PlaybackSettings() {
             />
           </AdvancedSection>
         </FieldGroup>
+
+        {/* DavyFlix */}
+        <BufferingDefaultAdminField form={form} />
 
         <FieldGroup
           label={t("web.admin.settings.playback.speedTests.group")}

@@ -3199,6 +3199,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionFetcher := sections.NewFetcher(deps.DB)
 		sectionFetcher.StoreProvider = deps.UserStoreProvider
 		sectionFetcher.AdminDefaults = adminDefaults
+		if settingsRepo != nil {
+			sectionFetcher.WatchSettings = settingsRepo // DavyFlix
+		}
 		sectionFetcher.CollectionOwners = collectionOwners
 		sectionFetcher.RatingSources = deps.RatingSources
 		if watchlistTitles != nil {
