@@ -53,6 +53,10 @@ const whyAccountsRollBack = "accounts roll back whole, as the restore reports be
 // columnEnabled is the switch column most flagged tables name.
 const columnEnabled = "enabled"
 
+// columnDialogueProcessing is the library switch that lets the library's
+// subtitle text go to the server's text provider.
+const columnDialogueProcessing = "dialogue_processing_enabled"
+
 // Tables more than one flag names.
 const (
 	tableLibraries           = "media_folders"
@@ -115,6 +119,10 @@ var stricterFlags = func() []stricterFlag {
 		{table: tableLibraries, column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
 			describe: `format('library %s kept disabled', t.name)`, absentOff: true,
 			describeAbsent: `format('library %s restored disabled: removed after the backup', t.name)`},
+		// A library sends its subtitle text to the text provider when this is
+		// on: one an admin turned off since stays off.
+		{table: tableLibraries, column: columnDialogueProcessing, stricter: false, key: noKey, scope: everyRow,
+			describe: `format('library %s kept without dialogue processing', t.name)`},
 		// Autoscan accepts webhooks with a carried token: off, globally or
 		// for one source, stays off.
 		{table: "autoscan_settings", column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
