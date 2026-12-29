@@ -17,7 +17,7 @@ func TestDavyFlixPreferredAudioLanguageOrderAndLastFile(t *testing.T) {
 		{FileID: 2, audioLanguageRank: rank(3), ProbedAt: &probed},
 		{FileID: 3, audioLanguageRank: rank(0)},
 	}
-	versions = partitionPreparedVersions(versions)
+	versions = davyflixPreparedVersionsFirst(versions)
 	preferAudioLanguageVersionOrder(versions)
 	if versions[0].FileID != 3 || !versions[0].AudioLanguageMatch() || versions[1].FileID != 2 {
 		t.Fatalf("order = %d,%d,%d; want 3,2,1", versions[0].FileID, versions[1].FileID, versions[2].FileID)

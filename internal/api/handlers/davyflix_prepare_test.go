@@ -95,3 +95,30 @@ func (z *zeroReader) Seek(offset int64, whence int) (int64, error) {
 	z.at = offset
 	return offset, nil
 }
+
+// A client that opened a title before its streams were searched names the
+// placeholder of a quality. The preparation is about a stream listed under it.
+func TestDavyFlixListedVersionReplacesAPlaceholder(t *testing.T) {
+	const hd, uhd = "virtual://movie/tt1?profile=1080p", "virtual://movie/tt1?profile=4k"
+	versions := []catalog.FileVersion{
+		{FileID: 1, FilePath: uhd},
+		{FileID: 2, FilePath: hd},
+		{FileID: 3, FilePath: uhd + "&result=dead", Failed: true},
+		{FileID: 4, FilePath: uhd + "&result=a"},
+		{FileID: 5, FilePath: hd + "&result=b"},
+		{FileID: 6, FilePath: "virtual://movie/tt1?profile=720p"},
+		{FileID: 7, FilePath: "/media/film.mkv"},
+	}
+	ctx := context.WithValue(t.Context(), davyflixListedVersionKey{}, true)
+	for selected, want := range map[int]int{1: 4, 2: 5, 5: 5, 6: 4, 7: 7, 99: 99} {
+		if got := davyflixListedVersion(ctx, versions, selected); got != want {
+			t.Errorf("version %d: got %d, want %d", selected, got, want)
+		}
+	}
+	if got := davyflixListedVersion(t.Context(), versions, 1); got != 1 {
+		t.Errorf("another caller got %d, want its own version", got)
+	}
+	if got := davyflixListedVersion(ctx, versions[:2], 1); got != 1 {
+		t.Errorf("nothing listed yet: got %d", got)
+	}
+}

@@ -486,7 +486,7 @@ func ProbeVirtualSource(
 	// provider's signed URL beyond the probe makes restart/resume depend on an
 	// expiring credential and can leak it through plans and recipe cards.
 	updated.FilePath = file.FilePath
-	if needsCopySafetyProbe(&updated) {
+	if ffmpegPath != "" && needsCopySafetyProbe(&updated) { // DavyFlix: no ffmpeg, no scan
 		scanCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		multi, scanErr := DetectMultiplePPSH264(scanCtx, ffmpegPath, sourceURL)
 		cancel()

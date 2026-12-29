@@ -45,6 +45,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
+	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
 	"github.com/Silo-Server/silo-server/internal/dialogue/companion"
@@ -1962,6 +1963,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			deps.PluginService.AddLifecycleHook(func(context.Context) { playbackHandler.BestResultCache.Clear() })
 		}
 		playbackHandler.RemoteStreamRelay = remoteStreamRelay
+		remoteStreamRelay.DavyFlixWarmOnFirstRead()
+		playbackHandler.DavyFlixProbeBeforeStart = true
 		if settingsRepo != nil {
 			store := settingsRepo
 			plugins.CoreInsecureAllowed = func(ctx context.Context) bool {
@@ -2217,17 +2220,34 @@ func newChiRouter(deps Dependencies) chi.Router {
 					if relayErr != nil {
 						return probeFile, relayErr
 					}
-					defer release()
+					probeCtx, stopProbe := remotestream.DavyFlixUntilAbandoned(probeCtx) // DavyFlix
+					defer stopProbe()
+					// DavyFlix: read what the player asks for first along with
+					// the check, instead of after it.
+					checkStarted := time.Now()
+					warmed, linked := remoteStreamRelay.DavyFlixWarmForProbe(probeCtx, relayURL)
+					headTook := time.Since(checkStarted)
+					defer func() {
+						go func() {
+							<-warmed
+							release()
+						}()
+					}()
 					probed, probeErr := scanner.ProbeVirtualSource(
 						probeCtx,
 						ffprobePath,
-						deps.Config.Playback.FFmpegPath,
-						relayURL,
+						// DavyFlix: only read the tracks. Upstream also scans the
+						// opening seconds of an H.264 or Dolby Vision film here, up
+						// to 30 and 15 seconds, and a scan that fails forces a
+						// transcode. Neither verdict is stored, so only the first
+						// start of a title paid for them.
+						"",
+						remotestream.DavyFlixCheckURL(relayURL),
 						probeFile,
-						func(dvCtx context.Context, input string) bool {
-							return playback.DVRPUStrippable(dvCtx, deps.Config.Playback.FFmpegPath, input)
-						},
+						nil,
 					)
+					// Admin shows what a slow check waited for.
+					davyflixstarts.Checked(probeCtx, linked, headTook-linked, time.Since(checkStarted)-headTook)
 					// A successful ffprobe through any Stremio manifest proves
 					// the release is streamable. Record it indefinitely so Vio
 					// never re-probes, re-hashes, or re-queues it later.

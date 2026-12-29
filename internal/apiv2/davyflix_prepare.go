@@ -13,6 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/davyflixpresence"
+	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -27,6 +28,10 @@ import (
 // link and keeps the parts a start reads first in memory. A title that is already
 // probed only gets the last two again.
 //
+// A version that an earlier listing stored is probed for an opened title while
+// the new listing still runs. A listing can take longer than the viewer looks at
+// the page, and a start does not wait for one either.
+//
 // The version Play would open is the one the client reports, else the version
 // the profile played last, else the title's default.
 //
@@ -34,8 +39,8 @@ import (
 // so their detail reads say nothing about intent; their presence reports do.
 //
 // The work is bounded, because every listing is a scrape at the provider and
-// every link a debrid request: two workers, a short queue in which an opened
-// title goes first, one preparation per title and
+// every link a debrid request: two workers and two more for opened titles, a
+// short queue in which an opened title goes first, one preparation per title and
 // profile per davyflixPrepareWindow, and a listing budget per account and per
 // server. It never warms the library at large.
 
@@ -43,13 +48,17 @@ import (
 // (*handlers.PlaybackHandler).
 type DavyFlixPrepareService interface {
 	DavyFlixDefaultVersionProbed(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) (probed, virtual bool)
+	DavyFlixPreparedFile(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) int
+	DavyFlixProbeStoredVersion(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) bool
 	DavyFlixProbeDefaultVersion(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) bool
 	DavyFlixOpenDefaultLink(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) error
 }
 
 const (
-	davyflixPrepareWorkers  = 2
-	davyflixPrepareQueueMax = 12
+	davyflixPrepareWorkers = 2
+	// davyflixPrepareOpenedWorkers are extra, for titles the viewer opened.
+	davyflixPrepareOpenedWorkers = 2
+	davyflixPrepareQueueMax      = 12
 	// davyflixPrepareWindow equals the time the stream relay remembers a
 	// download link (remotestream's davyflixRedirectTTL).
 	davyflixPrepareWindow = 20 * time.Minute
@@ -216,7 +225,12 @@ func (d *davyflixPreparer) push(job davyflixPrepareJob, now time.Time) (startWor
 	} else {
 		d.queue = append(d.queue, job)
 	}
-	if d.running >= davyflixPrepareWorkers {
+	// An opened title never waits behind cards somebody only scrolled past.
+	limit := davyflixPrepareWorkers
+	if job.opened {
+		limit += davyflixPrepareOpenedWorkers
+	}
+	if d.running >= limit {
 		return false
 	}
 	d.running++
@@ -227,7 +241,7 @@ func (d *davyflixPreparer) push(job davyflixPrepareJob, now time.Time) (startWor
 func (d *davyflixPreparer) pop() (davyflixPrepareJob, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if len(d.queue) == 0 {
+	if len(d.queue) == 0 || (d.running > davyflixPrepareWorkers && !d.queue[0].opened) {
 		d.running--
 		return davyflixPrepareJob{}, false
 	}
@@ -250,6 +264,9 @@ func (reg *Registry) prepareTitle(ctx context.Context, job davyflixPrepareJob) {
 	job.ctx = context.WithoutCancel(ctx)
 	job.key = strconv.Itoa(claims.UserID) + "\x00" + profileFrom(ctx) + "\x00" + strconv.FormatBool(job.next) + "\x00" + job.itemID +
 		"\x00" + strconv.Itoa(job.fileID)
+	if job.opened {
+		davyflixstarts.Default.Preparing(job.itemID, davyflixstarts.PrepareAsked, job.fileID)
+	}
 	if reg.davyflixPreparer.push(job, time.Now()) {
 		go func() {
 			for {
@@ -303,7 +320,22 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 			return
 		}
 	}
+	if job.opened {
+		ctx = handlers.DavyFlixOpenedTitle(ctx)
+	}
+	davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareStarted, 0)
+	ctx, whyNot := davyflixstarts.WithNotPrepared(ctx)
 	outcome := reg.prepareVersion(ctx, job, viewer.ProfileID, contentID, fileID, viewer.Access)
+	switch outcome {
+	case davyflixPrepareLink, davyflixPrepareProbed:
+		prepared := viewer.Access
+		prepared.SelectedFileID = fileID
+		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareReady, reg.deps.DavyFlixPrepare.DavyFlixPreparedFile(ctx, contentID, prepared))
+	case davyflixPrepareFailed:
+		davyflixstarts.Default.PreparationFailed(contentID, whyNot())
+	case davyflixPrepareNoBudget:
+		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareNoBudget, 0)
+	}
 	switch outcome {
 	case "":
 		return
@@ -313,7 +345,7 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 		reg.davyflixPreparer.retrySoon(job.key, targetKey)
 	}
 	slog.InfoContext(ctx, "davyflix: title prepared before playback", "component", "apiv2", "item_id", contentID,
-		"outcome", outcome, "next_episode", job.next, "duration_ms", time.Since(started).Milliseconds())
+		"outcome", outcome, "reason", whyNot(), "next_episode", job.next, "duration_ms", time.Since(started).Milliseconds())
 }
 
 const (
@@ -363,25 +395,71 @@ func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob,
 		}
 		// The provider dropped this release: list again.
 	}
+	stored := func() bool { return false }
+	if job.opened {
+		picked, _ := version()
+		stored = reg.prepareStoredVersion(ctx, contentID, picked)
+	}
 	key := preplayDiscoveryMemoKey(ctx, contentID, filter)
 	if !reg.preplayDiscoveryRecentlyRan(key, preplayDiscoveryCatalogRepeatWindow) {
 		owns := reg.beginPreplayDiscovery(key)
 		// A listing that already runs is joined and costs nothing extra.
 		if owns && !reg.davyflixPreparer.allowListing(job.claims.UserID, job.opened, time.Now()) {
 			reg.endPreplayDiscovery(key)
+			if stored() {
+				return davyflixPrepareProbed
+			}
 			return davyflixPrepareNoBudget
 		}
 		if !reg.runDetailDiscovery(ctx, job.claims, profileID, contentID, filter, davyflixPrepareTrigger, key, owns) {
+			if stored() {
+				return davyflixPrepareProbed
+			}
+			davyflixstarts.NotPrepared(ctx, "listing_failed")
 			return davyflixPrepareFailed
 		}
+		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareListed, 0)
 	}
 	picked, _ := version()
-	if !svc.DavyFlixProbeDefaultVersion(ctx, contentID, picked) {
+	ready := svc.DavyFlixProbeDefaultVersion(ctx, contentID, picked)
+	if !ready && job.opened {
+		// The listing replaced the row that the stored check was about to write
+		// its result to. The relay still holds what that check read, so checking
+		// the row that took its place is quick.
+		stored()
+		picked, _ = version()
+		ready = svc.DavyFlixProbeDefaultVersion(ctx, contentID, picked)
+	}
+	if !ready {
 		return davyflixPrepareFailed
 	}
 	// The probe already opened the link; this keeps what the start reads.
 	_ = svc.DavyFlixOpenDefaultLink(ctx, contentID, picked)
 	return davyflixPrepareProbed
+}
+
+// prepareStoredVersion readies a version that is stored already, beside the
+// listing. When the new listing names the same one, the preparation joins this
+// check; ctx ends it when that settled on another. The returned func waits for
+// the result.
+func (reg *Registry) prepareStoredVersion(ctx context.Context, contentID string, filter catalogpkg.AccessFilter) func() bool {
+	result := make(chan bool, 1)
+	go func() {
+		ready := false
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				slog.ErrorContext(ctx, "davyflix: preparing a stored version panicked", "component", "apiv2",
+					"item_id", contentID, "panic", recovered)
+			}
+			result <- ready
+		}()
+		svc := reg.deps.DavyFlixPrepare
+		if svc.DavyFlixProbeStoredVersion(ctx, contentID, filter) {
+			davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareChecked, 0)
+			ready = svc.DavyFlixOpenDefaultLink(ctx, contentID, filter) == nil
+		}
+	}()
+	return func() bool { return <-result }
 }
 
 // prepareTarget resolves the movie or episode a job is about: the episode to

@@ -726,25 +726,6 @@ func versionInventoryPrepared(v FileVersion) bool {
 	return !v.Failed && v.ProbedAt != nil && !v.ProbedAt.IsZero() && (v.Available == nil || *v.Available)
 }
 
-func partitionPreparedVersions(versions []FileVersion) []FileVersion {
-	if len(versions) < 2 {
-		return versions
-	}
-	prepared := make([]FileVersion, 0, len(versions))
-	other := make([]FileVersion, 0, len(versions))
-	for _, v := range versions {
-		if versionInventoryPrepared(v) {
-			prepared = append(prepared, v)
-		} else {
-			other = append(other, v)
-		}
-	}
-	if len(prepared) == 0 || len(other) == 0 {
-		return versions
-	}
-	return append(prepared, other...)
-}
-
 func (v *FileVersion) SetMarkers(file *models.MediaFile) {
 	v.Intro = markerFromFile(file, markerKindIntro)
 	v.Credits = markerFromFile(file, markerKindCredits)
@@ -5512,8 +5493,9 @@ func (s *DetailService) buildPlaybackInfoWith(
 	recap := pick(func(v FileVersion) *Marker { return v.Recap }, firstRecap)
 	preview := pick(func(v FileVersion) *Marker { return v.Preview }, firstPreview)
 
-	versions = partitionPreparedVersions(versions)
-	// DavyFlix: prepared rows first, but never ahead of the preferred audio language.
+	// DavyFlix: prepared rows first, but never ahead of a higher resolution or
+	// the preferred audio language.
+	versions = davyflixPreparedVersionsFirst(versions)
 	preferAudioLanguageVersionOrder(versions)
 	return versions, variants, subtitles, intro, credits, recap, preview
 }

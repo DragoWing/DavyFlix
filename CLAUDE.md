@@ -196,6 +196,23 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Een automatische start probeert na een onbruikbare kandidaat (`ErrPinnedCandidateUnavailable`) de
   volgende; alleen een sessiebinding of expliciete keuze stopt (`davyflixPinnedSelection` in
   `internal/api/handlers/davyflix_virtual_start_fallback.go`).
+- Een start van een nog niet gecontroleerde stream wacht op de echte controle (probe), hooguit de 13 s van het startbudget
+  (`DavyFlixProbeBeforeStart`, `internal/api/handlers/davyflix_probe_before_start.go`). Upstream gokte na 3 s op wat de
+  streamlijst zegt, met H.264/AAC als invulling, waardoor de eerste keer Afspelen een transcode werd en de tweede keer direct
+  play. Loopt de controle dan nog, dan krijgt de speler een 503 om het opnieuw te proberen. De upstream-tests draaien zonder.
+- Moet de gekozen versie worden omgezet omdat het apparaat het beeld niet aankan (bijv. Dolby Vision profiel 5 op een telefoon
+  zonder Dolby Vision), dan kiest een automatische start een andere versie met dezelfde resolutie en minstens even goede
+  audiotaal die zonder omzetten speelt (een niet gecontroleerde versie zonder taalinfo doet mee, de controle beslist); hooguit 6 versies, 3 tegelijk, en 8 s, anders toch omzetten.
+  Elke versie krijgt daarbij haar eigen controle (`davyflixOnlyThisVersion`): upstream staat er één per start toe, die de standaardversie al opmaakt.
+  De eerste die speelt start meteen; de controles en leesacties van de andere stoppen dan (`DavyFlixWithAbandon`), zodat ze de film niet afremmen.
+  Is de standaardversie Dolby Vision profiel 5, dan zet de server bij het klaarzetten ook zo'n andere versie klaar (`davyflixPrepareDirectVersion`)
+  (`internal/api/handlers/davyflix_direct_version.go`, haak na `planStartV3`). Een zelf gekozen versie blijft staan.
+  Een andere versie die al gecontroleerd is start direct, zonder hem opnieuw te openen: voor een "afgeronde" release geeft de
+  resolver geen sporen meer terug, en dan werd hij onterecht als onleesbaar afgekeurd.
+  "Starttijd per titel" toont codec en HDR-soort van wat er speelde, en per andere versie of die speelt en zo niet, waarom.
+- De controle van een virtuele stream leest alleen de sporen. De extra scans van upstream (H.264-parametersets, Dolby Vision-RPU)
+  lazen elk een stuk van de film, tot 30 en 15 s, en een mislukte scan dwong een transcode af. Hun uitslag wordt nooit bewaard,
+  dus alleen de allereerste start had er last van (`ProbeVirtualSource` in `internal/api/router.go`).
 - Lege provider-antwoorden worden nooit gecached (resolver `storeCandidateCache` en de handler), en een
   start negeert de failure-backoff van andere listings (`davyflix_listing_failures.go`).
 - De versielijst toont alleen wat de provider nu aanbiedt: een geslaagde (niet-lege) listing verwijdert elke opgeslagen
@@ -204,13 +221,18 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   bleven). Alleen een rij die een sessie nu speelt (gesynct in de laatste 10 minuten via `playback_sessions_sync`) of een open ABS-sessie heeft blijft; een afspeelpoging alleen telt niet, want die blijft 24 uur geldig. Code:
   `internal/scanner/davyflix_virtual_candidate_sweep.go`, haak in `ReplaceVirtualCandidates`, aangezet in
   `internal/api/router.go` (`SetDavyFlixCurrentListingOnly`); de upstream-tests draaien zonder.
+- Een al gecontroleerde versie gaat voor een ongecontroleerde, maar nooit voor een afspeelbare versie met een hogere resolutie
+  (`internal/catalog/davyflix_prepared_versions.go`, haak in `buildPlaybackInfoWith`). Upstream zette hem altijd bovenaan, waardoor een 720p
+  die één keer speelde de standaard werd boven 1080p.
+- AIOStreams toont bij een pack "2.03 / 291 GB": eerst het bestand, dan de map. `ParseStreamMetadata` leest het eerste getal.
 - De audiotaalvoorkeur houdt de beste originele stream binnen het aantal startpogingen.
 - Een start op een gekozen rij (bijv. de standaardversie van de detailpagina) houdt die rij eerst, maar kan hij niet spelen,
   dan probeert de server de uitwijkstreams ook eerst in de voorkeurstaal (`playback_virtual.go`, na de neutrale haak).
 - Mislukt een virtuele start toch, dan logt de server `davyflix: virtual playback start found no playable
   stream` met `cause`, `error` en de release.
 - Een AIOStreams-afspeel-URL vraagt bij elke GET de debrid-dienst om een link. De stream-relay onthoudt waar een bron
-  naartoe stuurde (20 minuten) en stuurt volgende verzoeken (ffprobe, seeks, ondertitels, AI) daar direct heen; anders
+  naartoe stuurde (20 minuten) en stuurt volgende verzoeken (ffprobe, seeks, ondertitels, AI) daar direct heen. Verzoeken die tegelijk binnenkomen wachten op de link van het
+  eerste (`davyflixRedirectCache.open`); anders
   haalde één klik de limiet van Real-Debrid en speelde de speler de foutvideo "Too many requests". Een foutvideo van de
   provider (`/static/429.mp4` enz., of een film/aflevering van 4 kB tot 40 MB, ook zonder redirect) weigert de relay, zodat de start een andere
   stream probeert (`internal/remotestream/davyflix_provider_redirects.go`, haken in `proxyWithClient`, `handle` en `register`).
@@ -226,27 +248,53 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de debrid-link al vóór Afspelen: de eerste 3 kaarten van Verder kijken / Next Up bij elke startschermlezing, de geopende
   titel (bij een serie de volgende aflevering), de kaart waar op TV de focus op rust, en na 3 minuten kijken de volgende
   aflevering. Een titel die al gecontroleerd is, krijgt alleen zijn link opnieuw (1 byte via de relay).
+- Bij een geopende titel controleert de server de al bekende versie meteen, naast de zoekopdracht (`prepareStoredVersion`). Eerst zoeken
+  en dan pas controleren duurde langer dan iemand op de pagina wacht. "Starttijd per titel" toont hoe ver het klaarzetten was.
+- Een titel die nog nooit is opgezocht heeft alleen lege plekken per kwaliteit (`virtual://…` zonder `result=`), en de app blijft die na de
+  zoekopdracht melden. Het klaarzetten neemt dan de eerste gevonden stream van die plek (`davyflixListedVersion`); anders controleerde het niets.
+- AIOStreams kan streams alleen naar hun kwaliteit noemen ("1080p"). Zo'n naam zonder jaar of aflevering is geen identiteit
+  (`davyflixNamesRelease`, `internal/virtuallibrary/releasestate/davyflix_release_name.go`): anders telt elke film van ongeveer dezelfde
+  grootte als dezelfde release, en slaat het klaarzetten hem over omdat "hij al gecontroleerd is". Het klaarzetten controleert ook een
+  release die al bekend is, als zijn rij nog geen sporen heeft. "Starttijd per titel" toont bij "mislukt" de reden.
 - Klaargezet wordt de versie die Afspelen echt opent: die de client meldt (`file_id` in de presence-melding van een
   geopende titel), anders de laatst gespeelde, anders de standaardversie.
-- De relay leest daarna ook wat een start als eerste nodig heeft en bewaart het 25 minuten in het geheugen: de eerste 4 MB,
+- De relay leest daarna ook wat een start als eerste nodig heeft en bewaart het 25 minuten in het geheugen: de eerste 4 MB (vult de kop van
+  het bestand die bijna, zoals een lange MP4-index, dan ook 3 MB vanaf het eerste beeld),
   de index aan het eind (Matroska Cues of MP4 moov, hooguit 6 MB) en 4 MB vanaf het hervatpunt (met en zonder de 7 s die de apps
-  teruggaan). Zo'n verzoek krijgt direct antwoord; wat erna komt haalt de relay tegelijk bij de provider op
-  (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 96 MB; elk gelezen byte telt bij de
-  provider, dus maak de stukken niet zomaar groter. Levert de provider het vervolg niet, dan vervalt het bewaarde stuk en kan
-  de start een andere stream kiezen.
-- Geeft de provider geen (sterke) ETag, dan zet de relay er een op basis van de bestandsgrootte: zonder ETag gooide de
-  Android-speler (`ParallelRange`) zijn eerste antwoord weg en vroeg hij alles opnieuw.
+  teruggaan). Zo'n verzoek krijgt antwoord uit het geheugen. Loopt het verder dan het bewaarde stuk, dan vraagt de relay
+  het vervolg bij de provider. Gaf die de film in de laatste 10 minuten nog, dan gaat het bewaarde stuk meteen naar de speler;
+  anders pas als de provider antwoordt, zodat een geweigerde stream nog door een andere vervangen kan worden
+  (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 96 MB; elk gelezen
+  byte telt bij de provider, dus maak de stukken niet zomaar groter.
+- Ook een niet klaargezette start haalt het begin en de index op tijdens de controle, niet erna (`DavyFlixWarmForProbe`, haak in de
+  virtuele prober in `internal/api/router.go`): eerst het begin, dan leest ffprobe dat uit het geheugen terwijl de index binnenkomt.
+  De laatste 1 MB komt tegelijk met het begin binnen. ffprobe leest via `DavyFlixCheckURL`: die krijgt het begin meteen uit het
+  geheugen en wacht op het einde dat al onderweg is, in plaats van beide opnieuw bij de provider te vragen. "Starttijd per titel"
+  toont de delen van de controle (link, begin, sporen).
+- Sommige bronnen sturen voor het begin de hele film (HTTP 200) en geven verderop wel stukken. Het begin wordt dan bewaard zodra
+  het einde bewijst dat stukken werken; anders haalde elk volgend verzoek het opnieuw op.
+- Is er niets bewaard (server herstart, of ouder dan 25 minuten), dan leest de relay begin en index bij het eerste verzoek van de
+  speler (`DavyFlixWarmOnFirstRead`); de volgende verzoeken komen uit het geheugen, ook een zonder Range
+  (zo opent de Android-speler de film na `ParallelRange` nog eens). Een start doet er 4 tot 6 na elkaar, en elk
+  kostte 1 tot 3 s bij de provider.
+- Een speler die ophangt (bij elke sprong) laat de onthouden link staan. Vergat de relay hem dan, dan kostte elk volgend verzoek
+  een nieuwe link.
+- Verzin nooit een ETag als de provider er geen geeft. Met een ETag haalt de Android-speler (`ParallelRange`) een film met 4
+  verbindingen tegelijk op; weigert de debrid-dienst er een, dan wisselt de server halverwege van stream en blijft de eerste
+  start laden (28 december 2026).
 - Een stream gaat bewust altijd via de server, nooit met een 302 naar de debrid-dienst (keuze van Davy, 28 december 2026):
   Real-Debrid kan een account blokkeren dat vanaf meer IP-adressen tegelijk kijkt.
 - Code: `internal/apiv2/davyflix_prepare.go` (wachtrij en triggers) en `internal/api/handlers/davyflix_prepare.go` (probe
   en link). Bedrading: `home.go`, `catalog_items.go`, `media_candidates.go`, `watch.go`, `davyflix_presence.go`,
   `router.go`. De apps lezen details van kaarten vooruit, dus bij hen telt alleen de presence-melding (`item_id`).
-- Grenzen (nooit de hele bibliotheek): 2 tegelijk, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
+- Grenzen (nooit de hele bibliotheek): 2 tegelijk en 2 extra voor een geopende titel, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
   account 15 zoekopdrachten ineens, daarna 3 per minuut (5 gereserveerd voor geopende titels); server 40, daarna 12 per minuut.
 - `virtual_library.discover_before_playback` staat daarom standaard aan (upstream uit); een migratie zette hem één keer aan.
   Uitzetten (Admin → Streaming, "Prepare titles before playback") stopt alles.
 - `GET /watch/{id}` wacht niet meer op een zoekopdracht als de versie al gecontroleerd is (was tot 5 seconden).
-- Admin → Insights → Playback, "Starttijd per titel": de laatste starts met titel, afgespeelde versie, de tijd tot het eerste beeld en per stap
+- Admin → Insights → Playback, "Starttijd per titel": de laatste starts met titel, afgespeelde versie, de tijd tot het eerste beeld, hoe
+  hij speelt (Direct play, Remux, Transcode, met de reden) en per stap
+  en, bij direct play, wanneer de speler de film opvroeg en hoe lang elk stuk op antwoord wachtte
   (`internal/davyflixstarts`, in het geheugen; `GET /api/v2/admin/davyflix/start-times`; web `web/src/davyflix/starts/`).
 - `scripts/check-fork-invariants.sh` (check 28) bewaakt de bedrading na een sync.
 
@@ -484,6 +532,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
 - Meldt een speler zich een minuut of langer niet, dan toont zijn kaart "Al N min geen signaal" (`SilentPlayerNote`). Een speler
   meldt zich ook tijdens pauze elke paar seconden, dus Paused zonder die melding is een echte pauze.
+- Na een herstart van de server blijft een sessie 5 minuten open, zodat een kijker verder kan. Het overzicht toont zo'n
+  spelende sessie nog maar een minuut na het laatste teken (`internal/api/handlers/davyflix_live_leftovers.go`).
 - Series: `/admin/sessions` geeft `series_name`/`episode_name`; `web/src/api/v2/adminSessions.ts` zet ze om naar
   `series_title` en `media_title`, zodat kaart en detailvenster "American Horror Story" met "S01A03 · Murder House"
   tonen.
@@ -687,6 +737,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   groep en zou zijn bibliotheken en limieten verliezen.
 - Een apparaat heeft één app voor al zijn profielen. Keek er in de laatste 14 dagen iemand op die geen Beta Tester is, dan
   blijft dat apparaat helemaal op de gewone app en server (`DavyFlixBetaTester` in `internal/branding/davyflix_beta.go`).
+- Een transcode-node haalt een AIOStreams-stream altijd bij de gewone server (`SILO_CORE_URL`), en die kent de relay-link van de
+  testserver niet. Op het testadres zet daarom de testserver zelf zo'n stream om, zonder de GPU van de node.
 - De online-status gaat via Redis (`davyflix:presence`) naar beide servers (`shareDavyFlixPresence`).
 - Apps: de gewone Android-app van een profiel met "Beta Tester" aan wordt vanzelf de beta en gaat naar de testserver
   (`GET /api/v2/davyflix/beta`, `internal/apiv2/davyflix_beta.go`; zie "Beta voor testers" in CLAUDE.md van
@@ -694,4 +746,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   downloadpagina naar de beta-APK's (`davyflixapps.Default.Beta`), zonder de Downloader-code van de gewone app.
 - De testserver toont overal logo's met BETA: `web/public/beta/` onder de gewone bestandsnamen
   (`internal/server/davyflix_beta_logo.go`). Nieuw logo: maak die ook opnieuw.
+- Tijdens een herstart geeft de proxy 404 op `/assets/`; Cloudflare bewaart die 3 minuten en laat de browser hem 4 uur bewaren
+  ("Something went wrong", ook na verversen). De web-UI haalt zulke bestanden daarom opnieuw op buiten de browsercache om en
+  herlaadt (`replaceKeptErrors` in `reloadOnPreloadError.ts`); een eigen 404 op `/assets/` is `no-store` (`frontend.go`).
 - `scripts/check-fork-invariants.sh` (check 30) bewaakt de bedrading na een sync.

@@ -123,3 +123,18 @@ func TestCandidateVariantIDIncludesInfoHash(t *testing.T) {
 		t.Fatal("two candidates differing only by infoHash share a variant id")
 	}
 }
+
+// DavyFlix: AIOStreams shows the file's size before the size of its pack.
+func TestParseStreamMetadataReadsTheFileSizeNotThePack(t *testing.T) {
+	for text, want := range map[string]int64{
+		"2.5 / 291 GB · 2.91 Mbps": 2_500_000_000,
+		"4.5 GB · 6.88 Mbps":       4_500_000_000,
+		"Restrepo 2010 / 12 GB":    12_000_000_000,
+	} {
+		candidate := StreamCandidate{Description: text}
+		ParseStreamMetadata(&candidate)
+		if candidate.FileSize != want {
+			t.Errorf("%q: FileSize = %d, want %d", text, candidate.FileSize, want)
+		}
+	}
+}

@@ -26,7 +26,7 @@ func TestVersionPreparedPartitionPreservesWithinGroupOrder(t *testing.T) {
 	}
 	inputCopy := append([]FileVersion(nil), input...)
 
-	got := partitionPreparedVersions(input)
+	got := davyflixPreparedVersionsFirst(input)
 	if want := []int{2, 4, 1, 3, 5, 6}; !reflect.DeepEqual(versionIDs(got), want) {
 		t.Fatalf("version order = %v, want %v", versionIDs(got), want)
 	}
@@ -37,7 +37,7 @@ func TestVersionPreparedPartitionPreservesWithinGroupOrder(t *testing.T) {
 
 func TestVersionPreparedRowJumpsFront(t *testing.T) {
 	probed := time.Now()
-	got := partitionPreparedVersions([]FileVersion{
+	got := davyflixPreparedVersionsFirst([]FileVersion{
 		{FileID: 1},
 		{FileID: 2, ProbedAt: &probed},
 	})
@@ -69,7 +69,7 @@ func TestVersionPreparedPartitionNoopWithoutMix(t *testing.T) {
 	for name, input := range tests {
 		t.Run(name, func(t *testing.T) {
 			inputCopy := append([]FileVersion(nil), input...)
-			got := partitionPreparedVersions(input)
+			got := davyflixPreparedVersionsFirst(input)
 			if !reflect.DeepEqual(got, inputCopy) {
 				t.Fatalf("version order = %v, want the original order %v", versionIDs(got), versionIDs(inputCopy))
 			}
@@ -82,7 +82,7 @@ func TestVersionPreparedPartitionNoopWithoutMix(t *testing.T) {
 // rule must promote the adopted row ahead of that default.
 func TestVersionPreparedAdoptedSiblingSortsFirst(t *testing.T) {
 	probed := time.Now()
-	got := partitionPreparedVersions([]FileVersion{
+	got := davyflixPreparedVersionsFirst([]FileVersion{
 		{FileID: 41, FilePath: "virtual://movie/tt1?result=default"},
 		{FileID: 42, FilePath: "virtual://movie/tt1?result=adopted-sibling", ProbedAt: &probed},
 		{FileID: 43, FilePath: "virtual://movie/tt1?result=unprobed"},
