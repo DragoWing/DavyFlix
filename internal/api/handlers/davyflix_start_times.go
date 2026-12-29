@@ -53,6 +53,7 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 			start.SessionID = plan.SessionID
 		}
 		fileID = plan.EffectiveMediaFileID
+		start.FileID = fileID
 		start.Delivery, start.Reason = string(plan.Delivery), plan.DecisionReason
 		start.Video = davyflixVideoFacts(plan.Source)
 	}

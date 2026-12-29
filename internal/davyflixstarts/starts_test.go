@@ -54,3 +54,17 @@ func TestRequestsBeforeTheirStartAreKeptAndBounded(t *testing.T) {
 		t.Fatalf("%d sessions kept", len(s.requests))
 	}
 }
+
+func TestStartTellsWhatWasPreparedBeforePlay(t *testing.T) {
+	s := &Store{}
+	s.Preparing("film", PrepareAsked, 5)
+	s.Preparing("film", PrepareAsked, 5) // a heartbeat
+	s.Preparing("film", PrepareStarted, 5)
+	pressed := time.Now()
+	s.Preparing("film", PrepareReady, 5) // too late for this start
+	s.Add(Start{AttemptID: "a", ContentID: "film", At: pressed.Add(time.Second), Server: time.Second})
+	got := s.Latest()[0].Preparation
+	if len(got) != 2 || got[0].Stage != PrepareAsked || got[1].Stage != PrepareStarted {
+		t.Fatalf("got %+v", got)
+	}
+}

@@ -248,6 +248,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de debrid-link al vóór Afspelen: de eerste 3 kaarten van Verder kijken / Next Up bij elke startschermlezing, de geopende
   titel (bij een serie de volgende aflevering), de kaart waar op TV de focus op rust, en na 3 minuten kijken de volgende
   aflevering. Een titel die al gecontroleerd is, krijgt alleen zijn link opnieuw (1 byte via de relay).
+- Bij een geopende titel controleert de server de al bekende versie meteen, naast de zoekopdracht (`prepareStoredVersion`). Eerst zoeken
+  en dan pas controleren duurde langer dan iemand op de pagina wacht. "Starttijd per titel" toont hoe ver het klaarzetten was.
 - Klaargezet wordt de versie die Afspelen echt opent: die de client meldt (`file_id` in de presence-melding van een
   geopende titel), anders de laatst gespeelde, anders de standaardversie.
 - De relay leest daarna ook wat een start als eerste nodig heeft en bewaart het 25 minuten in het geheugen: de eerste 4 MB (vult de kop van
@@ -277,7 +279,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Code: `internal/apiv2/davyflix_prepare.go` (wachtrij en triggers) en `internal/api/handlers/davyflix_prepare.go` (probe
   en link). Bedrading: `home.go`, `catalog_items.go`, `media_candidates.go`, `watch.go`, `davyflix_presence.go`,
   `router.go`. De apps lezen details van kaarten vooruit, dus bij hen telt alleen de presence-melding (`item_id`).
-- Grenzen (nooit de hele bibliotheek): 2 tegelijk en 1 extra voor een geopende titel, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
+- Grenzen (nooit de hele bibliotheek): 2 tegelijk en 2 extra voor een geopende titel, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
   account 15 zoekopdrachten ineens, daarna 3 per minuut (5 gereserveerd voor geopende titels); server 40, daarna 12 per minuut.
 - `virtual_library.discover_before_playback` staat daarom standaard aan (upstream uit); een migratie zette hem één keer aan.
   Uitzetten (Admin → Streaming, "Prepare titles before playback") stopt alles.

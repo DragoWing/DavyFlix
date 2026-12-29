@@ -26,6 +26,10 @@ type fakePrepare struct {
 	linkErr error
 	calls   []string
 	done    chan struct{}
+	// stored versions are known from an earlier listing; listing blocks until
+	// release when that is set.
+	stored  map[string]bool
+	release chan struct{}
 	// didProbe: a failing link ends a preparation only after its probe.
 	didProbe atomic.Bool
 }
@@ -69,6 +73,9 @@ func (f *fakePrepare) SeasonEpisodes(_ context.Context, _ handlers.ItemViewer, _
 func (f *fakePrepare) HasVirtualSource(context.Context, string) (bool, error) { return true, nil }
 
 func (f *fakePrepare) DiscoverVirtualCandidates(_ context.Context, _ int, _, id string, _ catalogpkg.AccessFilter, _ handlers.VirtualDiscoveryMode) ([]catalogpkg.FileVersion, error) {
+	if f.release != nil {
+		<-f.release
+	}
 	f.record("list:" + id)
 	return nil, nil
 }
@@ -84,6 +91,15 @@ func versionName(id string, filter catalogpkg.AccessFilter) string {
 func (f *fakePrepare) DavyFlixDefaultVersionProbed(_ context.Context, id string, filter catalogpkg.AccessFilter) (bool, bool) {
 	name := versionName(id, filter)
 	return f.probed[name], filter.SelectedFileID != goneVersion
+}
+
+func (f *fakePrepare) DavyFlixProbeStoredVersion(_ context.Context, id string, filter catalogpkg.AccessFilter) bool {
+	name := versionName(id, filter)
+	if f.stored[name] {
+		f.record("stored:" + name)
+		f.didProbe.Store(true)
+	}
+	return f.stored[name]
 }
 
 func (f *fakePrepare) DavyFlixProbeDefaultVersion(_ context.Context, id string, filter catalogpkg.AccessFilter) bool {
@@ -175,6 +191,24 @@ func TestProbedTitleOnlyOpensItsLinkUnlessTheProviderDroppedIt(t *testing.T) {
 	f.wait(t)
 	if got := f.log(); got != "link:s1e3 list:s1e3 probe:s1e3 link:s1e3" {
 		t.Fatalf("calls = %q", got)
+	}
+}
+
+// An opened title does not wait for the provider's listing when a version of it
+// is known.
+func TestOpenedTitlePreparesItsStoredVersionBesideTheListing(t *testing.T) {
+	f, deps := prepareFixture(t)
+	f.stored, f.release = map[string]bool{"movie": true}, make(chan struct{})
+	h := newTestHandler(t, deps)
+	reportOpened(t, h, "movie")
+	f.wait(t)
+	if got := f.log(); got != "stored:movie link:movie" {
+		t.Fatalf("before the listing: calls = %q", got)
+	}
+	close(f.release)
+	f.wait(t)
+	if got := f.log(); got != "stored:movie link:movie list:movie probe:movie link:movie" {
+		t.Fatalf("after the listing: calls = %q", got)
 	}
 }
 

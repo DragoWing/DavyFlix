@@ -37,7 +37,16 @@ type AdminDavyFlixStart struct {
 
 	Requests []AdminDavyFlixStartRequest `json:"requests" nullable:"false" doc:"The first reads of the film by the player, in order. Only for a film that is sent as it is"`
 
+	Preparation []AdminDavyFlixPrepareStep `json:"preparation" nullable:"false" doc:"What was done for this title before the viewer pressed Play, oldest first; empty when nothing was"`
+
 	FirstFrameMS *int64 `json:"first_frame_ms,omitempty" doc:"From pressing Play to the first picture, measured by the client; absent until it reports"`
+}
+
+// AdminDavyFlixPrepareStep is one stage of preparing a title before Play.
+type AdminDavyFlixPrepareStep struct {
+	Stage        string `json:"stage" enum:"asked,started,listed,checked,ready,failed,no_budget" doc:"checked: the version known before the new listing was checked"`
+	BeforeMS     int64  `json:"before_ms" doc:"How long before Play this stage was reached"`
+	OtherVersion bool   `json:"other_version" doc:"It was about another version than the one that was played"`
 }
 
 // AdminDavyFlixVersionSearch is the search for a version the device plays as it is.
@@ -127,6 +136,13 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 				read.WaitMS = &ms
 			}
 			item.Requests = append(item.Requests, read)
+		}
+		item.Preparation = make([]AdminDavyFlixPrepareStep, 0, len(s.Preparation))
+		for _, step := range s.Preparation {
+			item.Preparation = append(item.Preparation, AdminDavyFlixPrepareStep{
+				Stage: string(step.Stage), BeforeMS: s.At.Add(-s.Server).Sub(step.At).Milliseconds(),
+				OtherVersion: step.FileID != 0 && s.FileID != 0 && step.FileID != s.FileID,
+			})
 		}
 		if s.FirstFrame > 0 {
 			ms := s.FirstFrame.Milliseconds()

@@ -59,6 +59,27 @@ function delivery(start: Start): string {
     .join(", ");
 }
 
+const PREPARE: Record<Start["preparation"][number]["stage"], string> = {
+  asked: "pagina geopend",
+  started: "begonnen",
+  listed: "streams gezocht",
+  checked: "bekende versie gecontroleerd",
+  ready: "klaar",
+  failed: "mislukt",
+  no_budget: "overgeslagen, te veel zoekopdrachten",
+};
+
+/** How far the server got with this title before the viewer pressed Play. */
+function preparation(start: Start): string {
+  if (start.preparation.length === 0) return "niet gebeurd";
+  return start.preparation
+    .map((step) => {
+      const other = step.other_version ? " (andere versie)" : "";
+      return `${PREPARE[step.stage]}${other} ${seconds(step.before_ms)}`;
+    })
+    .join(", ");
+}
+
 /** Why a version the device can't play as it is was converted or replaced. */
 function versionSearch(search: NonNullable<Start["version_search"]>): string {
   if (search.picked) return "Zelf gekozen versie, dus geen andere gezocht";
@@ -197,6 +218,7 @@ export function StartTimesCard() {
                       {start.steps.length > 0 ? (
                         <div className="text-muted-foreground text-xs">{`Stappen: ${steps(start)}`}</div>
                       ) : null}
+                      <div className="text-muted-foreground text-xs">{`Klaarzetten, tijd vóór Afspelen: ${preparation(start)}`}</div>
                       {start.requests.length > 0 ? (
                         <div className="text-muted-foreground text-xs">{`Film ophalen: ${requests(start)}`}</div>
                       ) : null}

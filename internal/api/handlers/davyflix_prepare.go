@@ -60,6 +60,18 @@ func (h *PlaybackHandler) DavyFlixDefaultVersionProbed(ctx context.Context, cont
 	return davyflixRowReady(row), true
 }
 
+// DavyFlixProbeStoredVersion probes the title's version as an earlier listing
+// stored it, without waiting for a new one: a start does no more than that
+// either. It returns false at once when no listing stored a stream yet.
+func (h *PlaybackHandler) DavyFlixProbeStoredVersion(ctx context.Context, contentID string, filter catalog.AccessFilter) bool {
+	row := h.davyflixDefaultRow(ctx, contentID, filter)
+	if row == nil || virtualPersistedSelectedProbeCandidate(row) == nil {
+		return false
+	}
+	filter.SelectedFileID = row.ID
+	return h.DavyFlixProbeDefaultVersion(ctx, contentID, filter)
+}
+
 // DavyFlixProbeDefaultVersion probes the title's default version and waits for
 // the result. It joins a probe the discovery already started for that title and
 // otherwise waits for a background slot, so preparations of cards never take the

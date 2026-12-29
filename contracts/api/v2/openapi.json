@@ -8438,6 +8438,39 @@
         ],
         "type": "object"
       },
+      "AdminDavyFlixPrepareStep": {
+        "additionalProperties": false,
+        "properties": {
+          "before_ms": {
+            "description": "How long before Play this stage was reached",
+            "format": "int64",
+            "type": "integer"
+          },
+          "other_version": {
+            "description": "It was about another version than the one that was played",
+            "type": "boolean"
+          },
+          "stage": {
+            "description": "checked: the version known before the new listing was checked",
+            "enum": [
+              "asked",
+              "started",
+              "listed",
+              "checked",
+              "ready",
+              "failed",
+              "no_budget"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "before_ms",
+          "other_version"
+        ],
+        "type": "object"
+      },
       "AdminDavyFlixPresence": {
         "additionalProperties": false,
         "properties": {
@@ -8605,6 +8638,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "preparation": {
+            "description": "What was done for this title before the viewer pressed Play, oldest first; empty when nothing was",
+            "items": {
+              "$ref": "#/components/schemas/AdminDavyFlixPrepareStep"
+            },
+            "type": "array"
+          },
           "prepared": {
             "description": "The server had listed and probed the stream before the viewer pressed Play",
             "type": "boolean"
@@ -8691,7 +8731,8 @@
           "link_ms",
           "probe_ms",
           "steps",
-          "requests"
+          "requests",
+          "preparation"
         ],
         "type": "object"
       },

@@ -18419,6 +18419,20 @@ export interface components {
        */
       video?: string;
     };
+    AdminDavyFlixPrepareStep: {
+      /**
+       * Format: int64
+       * @description How long before Play this stage was reached
+       */
+      before_ms: number;
+      /** @description It was about another version than the one that was played */
+      other_version: boolean;
+      /**
+       * @description checked: the version known before the new listing was checked
+       * @enum {string}
+       */
+      stage: "asked" | "started" | "listed" | "checked" | "ready" | "failed" | "no_budget";
+    };
     AdminDavyFlixPresence: {
       /** @enum {string} */
       activity:
@@ -18503,6 +18517,8 @@ export interface components {
        * @description Asking the provider for streams
        */
       listing_ms: number;
+      /** @description What was done for this title before the viewer pressed Play, oldest first; empty when nothing was */
+      preparation: components["schemas"]["AdminDavyFlixPrepareStep"][];
       /** @description The server had listed and probed the stream before the viewer pressed Play */
       prepared: boolean;
       /**

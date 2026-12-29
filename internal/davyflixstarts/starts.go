@@ -6,7 +6,9 @@ package davyflixstarts
 
 import (
 	"context"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -57,6 +59,10 @@ type Start struct {
 	Requests []Request
 	// Prepared marks a start that needed no listing and no probe.
 	Prepared bool
+	// FileID is the version that was played.
+	FileID int
+	// Preparation is what was done for this title before the viewer pressed Play.
+	Preparation []PrepareStep
 	// FirstFrame is the client's own measurement from pressing Play to the
 	// first picture; zero until it reports.
 	FirstFrame time.Duration
@@ -120,6 +126,8 @@ type Store struct {
 	// sessions. They can arrive before their start is added.
 	requests map[string][]*Request
 	sessions []string
+	// preparing holds the latest preparation steps per title.
+	preparing map[string][]PrepareStep
 }
 
 // Default is the process-wide store.
@@ -132,10 +140,73 @@ func (s *Store) Add(start Start) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	pressed := start.At.Add(-start.Server)
+	for _, step := range s.preparing[start.ContentID] {
+		if step.At.Before(pressed) && pressed.Sub(step.At) < prepareKeep {
+			start.Preparation = append(start.Preparation, step)
+		}
+	}
 	s.starts = append(s.starts, &start)
 	if len(s.starts) > keep {
 		s.starts = append([]*Start(nil), s.starts[len(s.starts)-keep:]...)
 	}
+}
+
+const (
+	// prepareKeep is a little longer than a prepared title stays ready.
+	prepareKeep     = 25 * time.Minute
+	prepareSteps    = 12
+	prepareTitleMax = 200
+)
+
+// PrepareStage is a stage of preparing a title before the viewer presses Play.
+type PrepareStage string
+
+const (
+	PrepareAsked    PrepareStage = "asked"     // the client opened the title
+	PrepareStarted  PrepareStage = "started"   // a worker took it up
+	PrepareListed   PrepareStage = "listed"    // the provider's streams are in
+	PrepareChecked  PrepareStage = "checked"   // the version known before that was checked
+	PrepareReady    PrepareStage = "ready"     // checked, and its link opened
+	PrepareFailed   PrepareStage = "failed"    // the provider did not serve it
+	PrepareNoBudget PrepareStage = "no_budget" // too many searches lately
+)
+
+// PrepareStep is one stage of a preparation.
+type PrepareStep struct {
+	Stage PrepareStage
+	At    time.Time
+	// FileID is the version it is about; 0 for the default one.
+	FileID int
+}
+
+// Preparing notes a stage of preparing a title. A heartbeat repeats the same
+// request; only the first one counts.
+func (s *Store) Preparing(contentID string, stage PrepareStage, fileID int) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	steps := s.preparing[contentID]
+	if stage == PrepareAsked {
+		for _, step := range steps {
+			if step.Stage == stage && step.FileID == fileID && now.Sub(step.At) < prepareKeep {
+				return
+			}
+		}
+	}
+	if s.preparing == nil {
+		s.preparing = make(map[string][]PrepareStep)
+	}
+	if len(steps) == 0 && len(s.preparing) >= prepareTitleMax {
+		maps.DeleteFunc(s.preparing, func(_ string, old []PrepareStep) bool {
+			return now.Sub(old[len(old)-1].At) >= prepareKeep
+		})
+		if len(s.preparing) >= prepareTitleMax {
+			clear(s.preparing)
+		}
+	}
+	steps = append(steps, PrepareStep{Stage: stage, At: now, FileID: fileID})
+	s.preparing[contentID] = slices.Clone(steps[max(0, len(steps)-prepareSteps):])
 }
 
 // Request notes that the player asked for a part of the film at arrived. The
