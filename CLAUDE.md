@@ -285,6 +285,16 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Pluginmanifesten worden via de plugincache gelezen (`loadInstallationManifest`), niet via het opgeslagen
   `install_path`: dat kan nog naar een oude cachemap (`/tmp/silo-plugins`) wijzen.
 
+## Collecties bijwerken (DavyFlix-afwijking)
+
+- Een sync houdt per serie één slot per provider-ID vast, niet per aflevering (`lockKey` in
+  `internal/catalog/release_overrides.go`). Upstream nam er een per aflevering tot het einde van de sync, waardoor een
+  lijst met veel lange series (Airing Today, Popular TV Shows) de slotentabel van PostgreSQL vulde ("out of shared memory").
+- Een film zonder bevestigde digitale release, of waarvan TMDB niet antwoordt, laat niet meer de hele lijst mislukken
+  (`ErrMemberReleaseUnconfirmed` in `library_collection_service.go`): stond hij al in de collectie dan blijft hij, anders
+  wordt hij overgeslagen, met een waarschuwing. Kan TMDB voor geen enkele titel antwoorden, dan mislukt de sync wel.
+- `scripts/check-fork-invariants.sh` (check 31) en `TestDavyFlixSeriesCollectionSyncFitsLockTableDB` bewaken dit na een sync.
+
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 
 - Een virtuele serie koppelt al haar afleveringen aan de bibliotheek, ook die nog niet zijn uitgezonden;

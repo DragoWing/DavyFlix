@@ -1958,6 +1958,11 @@
 ./internal/notifications TestDavyFlixVirtualEpisodeReleasesFollowPlayableFileDB
 ./internal/catalog TestDavyFlixDepartedVirtualTitlesKeepTheirStreamsDB
 
+# DavyFlix: a collection sync fits PostgreSQL's lock table and survives one
+# movie without a confirmed home release.
+./internal/catalog TestDavyFlixSeriesCollectionSyncFitsLockTableDB
+./internal/catalog TestDavyFlixUnconfirmedMovieDoesNotFailCollectionDB
+
 # DavyFlix: virtual collection templates. These ran only in upstream's PG17
 # integration group, which no longer has pgvector to apply this fork's schema.
 ./internal/api/handlers TestQueueAdminCollectionTemplatePersistsResolvedVirtualPlayback
