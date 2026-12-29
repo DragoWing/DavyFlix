@@ -482,8 +482,9 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	if q.RankByRelease {
 		releaseScope, releaseArgs := nextUpReleaseScope(q, argIdx)
 		args = append(args, releaseArgs...)
-		releaseLateral = fmt.Sprintf(nextUpReleaseLateral, releaseScope)
-		activityExpr = "GREATEST(es.updated_at, released.released_at)"
+		// DavyFlix: a virtual episode is new by its air date.
+		releaseLateral = fmt.Sprintf(nextUpReleaseLateral+davyflixNextUpReleaseLateral, releaseScope)
+		activityExpr = "GREATEST(es.updated_at, came_out.released_at)"
 	}
 
 	// The successor stays the next episode with any present file. When none of
