@@ -720,6 +720,21 @@ A later adoption of the Playback History rework should bring upstream's
 `admin_playback_history.go` and drop the duplicated helpers from
 `davyflix_insights_support.go`.
 
+## Watch Companion on virtual streams
+
+Watch Companion, or Understory (`internal/dialogue`, `internal/pgstext`,
+`internal/api/handlers/watch_companion*.go`, `internal/apiv2/watch_*.go`,
+`web/src/player/companion/`), was ported from Silo with its migration under upstream's
+name. Upstream wins on a sync, except:
+
+- `internal/dialogue/davyflix_virtual.go` and its hooks in `source.go` and `build.go`:
+  `virtual://` rows are read through the relay and identified by release name.
+- `prefers` in `companion/plan.go` puts a release that opened before one that failed.
+- `internal/keptsub/readonly.go` finds a track without a container track ID
+  (`playback.IndexedSubtitleTrack`) and stats relay URLs (`embeddedsub.StatSource`).
+- Upstream's granted apps, multipart file positions and episode-order labels do not exist
+  here, so their checks and tests were left out.
+
 ## Wrapped on the fork's history
 
 The yearly recap (upstream #7124) reads `admin_playback_history`, where the fork

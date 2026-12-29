@@ -53,6 +53,10 @@ const whyAccountsRollBack = "accounts roll back whole, as the restore reports be
 // columnEnabled is the switch column most flagged tables name.
 const columnEnabled = "enabled"
 
+// columnDialogueProcessing is the library switch that lets the library's
+// subtitle text go to the server's text provider.
+const columnDialogueProcessing = "dialogue_processing_enabled"
+
 // Tables more than one flag names.
 const (
 	tableLibraries           = "media_folders"
@@ -115,6 +119,10 @@ var stricterFlags = func() []stricterFlag {
 		{table: tableLibraries, column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
 			describe: `format('library %s kept disabled', t.name)`, absentOff: true,
 			describeAbsent: `format('library %s restored disabled: removed after the backup', t.name)`},
+		// A library sends its subtitle text to the text provider when this is
+		// on: one an admin turned off since stays off.
+		{table: tableLibraries, column: columnDialogueProcessing, stricter: false, key: noKey, scope: everyRow,
+			describe: `format('library %s kept without dialogue processing', t.name)`},
 		// Autoscan accepts webhooks with a carried token: off, globally or
 		// for one source, stays off.
 		{table: "autoscan_settings", column: columnEnabled, stricter: false, key: noKey, scope: everyRow,
@@ -376,6 +384,25 @@ func keepStricterFlags(ctx context.Context, tx pgx.Tx, live []liveFlags, result 
 	return nil
 }
 
+// turnOffDialogueProcessing turns the switch off on every restored library and
+// records which were on. It runs when no live server's flags are kept
+// (stricterFlags): a foreign full restore or a separate restore keeps the
+// destination's own AI settings, so a library's consent to the backed-up
+// server's text provider does not move with it.
+func turnOffDialogueProcessing(ctx context.Context, tx pgx.Tx, result *CarriedCredentials) error {
+	// A backup taken before the column existed has nothing to turn off.
+	has, err := columnExists(ctx, tx, tableLibraries, columnDialogueProcessing)
+	if err != nil || !has {
+		return err
+	}
+	names, err := collectKept(ctx, tx, fmt.Sprintf(`UPDATE %[1]s SET %[2]s = false WHERE %[2]s RETURNING name`, tableLibraries, columnDialogueProcessing))
+	if err != nil {
+		return fmt.Errorf("%s.%s: %w", tableLibraries, columnDialogueProcessing, err)
+	}
+	result.DialogueOff = append(result.DialogueOff, names...)
+	return nil
+}
+
 // collectKept runs an UPDATE … RETURNING a description of each row.
 func collectKept(ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]string, error) {
 	rows, err := tx.Query(ctx, sql, args...)
@@ -383,4 +410,36 @@ func collectKept(ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]str
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// pauseGroupMappings turns off every sign-in provider's access-group mapping
+// in the restored data, and forgets the group memberships its carried
+// sign-in links recorded. The mappings and their access groups come back as
+// the backup has them, while the providers and links are the live server's:
+// the backup's rules could place people the live provider signs in into
+// groups wider than they have live, and a recorded membership's answer
+// fence could run ahead of the restored answer sequence. An administrator
+// reviews the rules and turns each mapping back on, which re-checks its
+// accounts. Accounts keep the access groups the backup has.
+func pauseGroupMappings(ctx context.Context, tx pgx.Tx, result *CarriedCredentials) error {
+	present, err := tableExists(ctx, tx, "plugin_auth_group_mappings")
+	if err != nil || !present {
+		return err
+	}
+	paused, err := collectStrings(ctx, tx, `UPDATE plugin_auth_group_mappings
+		SET state = 'off', revision = revision + 1, updated_at = NOW()
+		WHERE state <> 'off' RETURNING plugin_installation_id::text`)
+	if err != nil {
+		return err
+	}
+	for _, id := range paused {
+		result.Limited = append(result.Limited, fmt.Sprintf(
+			"access groups from sign-in provider %s turned off: review its group rules and turn them back on", id))
+	}
+	if _, err := tx.Exec(ctx, `UPDATE plugin_auth_identities
+		SET group_membership = NULL, group_membership_source = '', group_membership_seen_at = NULL, group_membership_seq = 0
+		WHERE group_membership IS NOT NULL OR group_membership_seq <> 0`); err != nil {
+		return fmt.Errorf("clearing recorded group memberships: %w", err)
+	}
+	return nil
 }

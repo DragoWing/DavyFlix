@@ -485,6 +485,9 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 		"syncRemotePlayback", "requestRemotePlayback", "respondRemotePlayback"} {
 		profileToken[id] = true
 	}
+	for _, id := range []string{"getWatchCompanionCapability", "getWatchCompanion", "listWatchCompanionEarlier", "getWatchDialogueLines", "requestWatchCompanionRecap", "askWatchCompanion"} {
+		profileToken[id] = true
+	}
 	for _, id := range []string{"getWrapped", "getWrappedCapabilities", "updateWrappedInvitation", opAdminWrappedInvitation} {
 		profileToken[id] = true
 	}

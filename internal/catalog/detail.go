@@ -4102,7 +4102,9 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 			return nil, fmt.Errorf("fetching watch file versions: %w", err)
 		}
 		files = FilterMediaFilesByAccess(files, filter)
-		files = s.prepareWatchFiles(ctx, item.ContentID, item.Type, files)
+		if !filter.OmitWatchPreparation {
+			files = s.prepareWatchFiles(ctx, item.ContentID, item.Type, files)
+		}
 		detail := s.newWatchDetail(
 			ctx,
 			item.ContentID,
@@ -4164,7 +4166,9 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 	}
 
 	files = FilterMediaFilesByAccess(files, filter)
-	files = s.prepareWatchFiles(ctx, episode.ContentID, "episode", files)
+	if !filter.OmitWatchPreparation {
+		files = s.prepareWatchFiles(ctx, episode.ContentID, "episode", files)
+	}
 	detail := s.newWatchDetail(
 		ctx,
 		episode.ContentID,

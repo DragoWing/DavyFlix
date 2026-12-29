@@ -1,10 +1,13 @@
 import { createRoot } from "react-dom/client";
+// The stylesheets come first: the browser orders cascade layers by first
+// appearance, so a layered stylesheet that App's imports pull in ahead of
+// app.css (Tailwind's layers) would put `base` above `utilities`.
+import "./fonts.css";
+import "./app.css";
 import App from "./App";
 import { installPreloadErrorReload } from "./lib/reloadOnPreloadError";
 import { initPointerCapability } from "./lib/pointerCapability";
 import { installLinkTokenHandling } from "./lib/linkToken";
-import "./fonts.css";
-import "./app.css";
 // DavyFlix: per-profile colour themes and layout refinements, after app.css.
 import "./davyflix/theme/davyflix-themes.css";
 

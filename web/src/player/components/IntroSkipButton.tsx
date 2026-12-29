@@ -110,7 +110,7 @@ export function IntroSkipButton({
 
   return (
     <div
-      className={`animate-in fade-in absolute end-5 z-50 flex flex-col items-end gap-1.5 duration-150 sm:end-7 ${controlsVisible ? "bottom-24 sm:bottom-28" : "bottom-5 sm:bottom-7"}`}
+      className={`hud-skip-pill animate-in fade-in absolute end-5 z-50 flex flex-col items-end gap-1.5 duration-150 sm:end-7 ${controlsVisible ? "bottom-24 sm:bottom-28" : "bottom-5 sm:bottom-7"}`}
     >
       {provenanceLabel ? (
         <span

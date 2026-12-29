@@ -807,6 +807,7 @@ func registerAll(reg *Registry) {
 	registerWatch(reg)
 	registerMediaCandidates(reg)
 	registerVirtualLibraryCapabilities(reg)
+	registerWatchCompanion(reg)
 	registerWatchTrickplay(reg)
 	registerAdminTrickplay(reg)
 	registerOpenAPIDocument(reg)

@@ -483,6 +483,13 @@ type MetadataAIConfig struct {
 	OnView string `yaml:"-"`
 }
 
+// UnderstoryConfig holds Understory's server switch.
+type UnderstoryConfig struct {
+	// Enabled offers Understory to viewers. Sending subtitle text to
+	// the AI provider also needs the library's own opt-in.
+	Enabled bool
+}
+
 // DownloadConfig holds server-wide download policy settings.
 type DownloadConfig struct {
 	Enabled              bool          `yaml:"-"`
@@ -577,6 +584,7 @@ type Config struct {
 	AI                   AIConfig                   `yaml:"-"`
 	SubtitleAI           SubtitleAIConfig           `yaml:"-"`
 	MetadataAI           MetadataAIConfig           `yaml:"-"`
+	Understory           UnderstoryConfig           `yaml:"-"`
 	Download             DownloadConfig             `yaml:"-"`
 	Policy               PolicyConfig               `yaml:"-"`
 	ClientIP             ClientIPConfig             `yaml:"-"`

@@ -334,6 +334,10 @@ function WatchPagePlayer({
   subtitles,
   initialPosition,
   forceInitialPosition,
+  lineSeconds,
+  returnTarget,
+  onDropReturnTarget,
+  onStartPlayback,
   qualityPreference,
   maxBitrateKbps,
   explicitAudioTrackIndex,
@@ -1662,6 +1666,7 @@ function WatchPagePlayer({
       {versionSwapNotice}
       <VideoPlayer
         contentId={contentId}
+        companionContentId={contentId}
         playbackAttemptId={session.playbackAttemptId}
         title={title}
         year={year}
@@ -1727,6 +1732,11 @@ function WatchPagePlayer({
         credits={activeMarkers.credits}
         recap={activeMarkers.recap}
         autoSkipRecap={autoSkipRecap}
+        lineSeconds={lineSeconds}
+        lineFileId={fileId}
+        returnTarget={returnTarget}
+        onDropReturnTarget={onDropReturnTarget}
+        onStartPlayback={onStartPlayback}
         preview={activeMarkers.preview}
         markerSegments={selectedVersion?.marker_segments}
         autoPlayNextPreview={autoPlayNextPreview}

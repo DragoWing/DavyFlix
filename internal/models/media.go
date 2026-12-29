@@ -23,6 +23,10 @@ type MediaFolder struct {
 	AutoTranslateMetadata    bool   // AI-translate descriptions when providers lack this language
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
+	// DialogueProcessingEnabled opts the library into Understory: its
+	// subtitle dialogue may be sent to the server's AI provider to write
+	// recaps and answer viewers' questions. Off by default.
+	DialogueProcessingEnabled bool
 	// TrickplayEnabled generates seek-bar previews for the library's video
 	// files (internal/trickplay). Off by default.
 	TrickplayEnabled bool

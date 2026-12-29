@@ -50,6 +50,7 @@ import {
 import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
+  resetWatchCompanionText,
   invalidateCatalogState,
   userStateChangeAffectsSectionMembership,
 } from "@/components/realtimeCatalogInvalidation";
@@ -661,6 +662,8 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   // A focus read can land before a connection comes back. It cannot see a
   // stop later in that gap, so only the subscription clears this obligation.
   const watchStateMissedFramesRef = useRef(false);
+  // The authority of the last socket that opened: another one for it follows a gap.
+  const openedScopeRef = useRef<ProfileRequestContextSnapshot | null>(null);
   const [hiddenGraceExpired, setHiddenGraceExpired] = useState(false);
   // Bumping these replaces the socket, or runs a catch-up while the page is visible.
   const [socketGeneration, setSocketGeneration] = useState(0);
@@ -1230,6 +1233,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     };
     let closedByEffect = false;
     let activeSocket: WebSocket | null = null;
+    let reconnectingAfterAccessChange = false;
 
     const clearReconnect = () => {
       if (reconnectTimerRef.current !== undefined) {
@@ -1298,6 +1302,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       const handleAccessChanged = () => {
         if (accessChangeHandled) return;
         accessChangeHandled = true;
+        reconnectingAfterAccessChange = true;
         invalidateAccessDependentState(queryClient, {
           allowDashboardRefetch: allowDashboardRealtimeUpdatesRef.current,
         });
@@ -1310,6 +1315,18 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         if (closedByEffect || socketRef.current !== socket || !authorityActive()) {
           return;
         }
+        // An access change already discarded the old rows and started a read.
+        // Let that first read finish. Other reconnects can have missed a change.
+        const openedBefore = openedScopeRef.current;
+        openedScopeRef.current = authority;
+        if (
+          openedBefore &&
+          isEventsAuthorityActive(openedBefore) &&
+          !reconnectingAfterAccessChange
+        ) {
+          resetWatchCompanionText(queryClient);
+        }
+        reconnectingAfterAccessChange = false;
         updateConnectionState("live");
       };
 

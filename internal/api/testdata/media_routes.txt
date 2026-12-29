@@ -655,6 +655,7 @@ GET /api/v2/capabilities/ratings	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
 GET /api/v2/capabilities/virtual-library	non-media
+GET /api/v2/capabilities/watch-companion	non-media
 GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
@@ -1150,6 +1151,11 @@ POST /api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}/vote	non
 GET /api/v2/watch-together/rooms/{room_id}/ws	non-media
 POST /api/v2/watch-together/rooms/{room_id}/ws-ticket	non-media
 GET /api/v2/watch/{id}	non-media
+GET /api/v2/watch/{id}/companion	non-media
+POST /api/v2/watch/{id}/companion/ask	non-media
+GET /api/v2/watch/{id}/companion/earlier	non-media
+POST /api/v2/watch/{id}/companion/recaps	non-media
+GET /api/v2/watch/{id}/dialogue/lines	non-media
 GET /api/v2/watch/{id}/trickplay	non-media
 DELETE /api/v2/watched/{id}	non-media
 POST /api/v2/watched/{id}	non-media
@@ -1830,6 +1836,7 @@ GET /api/v2/capabilities/ratings	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
 GET /api/v2/capabilities/virtual-library	non-media
+GET /api/v2/capabilities/watch-companion	non-media
 GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
@@ -2325,6 +2332,11 @@ POST /api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}/vote	non
 GET /api/v2/watch-together/rooms/{room_id}/ws	non-media
 POST /api/v2/watch-together/rooms/{room_id}/ws-ticket	non-media
 GET /api/v2/watch/{id}	non-media
+GET /api/v2/watch/{id}/companion	non-media
+POST /api/v2/watch/{id}/companion/ask	non-media
+GET /api/v2/watch/{id}/companion/earlier	non-media
+POST /api/v2/watch/{id}/companion/recaps	non-media
+GET /api/v2/watch/{id}/dialogue/lines	non-media
 GET /api/v2/watch/{id}/trickplay	non-media
 DELETE /api/v2/watched/{id}	non-media
 POST /api/v2/watched/{id}	non-media

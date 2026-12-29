@@ -509,6 +509,19 @@ else
   reject "admin default for playback.buffering_quality_mode missing (web/src/davyflix/buffering)"
 fi
 
+# 35. Watch Companion reads virtual streams through the relay and identifies
+# them by release. Upstream opens a local path and compares the hash, size and
+# duration the playback probe rewrites, so every AIOStreams title would fail.
+if grep -q 'Virtual:    virtual,' internal/api/router.go \
+  && grep -q 'return virtualIdentity(file)' internal/dialogue/source.go \
+  && [ "$(grep -c 'b.input(ctx, file)' internal/dialogue/build.go)" -eq 2 ] \
+  && grep -q 'playback.IndexedSubtitleTrack(idx, ref)' internal/keptsub/readonly.go \
+  && grep -q 'tesseract-ocr-eng' Dockerfile; then
+  pass "Watch Companion reads virtual streams"
+else
+  reject "Watch Companion must read virtual streams (internal/dialogue/davyflix_virtual.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

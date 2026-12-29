@@ -371,7 +371,7 @@ describe("ChatGPTConnection", () => {
       expect(mocks.success).not.toHaveBeenCalled();
       expect(mocks.error).not.toHaveBeenCalled();
       expect(
-        screen.queryByRole("heading", { name: "You’re using your ChatGPT plan" }),
+        screen.queryByRole("heading", { name: "Your ChatGPT plan is connected" }),
       ).not.toBeInTheDocument();
     },
   );

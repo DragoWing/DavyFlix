@@ -24,7 +24,7 @@ import (
 // rest of the release.
 
 const (
-	httpPageBytes  = 64 << 10
+	httpPageBytes  = 64 << 10 // the largest read fetched as one span
 	httpRangeBytes = 1 << 20
 	httpFetchSlots = 128
 )
@@ -67,6 +67,11 @@ func (i httpSourceInfo) ModTime() time.Time { return i.modTime }
 func (i httpSourceInfo) IsDir() bool        { return false }
 func (i httpSourceInfo) Sys() any           { return nil }
 
+// httpSpan is a range as it is asked for. A small read fetches exactly its own
+// bytes: a whole subtitle track is a few thousand scattered reads, and every
+// byte counts towards the data limit of the provider behind the relay.
+type httpSpan struct{ offset, length int64 }
+
 type httpPage struct {
 	done chan struct{}
 	data []byte
@@ -81,7 +86,7 @@ type httpRangeReader struct {
 	slots  chan struct{}
 
 	mu     sync.Mutex
-	pages  map[int64]*httpPage
+	pages  map[httpSpan]*httpPage
 	closed bool
 }
 
@@ -97,7 +102,7 @@ func openHTTPReader(ctx context.Context, raw string) (*httpRangeReader, error) {
 		url:    raw,
 		info:   info,
 		slots:  make(chan struct{}, httpFetchSlots),
-		pages:  make(map[int64]*httpPage),
+		pages:  make(map[httpSpan]*httpPage),
 	}, nil
 }
 
@@ -184,7 +189,6 @@ func (r *httpRangeReader) ReadAt(p []byte, off int64) (int, error) {
 	copied := int64(0)
 	for copied < want {
 		at := off + copied
-		pageAt := at / httpPageBytes * httpPageBytes
 		if want-copied > httpPageBytes {
 			length := min(want-copied, int64(httpRangeBytes))
 			data, err := r.fetch(at, length)
@@ -194,11 +198,11 @@ func (r *httpRangeReader) ReadAt(p []byte, off int64) (int, error) {
 			copied += int64(copy(p[copied:want], data))
 			continue
 		}
-		data, err := r.page(pageAt)
+		data, err := r.span(httpSpan{at, want - copied})
 		if err != nil {
 			return int(copied), err
 		}
-		copied += int64(copy(p[copied:want], data[at-pageAt:]))
+		copied += int64(copy(p[copied:want], data))
 	}
 	if copied < int64(len(p)) {
 		return int(copied), io.EOF
@@ -206,21 +210,22 @@ func (r *httpRangeReader) ReadAt(p []byte, off int64) (int, error) {
 	return int(copied), nil
 }
 
-func (r *httpRangeReader) page(offset int64) ([]byte, error) {
+// span fetches a small range, once for the reads that ask for it at the same
+// time.
+func (r *httpRangeReader) span(at httpSpan) ([]byte, error) {
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
 		return nil, context.Canceled
 	}
-	entry := r.pages[offset]
+	entry := r.pages[at]
 	if entry == nil {
 		entry = &httpPage{done: make(chan struct{})}
-		r.pages[offset] = entry
+		r.pages[at] = entry
 		go func() {
-			length := min(int64(httpPageBytes), r.info.size-offset)
-			entry.data, entry.err = r.fetch(offset, length)
+			entry.data, entry.err = r.fetch(at.offset, at.length)
 			r.mu.Lock()
-			delete(r.pages, offset)
+			delete(r.pages, at)
 			r.mu.Unlock()
 			close(entry.done)
 		}()

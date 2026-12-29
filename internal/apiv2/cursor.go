@@ -127,6 +127,16 @@ type cursorBody struct {
 	Pos json.RawMessage `json:"p"`
 }
 
+// Unconfigured is the 503 dependency_unavailable Encode and Decode answer
+// when no secret is configured, or nil when one is. A collection that mints a
+// cursor on every page checks it before doing any work.
+func (c *Cursors) Unconfigured() *Problem {
+	if len(c.secret) == 0 {
+		return NewProblem(TypeDependencyUnavailable, "Pagination signing is not configured.")
+	}
+	return nil
+}
+
 // Encode mints a cursor for a position within a scope.
 func (c *Cursors) Encode(scope CursorScope, position any) (string, error) {
 	if len(c.secret) == 0 {

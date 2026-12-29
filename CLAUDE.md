@@ -442,6 +442,22 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`playback_history_merge.go`). De teksten (`web.wrapped.*`) staan in `web/src/locales/`; `rebrand.ts` maakt er DavyFlix van.
 - `scripts/check-fork-invariants.sh` (check 29) bewaakt dit na een sync.
 
+## Watch Companion (overgenomen van Silo)
+
+- Hulp bij het kijken in de web-UI: "Catch me up" op de titelpagina (in het menu Meer, of als regel onder de knoppen na 3 dagen
+  weg) en de knop Watch Companion in de speler met "Previously on" / "Last season", "So far" bij pauze, de laatste regels
+  ("Just said") en Ask. Admin noemt het Understory. Uitleg: `docs/architecture/watch-companion.md` en `dialogue-transcripts.md`.
+- Standaard uit. Aanzetten: Admin → AI Services → Understory (`understory.enabled`, zonder herstart). Samenvattingen en Ask vragen
+  ook een tekstprovider en de schakelaar in de instellingen van elke bibliotheek; dan gaat ondertiteltekst naar die provider.
+  "Just said" gebruikt geen AI. Vragen en antwoorden worden nooit bewaard, samenvattingen wel (één keer betalen).
+- AIOStreams-streams (`internal/dialogue/davyflix_virtual.go`): de server leest alleen de ondertitelregels uit de stream via de
+  relay, ongeveer 1% van het bestand, want elk byte telt bij de provider. Een virtuele rij herken je aan zijn releasenaam, niet aan
+  grootte, hash of duur (die herschrijft de probe). Zonder probe zijn er geen sporen bekend; dan telt alleen een gedownloade
+  ondertitel, of de beschrijving van de aflevering.
+- Engelse PGS-beeldondertitels leest Tesseract (`tesseract-ocr` in `Dockerfile` en `Dockerfile.dev`).
+- De Android-apps hebben het nog niet; Silo zelf ook alleen op de website.
+- `scripts/check-fork-invariants.sh` (check 35) bewaakt dit na een sync.
+
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
 
 - Now Playing (dashboard) en Live Activity (Insights) laten de afspeeltijd en de voortgangsbalk van elke spelende
