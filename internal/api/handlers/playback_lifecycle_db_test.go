@@ -206,6 +206,20 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	if row, ok := got[unheld]; !ok || row.PositionSeconds != 1234.5 || row.ClientName != "DavyFlix Web" || row.ReportingNode != "" {
 		t.Errorf("unheld row = %+v (listed %v), want the start row at the attempt's position", row, ok)
 	}
+
+	// DavyFlix: one its client left before a server restart is not (davyflix_live_leftovers.go).
+	for _, table := range []string{"playback_session_lifecycle", "playback_v3_attempts"} {
+		if _, err := pool.Exec(ctx, `UPDATE `+table+` SET updated_at = NOW() - INTERVAL '2 minutes' WHERE session_id = $1`, unheld); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err = admin.ReadAdminPlaybackSessions(ctx, PlaybackSessionsQuery{UserID: account}, "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].SessionID != synced {
+		t.Errorf("rows = %+v, want only the paused session", rows)
+	}
 }
 
 func lifecycleTestDB(t *testing.T) (context.Context, *pgxpool.Pool, int) {

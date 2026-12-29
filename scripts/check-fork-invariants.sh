@@ -429,12 +429,18 @@ if grep -q 'v2deps.DavyFlixPrepare = playbackHandler' internal/api/router.go \
   && grep -q 'reg.prepareFromPresence(' internal/apiv2/davyflix_presence.go \
   && grep -q 'reg.watchVersionReady(' internal/apiv2/watch.go \
   && grep -q 'RemoteStreamRelay.DavyFlixWarm(' internal/api/handlers/davyflix_prepare.go \
+  && grep -q 'remoteStreamRelay.DavyFlixWarmForProbe(' internal/api/router.go \
   && grep -q 'r.davyflixServeWarm(' internal/remotestream/relay.go \
-  && grep -q 'davyflixEnsureETag(' internal/remotestream/relay.go \
   && grep -q 'useReportOpenedVersion(' web/src/pages/ItemDetail/MovieContent.tsx \
   && grep -q 'useReportOpenedVersion(' web/src/pages/ItemDetail/EpisodeContent.tsx \
   && grep -q 'davyflixRecordStart(' internal/api/handlers/playback_v3.go \
-  && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go; then
+  && grep -q 'davyflixTraceStart(' internal/api/handlers/playback_virtual.go \
+  && grep -q 'playbackHandler.DavyFlixProbeBeforeStart = true' internal/api/router.go \
+  && grep -q 'davyflixProbeStillRunning(' internal/api/handlers/playback_virtual.go \
+  && grep -q 'h.davyflixPreferDirectVersion(' internal/api/handlers/playback_v3.go \
+  && ! grep -q 'playback.DVRPUStrippable(dvCtx' internal/api/router.go \
+  && grep -q 'versions = davyflixPreparedVersionsFirst(versions)' internal/catalog/detail.go \
+  && grep -q 'davyflixFileSizeText(text)' internal/virtuallibrary/stream/stream.go; then
   pass "titles prepared before playback"
 else
   reject "titles must be prepared before playback (internal/apiv2/davyflix_prepare.go)"

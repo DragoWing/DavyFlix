@@ -2617,7 +2617,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	r = r.WithContext(startCtx)
 	defer func() {
 		timings.log(r.Context(), req.PlaybackAttemptID)
-		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, davyflixDecision.PlaybackPlan, time.Since(timings.started))
+		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, davyflixDecision, timings)
 	}()
 	if err := json.Unmarshal(body, &req); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid protocol v3 request body")
@@ -2842,7 +2842,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 					"resolve_budget_ms", virtualStartResolveBudget.Milliseconds(),
 					"phase_budget_ms", virtualStartPhaseBudget.Milliseconds(),
 					"error", resolveErr)
-				return playback.DecisionResponseV3{}, startBudgetExhaustedOperationErrorV3()
+				return playback.DecisionResponseV3{}, h.davyflixRetrySoon(startBudgetExhaustedOperationErrorV3())
 			}
 			if errors.Is(resolveErr, virtuallibrary.ErrProviderPending) {
 				// The release is still importing after the bounded hold. A
@@ -3092,6 +3092,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	lowerVersion := h.lowerVersionV3(r.Context(), req, alternateBase, settings, requestAccessFilter(r))
 	planned, fallbackWarnings := h.planStartV3(r, req, requestedFile, alternateBase, effectiveFile, audioIndex, settings, lowerVersion, profileID, resolutionProvenance)
+	planned = h.davyflixPreferDirectVersion(r, req, planned, requestedFile, alternateBase, audioIndex, settings, profileID) // DavyFlix
 	req, effectiveFile, audioIndex = planned.request, planned.file, planned.audioIndex
 	warnings = append(warnings, fallbackWarnings...)
 	timings.mark("planning")
