@@ -416,7 +416,16 @@ func (reg *Registry) prepareVersion(ctx context.Context, job davyflixPrepareJob,
 		davyflixstarts.Default.Preparing(contentID, davyflixstarts.PrepareListed, 0)
 	}
 	picked, _ := version()
-	if !svc.DavyFlixProbeDefaultVersion(ctx, contentID, picked) {
+	ready := svc.DavyFlixProbeDefaultVersion(ctx, contentID, picked)
+	if !ready && job.opened {
+		// The listing replaced the row that the stored check was about to write
+		// its result to. The relay still holds what that check read, so checking
+		// the row that took its place is quick.
+		stored()
+		picked, _ = version()
+		ready = svc.DavyFlixProbeDefaultVersion(ctx, contentID, picked)
+	}
+	if !ready {
 		return davyflixPrepareFailed
 	}
 	// The probe already opened the link; this keeps what the start reads.

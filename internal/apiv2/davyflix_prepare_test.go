@@ -30,6 +30,8 @@ type fakePrepare struct {
 	// release when that is set.
 	stored  map[string]bool
 	release chan struct{}
+	// lostProbes is how many checks still lose their row to a new listing.
+	lostProbes atomic.Int32
 	// didProbe: a failing link ends a preparation only after its probe.
 	didProbe atomic.Bool
 }
@@ -105,7 +107,7 @@ func (f *fakePrepare) DavyFlixProbeStoredVersion(_ context.Context, id string, f
 func (f *fakePrepare) DavyFlixProbeDefaultVersion(_ context.Context, id string, filter catalogpkg.AccessFilter) bool {
 	f.record("probe:" + versionName(id, filter))
 	f.didProbe.Store(true)
-	return true
+	return f.lostProbes.Add(-1) < 0
 }
 
 func (f *fakePrepare) DavyFlixOpenDefaultLink(_ context.Context, id string, filter catalogpkg.AccessFilter) error {
@@ -195,10 +197,11 @@ func TestProbedTitleOnlyOpensItsLinkUnlessTheProviderDroppedIt(t *testing.T) {
 }
 
 // An opened title does not wait for the provider's listing when a version of it
-// is known.
+// is known, and checks the row that a new listing put in its place.
 func TestOpenedTitlePreparesItsStoredVersionBesideTheListing(t *testing.T) {
 	f, deps := prepareFixture(t)
 	f.stored, f.release = map[string]bool{"movie": true}, make(chan struct{})
+	f.lostProbes.Store(1)
 	h := newTestHandler(t, deps)
 	reportOpened(t, h, "movie")
 	f.wait(t)
@@ -207,7 +210,7 @@ func TestOpenedTitlePreparesItsStoredVersionBesideTheListing(t *testing.T) {
 	}
 	close(f.release)
 	f.wait(t)
-	if got := f.log(); got != "stored:movie link:movie list:movie probe:movie link:movie" {
+	if got := f.log(); got != "stored:movie link:movie list:movie probe:movie probe:movie link:movie" {
 		t.Fatalf("after the listing: calls = %q", got)
 	}
 }
