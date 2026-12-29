@@ -17,6 +17,22 @@ const MAX_ROW_AGE_SECONDS = 10;
  * stops reporting (stalled, lost network) stops here instead of running on.
  */
 const MAX_EXTRAPOLATION_SECONDS = 30;
+/**
+ * A player reports every few seconds, also while paused. One that has been
+ * quiet this long is off or lost its connection, whatever it last reported.
+ */
+const SILENT_AFTER_SECONDS = 60;
+/** How often a list of only paused sessions checks for silent players. */
+const PAUSED_TICK_MS = 10_000;
+
+/** Seconds since the player last reported, or undefined while it still does. */
+export function silentSeconds(
+  session: Pick<AdminSession, "updated_at">,
+  nowMs: number,
+): number | undefined {
+  const silent = (nowMs - Date.parse(session.updated_at ?? "")) / 1000;
+  return silent >= SILENT_AFTER_SECONDS ? Math.floor(silent) : undefined;
+}
 
 /**
  * The position of `session` at `nowMs`, extrapolated from its last sync.
@@ -57,19 +73,25 @@ export function useLiveAdminSessions(
   const [nowMs, setNowMs] = useState(() => Date.now());
   const anyPlaying = sessions.some((session) => !session.is_paused);
 
+  const anySession = sessions.length > 0;
+
   useEffect(() => {
-    if (!anyPlaying) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    if (!anySession) return;
+    const timer = window.setInterval(
+      () => setNowMs(Date.now()),
+      anyPlaying ? 1000 : PAUSED_TICK_MS,
+    );
     return () => window.clearInterval(timer);
-  }, [anyPlaying]);
+  }, [anyPlaying, anySession]);
 
   return useMemo(
     () =>
       sessions.map((session) => {
         const position = liveSessionPosition(session, receivedAtMs, nowMs);
-        return position === session.position_seconds
+        const silent = silentSeconds(session, nowMs);
+        return position === session.position_seconds && silent === session.silent_seconds
           ? session
-          : { ...session, position_seconds: position };
+          : { ...session, position_seconds: position, silent_seconds: silent };
       }),
     [sessions, receivedAtMs, nowMs],
   );

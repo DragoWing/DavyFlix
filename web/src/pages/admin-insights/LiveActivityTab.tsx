@@ -63,6 +63,7 @@ import {
   type StreamConversion,
 } from "@/pages/adminActivityPresentation";
 import { useLiveAdminSessions } from "@/pages/davyflixLiveSessions";
+import { SilentPlayerNote } from "@/davyflix/history/SilentPlayerNote";
 import { getAdaptationReasons, type AdaptationReason } from "@/pages/adminActivityReasons";
 import {
   Table,
@@ -1452,6 +1453,7 @@ function ProgressLine({ session, bar = true }: { session: AdminSession; bar?: bo
           <span className="sr-only">{t("web.admin.activity.row.playing")}</span>
         </span>
       )}
+      <SilentPlayerNote session={session} />
     </div>
   );
 }

@@ -36,6 +36,10 @@ type WatchTime struct {
 	PlayedSeconds float64
 	// PausedSeconds is the wall-clock time spent paused.
 	PausedSeconds float64
+	// FurthestPosition is the furthest position reached by playing, not by a
+	// seek (DavyFlix). A play that ran to its end and was then started again
+	// or rewound still reached it, wherever the session stops.
+	FurthestPosition float64
 	// Since and Until are when the first and the latest sample were observed.
 	// A copy whose measurement starts after another copy's ended measured a
 	// later stretch of the play, not the same one.
@@ -84,6 +88,7 @@ func (w *WatchTime) Observe(position float64, paused bool, now time.Time) {
 	} else if advance := position - w.lastPosition; advance > 0 &&
 		advance <= elapsed*watchTimeMaxRate+watchTimeSlackSeconds {
 		w.PlayedSeconds += advance
+		w.FurthestPosition = max(w.FurthestPosition, position)
 	}
 	// A rewind, or an advance too large to have been played, is a seek:
 	// nothing is credited, and measurement continues from the new position.
@@ -111,6 +116,9 @@ func (w *WatchTime) Credit(position, listened float64, start, now time.Time) {
 	}
 	elapsed := secondsBetween(w.Until, now)
 	w.PlayedSeconds += min(listened, elapsed+watchTimeSlackSeconds)
+	if listened > 0 {
+		w.FurthestPosition = max(w.FurthestPosition, position)
+	}
 	w.Until = now
 	w.lastPosition = position
 	w.lastPaused = false
@@ -131,15 +139,16 @@ func (w *WatchTime) Pause(now time.Time) {
 // watchTimeJSON is WatchTime as it is persisted, with the state the next
 // sample is judged against, so another server can carry on measuring.
 type watchTimeJSON struct {
-	Measured      bool       `json:"measured"`
-	StartPosition float64    `json:"start_position"`
-	PlayedSeconds float64    `json:"played_seconds"`
-	PausedSeconds float64    `json:"paused_seconds"`
-	Since         time.Time  `json:"since"`
-	Until         time.Time  `json:"until"`
-	LastPosition  float64    `json:"last_position"`
-	LastPaused    bool       `json:"last_paused"`
-	PausedAt      *time.Time `json:"paused_at,omitempty"`
+	Measured         bool       `json:"measured"`
+	StartPosition    float64    `json:"start_position"`
+	PlayedSeconds    float64    `json:"played_seconds"`
+	PausedSeconds    float64    `json:"paused_seconds"`
+	FurthestPosition float64    `json:"furthest_position,omitempty"`
+	Since            time.Time  `json:"since"`
+	Until            time.Time  `json:"until"`
+	LastPosition     float64    `json:"last_position"`
+	LastPaused       bool       `json:"last_paused"`
+	PausedAt         *time.Time `json:"paused_at,omitempty"`
 }
 
 // MarshalJSON persists the measurement with the state its next sample needs.
@@ -147,7 +156,8 @@ func (w WatchTime) MarshalJSON() ([]byte, error) {
 	out := watchTimeJSON{
 		Measured: w.Measured, StartPosition: w.StartPosition,
 		PlayedSeconds: w.PlayedSeconds, PausedSeconds: w.PausedSeconds,
-		Since: w.Since, Until: w.Until,
+		FurthestPosition: w.FurthestPosition,
+		Since:            w.Since, Until: w.Until,
 		LastPosition: w.lastPosition, LastPaused: w.lastPaused,
 	}
 	if !w.pausedAt.IsZero() {
@@ -165,7 +175,8 @@ func (w *WatchTime) UnmarshalJSON(data []byte) error {
 	*w = WatchTime{
 		Measured: in.Measured, StartPosition: in.StartPosition,
 		PlayedSeconds: in.PlayedSeconds, PausedSeconds: in.PausedSeconds,
-		Since: in.Since, Until: in.Until,
+		FurthestPosition: in.FurthestPosition,
+		Since:            in.Since, Until: in.Until,
 		lastPosition: in.LastPosition, lastPaused: in.LastPaused,
 	}
 	if in.PausedAt != nil {

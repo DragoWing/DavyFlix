@@ -214,7 +214,9 @@ fi
 if grep -q 'queueHistoryMerge(batch, entry)' internal/api/handlers/playback_admin_store.go \
   && grep -q 'isShortPlaybackAttempt(entry)' internal/api/handlers/playback_admin_store.go \
   && grep -q 'historyPlayKeySQL' internal/api/handlers/playback_lifecycle.go \
-  && grep -q 'adminTopActivityPlaysCTE' internal/api/handlers/admin_stats_top.go; then
+  && grep -q 'adminTopActivityPlaysCTE' internal/api/handlers/admin_stats_top.go \
+  && grep -q 'historyPlayOutcome(session' internal/api/handlers/playback.go \
+  && grep -q 'mergeLivePlays(' web/src/pages/AdminPlaybackHistory.tsx; then
   pass "admin playback history merges sessions into plays"
 else
   reject "play merging missing from historyBatch, RecordEnd or the top-activity plays count"
@@ -327,6 +329,8 @@ fi
 # (internal/userstore/davyflix_watched_rule.go).
 if grep -q 'completed = IsWatchedPosition(position, duration, t)' internal/userstore/threshold.go \
   && grep -q 'WithCredits(file.CreditsStart)' internal/api/handlers/playback.go \
+  && grep -q 'thresholds.BelowMinResume(' internal/watchsync/service.go \
+  && grep -q 'thresholds.BelowMinResume(' internal/sections/fetcher.go \
   && ! grep -q 'WatchedFraction(thresholds.WatchedPct)' internal/watchstate/service.go; then
   pass "watched near the end (credits marker or end tail)"
 else
@@ -491,6 +495,18 @@ if grep -q '"mi.show_status = ' internal/sections/fetcher.go \
   pass "Returning Shows goes by series status"
 else
   reject "Returning Shows must go by show_status (fetchReturningShows in internal/sections/fetcher.go)"
+fi
+
+# 34. The administrator sets "Lower quality when buffering" for every profile:
+# the manifest marks it admin_default and Admin -> Playback has the field.
+if python3 - <<'PY' && grep -q 'BufferingDefaultAdminField form' web/src/pages/admin-settings/PlaybackSettings.tsx; then
+import json, sys
+defs = json.load(open("contracts/settings/v1/manifest.json"))["definitions"]
+sys.exit(not any(d["key"] == "playback.buffering_quality_mode" and d.get("admin_default") for d in defs))
+PY
+  pass "server-wide default for lowering quality when buffering"
+else
+  reject "admin default for playback.buffering_quality_mode missing (web/src/davyflix/buffering)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not

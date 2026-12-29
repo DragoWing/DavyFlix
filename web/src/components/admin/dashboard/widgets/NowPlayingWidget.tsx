@@ -16,6 +16,7 @@ import {
   isEpisodeSession,
 } from "@/pages/adminActivityPresentation";
 import { useLiveAdminSessions } from "@/pages/davyflixLiveSessions";
+import { SilentPlayerNote } from "@/davyflix/history/SilentPlayerNote";
 import type { AdminSession } from "@/api/types";
 import { formatRelativeTime } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -361,6 +362,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
             />
           </div>
         ) : null}
+        <SilentPlayerNote session={session} className="mt-1 text-[10px]" />
       </div>
     </div>
   );
