@@ -509,10 +509,10 @@ type absHandler interface {
 // the service that reads them. The queue's workers live as long as the server.
 // A source the server has no reader for (no kept-track store, no subtitle
 // manager) is left out and counts as a failed source when a file needs it.
-func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager, virtual dialogue.VirtualInputResolver) (*dialogue.Service, *dialogue.Store, *dialogue.Lister) {
+func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager, virtual dialogue.VirtualInputResolver, online dialogue.OnlineTexts) (*dialogue.Service, *dialogue.Store, *dialogue.Lister) {
 	store := dialogue.NewStore(deps.DB)
 	pictures := pgstext.NewReader()
-	lister := &dialogue.Lister{Reads: repo, Pictures: pictures, Rows: store}
+	lister := &dialogue.Lister{Reads: repo, Pictures: pictures, Rows: store, Online: online}
 	cfg := dialogue.BuilderConfig{
 		Node:       deps.NodeID,
 		Store:      store,
@@ -3093,7 +3093,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if playbackHandler != nil {
 			virtual = playbackHandler
 		}
-		dialogueService, dialogueStore, dialogueLister = newDialogueService(&deps, subtitleRepo, subtitleManager, virtual)
+		// DavyFlix: earlier episodes without known subtitles are read from a provider.
+		var online dialogue.OnlineTexts
+		if subtitleSearchHandler != nil {
+			online = subtitleSearchHandler
+		}
+		dialogueService, dialogueStore, dialogueLister = newDialogueService(&deps, subtitleRepo, subtitleManager, virtual, online)
 		catalogResourceHandler.SetWatchCompanion(companion.NewLines(dialogueService, dialogueLister))
 		dialogueWired = true
 	}

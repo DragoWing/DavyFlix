@@ -283,6 +283,9 @@ func (h *WatchCompanionHandler) planInput(ctx context.Context, v ItemViewer, tit
 	if in.Languages, err = h.Lister.Languages(ctx, files); err != nil {
 		return companion.PlanInput{}, err
 	}
+	if err := h.offerOnlineText(ctx, playing, files, in.Languages); err != nil {
+		return companion.PlanInput{}, err
+	}
 	return in, nil
 }
 
@@ -734,6 +737,9 @@ func (h *WatchCompanionHandler) askInput(ctx context.Context, v ItemViewer, id s
 		return companion.AskInput{}, err
 	}
 	if in.Languages, err = h.Lister.Languages(ctx, files); err != nil {
+		return companion.AskInput{}, err
+	}
+	if err := h.offerOnlineText(ctx, playing, files, in.Languages); err != nil {
 		return companion.AskInput{}, err
 	}
 	return in, nil

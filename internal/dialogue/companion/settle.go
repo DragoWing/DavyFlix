@@ -62,6 +62,7 @@ func (s settled) fingerprint() (string, error) {
 // written (stuck). Reading and writing both go through it, so a read and the
 // write it waits for fingerprint the same inputs.
 func (s *Service) settle(ctx context.Context, plan RecapPlan) (settled, error) {
+	ctx = plan.reading(ctx)
 	out := settled{plan: plan, descriptors: map[int]dialogue.Source{}}
 	var files []*models.MediaFile
 	for _, src := range plan.sources {
@@ -141,7 +142,7 @@ func (s *Service) awaitText(ctx context.Context, plan RecapPlan) (settled, error
 			return st, nil
 		}
 		// A full build queue is not a failure of this run: it asks again.
-		if err := s.nudge(ctx, st.pending, plan.language); err != nil && !errors.Is(err, dialogue.ErrBusy) {
+		if err := s.nudge(plan.reading(ctx), st.pending, plan.language); err != nil && !errors.Is(err, dialogue.ErrBusy) {
 			return settled{}, s.cause(ctx, err)
 		}
 		if err := sleep(ctx, s.poll()); err != nil {

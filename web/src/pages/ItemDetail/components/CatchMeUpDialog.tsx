@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { onlyDescriptions, useDescriptionsFooter } from "@/davyflix/companion";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { codeNumber, useT } from "@/i18n";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
@@ -71,6 +72,7 @@ export default function CatchMeUpDialog({
   onPlay: (target: { content_id: string; file_id: string }) => void;
 }) {
   const t = useT();
+  const descriptionsFooter = useDescriptionsFooter();
   const { contentId, fileId, isMovie, read, refetch, open, setOpen, refused } = catchMeUp;
   const [groupOpen, setGroupOpen] = useState(false);
   // The group unmounts when the dialog closes; what it asked for is kept here, for this page.
@@ -352,7 +354,10 @@ export default function CatchMeUpDialog({
         <DialogFooter className="items-center border-t px-5 py-3">
           {summaryShown ? (
             <p className="hud-item-secondary sm:me-auto">
-              {t("web.player.companion.footer.plain")}
+              {/* DavyFlix: say so when no subtitles were read. */}
+              {events.length === 0 && !groupOpen && onlyDescriptions(recapped.data?.items)
+                ? descriptionsFooter
+                : t("web.player.companion.footer.plain")}
             </p>
           ) : null}
           {target ? (

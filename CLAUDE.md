@@ -461,6 +461,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   relay, ongeveer 1% van het bestand, want elk byte telt bij de provider. Een virtuele rij herken je aan zijn releasenaam, niet aan
   grootte, hash of duur (die herschrijft de probe). Zonder probe zijn er geen sporen bekend; dan telt alleen een gedownloade
   ondertitel, of de beschrijving van de aflevering.
+- Is van een eerdere aflevering geen ondertitel bekend (nooit gecontroleerd, of de rij is weg na een nieuwe zoekopdracht) of leest de
+  stream niet, dan haalt de server een Engelse ondertitel bij de ondertitelproviders, alleen als tekst voor de samenvatting: er komt geen
+  spoor bij en er loopt geen synchronisatie (`internal/dialogue/davyflix_online.go`, `internal/api/handlers/davyflix_dialogue_online.go`).
+  Zonder dit herschreef "Catch me up" alleen de afleveringsbeschrijvingen. De tijden kunnen van een andere release zijn, dus "So far",
+  "Just said" en de spelende aflevering gebruiken hem nooit. Is er echt niets, dan zegt de voettekst dat het om beschrijvingen gaat.
 - Engelse PGS-beeldondertitels leest Tesseract (`tesseract-ocr` in `Dockerfile` en `Dockerfile.dev`).
 - De Android-apps hebben het nog niet; Silo zelf ook alleen op de website.
 - `scripts/check-fork-invariants.sh` (check 36) bewaakt dit na een sync.

@@ -668,7 +668,7 @@ func (s *Service) writeDigest(ctx context.Context, run digestRun, claim *Claim, 
 func (s *Service) digestEvents(ctx context.Context, run digestRun, claim *Claim, file *models.MediaFile) (events []DigestEvent, model string, release func(), err error) {
 	release = func() {}
 	plan := run.st.plan
-	got, err := s.cfg.Transcripts.Transcript(ctx, file, plan.language)
+	got, err := s.cfg.Transcripts.Transcript(plan.reading(ctx), file, plan.language)
 	if err != nil {
 		return nil, "", release, err
 	}

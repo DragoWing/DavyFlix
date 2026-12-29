@@ -341,6 +341,9 @@ type recapWorld struct {
 	stores userstore.UserStoreProvider
 	// detail changes the catalog's detail service before the handler is built.
 	detail func(*catalogpkg.DetailService)
+	// online offers provider subtitles, and builds transcripts for real
+	// (DavyFlix); nil leaves the builds to the test.
+	online dialogue.OnlineTexts
 }
 
 // recapOption changes a recap world before its handler is built.
@@ -364,11 +367,17 @@ func newRecapWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess, pr
 	catalogH := handlers.NewCatalogResourceHandler(itemsH)
 	w.reads = &readCounter{ReadStore: dialogue.NewStore(pool)}
 	lister := &dialogue.Lister{Reads: subtitles.NewPgRepository(pool, nil)}
-	transcripts := dialogue.NewService(w.reads, lister, w.queue)
-	catalogH.SetWatchCompanion(companion.NewLines(transcripts, lister))
-
 	root, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	var queue dialogue.Queue = w.queue
+	if w.online != nil {
+		store := dialogue.NewStore(pool)
+		lister.Online, lister.Rows = w.online, store
+		queue = dialogue.NewNodeQueue(root, dialogue.NewBuilder(dialogue.BuilderConfig{Node: "node-a", Store: store, Lister: lister}))
+	}
+	transcripts := dialogue.NewService(w.reads, lister, queue)
+	catalogH.SetWatchCompanion(companion.NewLines(transcripts, lister))
+
 	w.slots = companion.NewSlots(root, w.sem)
 	recaps := companion.NewService(companion.Config{
 		Node: "node-a", Stop: root.Done(), Store: companion.NewStore(pool),

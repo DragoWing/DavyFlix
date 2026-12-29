@@ -555,7 +555,7 @@ func (r *askRun) dropStale(ctx context.Context, files []*models.MediaFile) error
 		languages[f.ID] = r.plan.language
 	}
 	started := time.Now()
-	current, _, err := r.s.cfg.Freshness.CurrentByLanguage(ctx, files, languages, r.stored, r.timeLeft)
+	current, _, err := r.s.cfg.Freshness.CurrentByLanguage(dialogue.WithOnlineText(ctx), files, languages, r.stored, r.timeLeft)
 	r.timeLeft -= time.Since(started)
 	if err != nil {
 		return err
