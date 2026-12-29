@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
@@ -15,7 +16,7 @@ import (
 type ProfileAvatarPreset struct {
 	ID    string `json:"id" doc:"Refer to it as preset:<id> in a profile's avatar" example:"farm-davyflix-fox"`
 	Label string `json:"label" example:"Fox"`
-	URL   string `json:"url" format:"uri-reference" doc:"Public path of the picture" example:"/profile-avatars/farm-davyflix-fox.png"`
+	URL   string `json:"url" format:"uri-reference" doc:"Public path of the picture, or the absolute DiceBear URL of a generated one" example:"/profile-avatars/farm-davyflix-fox.png"`
 }
 
 // ProfileAvatarCategory is one group of built-in avatars.
@@ -52,6 +53,17 @@ func registerDavyFlixAvatars(reg *Registry) {
 				id := preset.ID()
 				category.Presets = append(category.Presets, ProfileAvatarPreset{
 					ID: id, Label: preset.Label(dutch), URL: profileavatar.DavyFlixPresetURL(id),
+				})
+			}
+			out.Body.Categories = append(out.Body.Categories, category)
+		}
+		// Apps from before these styles skip every preset that is not a farm-* PNG.
+		for _, style := range profileavatar.DavyFlixGeneratedStyles {
+			category := ProfileAvatarCategory{ID: style.ID, Label: style.Label}
+			for i, seed := range profileavatar.DavyFlixGeneratedSeeds {
+				id, pictureURL := style.Preset(seed)
+				category.Presets = append(category.Presets, ProfileAvatarPreset{
+					ID: id, Label: style.Label + " " + strconv.Itoa(i+1), URL: pictureURL,
 				})
 			}
 			out.Body.Categories = append(out.Body.Categories, category)

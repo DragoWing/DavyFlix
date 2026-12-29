@@ -55902,7 +55902,7 @@
             "type": "string"
           },
           "url": {
-            "description": "Public path of the picture",
+            "description": "Public path of the picture, or the absolute DiceBear URL of a generated one",
             "examples": [
               "/profile-avatars/farm-davyflix-fox.png"
             ],

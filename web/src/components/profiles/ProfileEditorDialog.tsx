@@ -3,7 +3,8 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { Profile, UserLibrary } from "@/api/types";
 import { ImageUploadField } from "@/components/ImageUploadField";
-import { DAVYFLIX_AVATAR_STYLE } from "@/davyflix/avatars/presets"; // DavyFlix
+import { AvatarStyleBar } from "@/davyflix/avatars/AvatarStyleBar"; // DavyFlix
+import { useAvatarStyle } from "@/davyflix/avatars/useAvatarStyle"; // DavyFlix
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +33,6 @@ import {
 } from "@/hooks/queries/profiles";
 import {
   avatarPresetsHint,
-  buildProfileAvatarPresetBatch,
   resolveProfileAvatarImage,
   resolveProfileAvatarPreset,
 } from "@/lib/profile-avatars";
@@ -215,9 +215,9 @@ function ProfileEditorForm({
     draft.maxContentRating === "" ? ANY_CONTENT_RATING_VALUE : draft.maxContentRating;
 
   const selectedPreset = resolveProfileAvatarPreset(draft.avatarPreset);
-  // DavyFlix: only the built-in set; the upstream styles are no longer offered,
-  // but a profile that uses one keeps it.
-  const visiblePresets = useMemo(() => buildProfileAvatarPresetBatch(DAVYFLIX_AVATAR_STYLE), []);
+  // DavyFlix: the built-in set, Bottts Neutral and Fun Emoji. A profile that uses
+  // another upstream style keeps it.
+  const avatarStyle = useAvatarStyle(draft.avatarPreset);
   const filePreviewURL = useMemo(
     () => (avatarFile ? URL.createObjectURL(avatarFile) : ""),
     [avatarFile],
@@ -483,8 +483,9 @@ function ProfileEditorForm({
             <Label>{t("web.profiles.editor.presets")}</Label>
             <p className="text-muted-foreground text-xs">{avatarPresetsHint()}</p>
           </div>
+          <AvatarStyleBar choice={avatarStyle} />
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {visiblePresets.map((preset) => {
+            {avatarStyle.presets.map((preset) => {
               const selected = preset.id === draft.avatarPreset;
 
               return (

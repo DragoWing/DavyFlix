@@ -37872,7 +37872,7 @@ export interface components {
       label: string;
       /**
        * Format: uri-reference
-       * @description Public path of the picture
+       * @description Public path of the picture, or the absolute DiceBear URL of a generated one
        * @example /profile-avatars/farm-davyflix-fox.png
        */
       url: string;

@@ -6,6 +6,9 @@
  */
 export const DAVYFLIX_AVATAR_STYLE = "davyflix";
 
+/** The styles a picker offers. A profile that uses another upstream style keeps it. */
+export const OFFERED_AVATAR_STYLES = [DAVYFLIX_AVATAR_STYLE, "bottts-neutral", "fun-emoji"];
+
 const AVATARS: [name: string, en: string, nl: string][] = [
   ["vampire", "Vampire", "Vampier"],
   ["zombie", "Zombie", "Zombie"],

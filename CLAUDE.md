@@ -540,7 +540,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Personage als avatar (website, `ScenePicker.tsx` en `CropDialog.tsx`): kies een populaire of gezochte titel, een beeld dat de server
   al heeft (poster, achtergrond, seizoen, aflevering) en zoom in op het gezicht. De uitsnede gaat als gewone upload naar de server,
   dus alle apps tonen hem. Zet zulke beelden nooit zelf in de repository: die is openbaar en er zitten rechten op.
-- De profieleditor biedt alleen nog de ingebouwde set; een profiel met een oude DiceBear- of genummerde avatar houdt die.
+- Naast de ingebouwde set blijven Bottts Neutral en Fun Emoji (DiceBear) te kiezen, op verzoek van Davy: `OFFERED_AVATAR_STYLES` in
+  `presets.ts` voor de website, `DavyFlixGeneratedStyles` in `davyflix_presets.go` voor de apps. Ze zijn nooit de automatische avatar.
+  Een profiel met een andere oude DiceBear- of genummerde avatar houdt die.
 - `scripts/check-fork-invariants.sh` (check 33) bewaakt de bedrading na een sync.
 
 ## Feestdag-thema's (DavyFlix-afwijking)

@@ -74,6 +74,30 @@ var DavyFlixPresetGroups = []DavyFlixPresetGroup{
 	}},
 }
 
+// DavyFlixGeneratedStyle is a DiceBear style the pickers offer next to the
+// built-in avatars. It is never a default.
+type DavyFlixGeneratedStyle struct{ ID, Label string }
+
+// DavyFlixGeneratedStyles lists those styles in picker order.
+var DavyFlixGeneratedStyles = []DavyFlixGeneratedStyle{
+	{ID: "bottts-neutral", Label: "Bottts Neutral"},
+	{ID: "fun-emoji", Label: "Fun Emoji"},
+}
+
+// DavyFlixGeneratedSeeds are the avatars the apps offer of each generated style.
+// The website makes up more of them.
+var DavyFlixGeneratedSeeds = []string{
+	"cosmic-otter", "jelly-rocket", "starlight-fox", "mango-cookie", "bubble-gecko", "neon-bunny",
+	"marble-penguin", "comet-puffin", "snappy-tiger", "pepper-panda", "glimmer-saturn", "ripple-wizard",
+	"pocket-skater", "candy-nebula", "ember-robot", "mochi-pirate", "sprout-meteor", "twinkle-sprite",
+	"whiz-pebble", "plasma-nova", "mint-dragon", "velvet-donut", "crunchy-parrot", "sunbeam-panther",
+}
+
+// Preset returns the id and picture URL of the style's avatar for seed.
+func (s DavyFlixGeneratedStyle) Preset(seed string) (id, url string) {
+	return "dicebear:" + s.ID + ":" + seed, diceBearAvatarURL(s.ID, seed)
+}
+
 // davyFlixPresetIDs holds every id of DavyFlixPresetGroups, in order.
 var davyFlixPresetIDs = func() []string {
 	var ids []string

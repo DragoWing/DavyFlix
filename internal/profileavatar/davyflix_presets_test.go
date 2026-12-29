@@ -20,6 +20,14 @@ func TestDavyFlixDefaults(t *testing.T) {
 		}
 	}
 
+	for _, style := range DavyFlixGeneratedStyles {
+		for _, seed := range DavyFlixGeneratedSeeds {
+			if id, _ := style.Preset(seed); !KnownPreset(id) {
+				t.Errorf("the picker offers %s, which cannot be saved", id)
+			}
+		}
+	}
+
 	household := make([]userstore.Profile, len(davyFlixPresetIDs))
 	for i := range household {
 		household[i] = userstore.Profile{ID: "profile-" + strconv.Itoa(i), CreatedAt: "2026-01-01T00:00:" + strconv.Itoa(10+i)}

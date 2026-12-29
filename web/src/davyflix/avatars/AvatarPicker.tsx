@@ -10,8 +10,9 @@ import { useAppLanguage } from "@/i18n";
 import { getInitial } from "@/lib/text";
 import { cn } from "@/lib/utils";
 
-import { davyFlixAvatars } from "./presets";
+import { AvatarStyleBar } from "./AvatarStyleBar";
 import { ScenePicker } from "./ScenePicker";
+import { useAvatarStyle } from "./useAvatarStyle";
 
 /**
  * DavyFlix fork: the active profile's own avatar, at the top of Settings →
@@ -26,6 +27,7 @@ export function AvatarPicker() {
   const update = useUpdateProfile();
   const upload = useUploadProfileAvatar();
   const input = useRef<HTMLInputElement>(null);
+  const choice = useAvatarStyle((profile?.avatar ?? "").replace(/^preset:/, ""));
   if (!profile) return null;
   const busy = update.isPending || upload.isPending;
   const title = dutch ? "Jouw avatar" : "Your avatar";
@@ -78,12 +80,13 @@ export function AvatarPicker() {
           onPick={(file) => upload.mutate({ id: profile.id, file })}
         />
       ) : null}
+      <AvatarStyleBar choice={choice} />
       <div
         role="radiogroup"
         aria-label={title}
         className="grid grid-cols-4 gap-3 sm:grid-cols-6 lg:grid-cols-8"
       >
-        {davyFlixAvatars(language).map((option) => {
+        {choice.presets.map((option) => {
           const selected = profile.avatar === `preset:${option.id}`;
           return (
             <button
