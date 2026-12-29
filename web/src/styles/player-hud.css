@@ -1073,6 +1073,28 @@
     }
   }
 
+  /* DavyFlix: on a phone the Companion button leaves the title and time no room
+     beside the buttons, so they take a line of their own above them. */
+  @container player-controls (width < 30rem) {
+    .player-controls[data-compact="true"][data-companion-crowded="true"] .player-compact-row {
+      flex-wrap: wrap;
+      justify-content: space-between;
+      row-gap: 0;
+    }
+    .player-controls[data-compact="true"][data-companion-crowded="true"] .player-compact-metadata {
+      flex: 0 0 100%;
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .player-controls[data-compact="true"][data-companion-crowded="true"]
+      .player-compact-metadata
+      > :last-child {
+      flex-shrink: 0;
+    }
+  }
+
   /* An open companion panel beside the picture takes the end of the player. The
      floating transport centres in what is left, tightening its gaps, and below
      42rem its buttons, so that all of it fits. */
