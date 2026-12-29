@@ -484,12 +484,13 @@ else
   reject "Sync now must run detached from the request (davyflix_collection_sync.go, collectionScope.ts)"
 fi
 
-# 33. Returning Shows goes by air date: a virtual library adds every season at
-# once, so by created_at a show that ended years ago looked like it returned.
-if grep -q 'COALESCE(ne.air_date, ne.created_at)' internal/sections/fetcher.go; then
-  pass "Returning Shows goes by air date"
+# 33. Returning Shows lists series that are still returning. By the date their
+# episodes were added, a virtual library's ended shows looked like they returned.
+if grep -q 'mi.show_status = \$3' internal/sections/fetcher.go \
+  && ! grep -q '^  returning_shows:.*lookback_days' web/src/lib/homeRows/paramFields.ts; then
+  pass "Returning Shows goes by series status"
 else
-  reject "Returning Shows must use the air date (fetchReturningShows in internal/sections/fetcher.go)"
+  reject "Returning Shows must go by show_status (fetchReturningShows in internal/sections/fetcher.go)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not

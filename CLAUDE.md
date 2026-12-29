@@ -303,9 +303,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 
 ## Rij Returning Shows (DavyFlix-afwijking)
 
-- Een nieuw seizoen telt vanaf de uitzenddatum (`COALESCE(air_date, created_at)` in `fetchReturningShows`,
-  `internal/sections/fetcher.go`). Een virtuele bibliotheek voegt alle seizoenen tegelijk toe, dus op `created_at` stond ook een
-  serie die al jaren gestopt is in de rij. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit na een sync.
+- De rij toont series die het profiel heeft gekeken en die de status `returning` hebben (`show_status`, dezelfde als het label op
+  de poster), met de eerstvolgende uitzending vooraan (`fetchReturningShows` in `internal/sections/fetcher.go`). Upstream toont
+  series die de afgelopen 30 dagen een later seizoen kregen, op de datum van toevoegen; een virtuele bibliotheek voegt alle
+  seizoenen tegelijk toe, dus daar stonden ook gestopte series tussen. `lookback_days` wordt nog aanvaard maar doet niets.
+- De uitleg bij de rij komt uit `web/src/i18n/davyflixRequestWording.ts`. `scripts/check-fork-invariants.sh` (check 33) bewaakt dit.
 
 ## Meldingen voor nieuwe afleveringen van virtuele series (DavyFlix-afwijking)
 
