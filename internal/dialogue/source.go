@@ -70,6 +70,9 @@ type Lister struct {
 	// Rows tells Languages which picture tracks could not be read; set with
 	// Pictures.
 	Rows ReadStore
+	// Online offers provider subtitles for virtual files (DavyFlix); nil when
+	// there is none.
+	Online OnlineTexts
 	// deadline replaces discoveryDeadline when set; tests shorten it.
 	deadline time.Duration
 }
@@ -295,9 +298,14 @@ func (l *Lister) listFile(ctx context.Context, in fileReads, f *models.MediaFile
 	}
 	if more {
 		for _, c := range l.pictureCandidates(f, language, row) {
-			if !add(c) {
+			if more = add(c); !more {
 				break
 			}
+		}
+	}
+	if more {
+		for _, c := range l.onlineCandidates(ctx, f) {
+			add(c)
 		}
 	}
 	return list, nil

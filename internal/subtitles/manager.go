@@ -202,23 +202,32 @@ type UploadRequest struct {
 	Data               []byte
 }
 
-// Download fetches a subtitle from a provider and stores its bytes.
-func (m *Manager) Download(ctx context.Context, req DownloadRequest) (*DownloadedSubtitle, error) {
+// Fetch fetches a subtitle from a provider and stores nothing.
+func (m *Manager) Fetch(ctx context.Context, req DownloadRequest) ([]byte, SubtitleFormat, error) {
 	m.mu.RLock()
 	prov, ok := m.providers[req.ProviderName]
 	m.mu.RUnlock()
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrUnknownProvider, req.ProviderName)
+		return nil, "", fmt.Errorf("%w: %s", ErrUnknownProvider, req.ProviderName)
 	}
 
 	data, format, err := prov.Download(ctx, req.SubtitleID, req.Target)
 	if err != nil {
-		return nil, fmt.Errorf("download from %s: %w", req.ProviderName, err)
+		return nil, "", fmt.Errorf("download from %s: %w", req.ProviderName, err)
 	}
 	// Providers bound their own reads; this check keeps any provider from
 	// storing a subtitle larger than an upload may be.
 	if len(data) > MaxUploadSize {
-		return nil, fmt.Errorf("download from %s: %w: %d bytes, limit %d", req.ProviderName, ErrSubtitleTooLarge, len(data), MaxUploadSize)
+		return nil, "", fmt.Errorf("download from %s: %w: %d bytes, limit %d", req.ProviderName, ErrSubtitleTooLarge, len(data), MaxUploadSize)
+	}
+	return data, format, nil
+}
+
+// Download fetches a subtitle from a provider and stores its bytes.
+func (m *Manager) Download(ctx context.Context, req DownloadRequest) (*DownloadedSubtitle, error) {
+	data, format, err := m.Fetch(ctx, req)
+	if err != nil {
+		return nil, err
 	}
 
 	return m.StoreSubtitle(ctx, StoreSubtitleRequest{

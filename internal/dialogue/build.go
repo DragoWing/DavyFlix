@@ -154,6 +154,8 @@ func (b *Builder) ffmpeg() string {
 // failure with its backoff.
 func (b *Builder) Ensure(ctx context.Context, file *models.MediaFile, language string) error {
 	began := time.Now()
+	// DavyFlix: readers that cannot use online text ignore a row read from it.
+	ctx = WithOnlineText(ctx)
 	key := Key{MediaFileID: file.ID, Language: language}
 	ident := IdentityOf(file)
 	// The lease holder is one build, not the node: two builds of a key on one
@@ -297,6 +299,9 @@ func (b *Builder) read(ctx context.Context, file *models.MediaFile, c Candidate,
 		format = c.Download.Format
 	case KindPicture:
 		cues, err := b.readPictures(ctx, file, c, language)
+		return cues, done, err
+	case KindOnline:
+		cues, err := b.readOnline(ctx, file, language)
 		return cues, done, err
 	default:
 		err = fmt.Errorf("unknown source kind %q", c.Ref.Kind)

@@ -57,6 +57,9 @@ func TranscriptReadiness(row Row, found bool, now time.Time, file *models.MediaF
 	if unanswered || (cur.Chosen == nil && len(cur.Skipped) == 0) {
 		return TranscriptUnusable
 	}
+	if cur.Chosen == nil && found && row.Source.fromOnline() {
+		return TranscriptUnusable
+	}
 	switch classify(row, found, now, IdentityOf(file), cur, PayloadVersion) {
 	case stateReady:
 		return TranscriptReady
@@ -90,6 +93,11 @@ func (s *Service) Transcript(ctx context.Context, file *models.MediaFile, langua
 	}
 	cur := current[file.ID]
 	if cur.Chosen == nil && len(cur.Skipped) == 0 {
+		return FileTranscript{Status: FileNoSubtitles}, nil
+	}
+
+	// DavyFlix: the only transcript is online text, which ctx may not use.
+	if cur.Chosen == nil && found && row.Source.fromOnline() {
 		return FileTranscript{Status: FileNoSubtitles}, nil
 	}
 

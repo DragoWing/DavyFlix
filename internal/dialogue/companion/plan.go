@@ -2,6 +2,7 @@ package companion
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -149,6 +150,16 @@ func (p RecapPlan) withSynopsisOnly(fileID int) RecapPlan {
 		}
 	}
 	return p
+}
+
+// reading is the context the plan's transcripts are read under. DavyFlix: a
+// recap of earlier episodes may read subtitles from a provider; "So far" may
+// not, since they can be timed for another release and give away what follows.
+func (p RecapPlan) reading(ctx context.Context) context.Context {
+	if p.kind == KindSoFar {
+		return ctx
+	}
+	return dialogue.WithOnlineText(ctx)
 }
 
 func (p RecapPlan) source(fileID int) (Source, bool) {

@@ -211,3 +211,16 @@ file it may not play.
 | Sidecar stats of one call | 5 seconds in all, 64 files at once |
 | `Retry-After` when the queue is full | 30 seconds |
 | Uncompressed payload, on write and read | 64 MiB |
+
+## DavyFlix: provider text for earlier virtual episodes
+
+A `virtual://` row lists subtitle tracks only once its stream was probed, and
+the row goes away with them when the provider stops listing the release. The
+lowest-ranked source kind, `online`, covers that: the text of an English
+subtitle from a subtitle provider, fetched during the build and kept only as
+the transcript.
+
+Its times may belong to another release. Only reads under
+`dialogue.WithOnlineText` see the source: the recaps of earlier episodes and
+the earlier files of an Ask. "Just said", "So far" and the playing file of an
+Ask read such a row as having no subtitles.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
@@ -24,7 +25,17 @@ const (
 	// for it and it has thousands of packets, so it reads faster than a
 	// background read (4) and stays below what playback uses (16).
 	pictureReads = 8
+	// remoteSlowRead is slowRead for a stream read over HTTP (DavyFlix): one
+	// range request at a debrid service takes a few hundred milliseconds, and
+	// a line there costs no more than its own bytes.
+	remoteSlowRead = 2 * time.Second
 )
+
+// remoteSource reports whether path is read over HTTP, as the stream relay's
+// inputs are.
+func remoteSource(path string) bool {
+	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://")
+}
 
 // KeptText returns ref's kept track for the source's current version, the way
 // ensure finds it, or false when there is none. It never reads the source,
@@ -84,7 +95,12 @@ func (r *IndexReader) ffmpeg() string {
 // reads slowly, ErrTooLarge past 16 MiB, a track the index lacks, a track
 // with no packets.
 func (r *IndexReader) ReadText(ctx context.Context, path string, ref playback.EmbeddedSubtitleRef) (*playback.SubtitlePacketInput, error) {
-	return r.read(ctx, path, ref, embeddedsub.ReadOptions{Background: embeddedsub.NewBackgroundPriority(), MaxBytes: indexReadMaxBytes})
+	opts := embeddedsub.ReadOptions{Background: embeddedsub.NewBackgroundPriority(), MaxBytes: indexReadMaxBytes}
+	if remoteSource(path) {
+		// DavyFlix: a debrid stream has no disk to share and a viewer waits.
+		opts.Background = nil
+	}
+	return r.read(ctx, path, ref, opts)
 }
 
 // ReadPictures is ReadText for a PGS track: at normal priority, up to 128 MiB.
@@ -119,6 +135,9 @@ func (r *IndexReader) read(ctx context.Context, path string, ref playback.Embedd
 		return nil, err
 	}
 	opts.SlowRead = slowRead
+	if remoteSource(path) {
+		opts.SlowRead = remoteSlowRead
+	}
 	// Dialogue can use the indexed lines after a cut. Keep the shared index
 	// strict for playback, which can demux the whole track.
 	opts.AllowIncomplete = track.FrameCountCopied
