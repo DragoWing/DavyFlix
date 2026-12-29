@@ -99,6 +99,8 @@ type davyflixWarmFile struct {
 	at       time.Time
 	// served is when the provider last answered for this file.
 	served time.Time
+	// unproven: no range of this file was served yet, so it is not kept.
+	unproven bool
 }
 
 func (f *davyflixWarmFile) size() (n int) {
@@ -599,10 +601,25 @@ func (r *Relay) davyflixWarmToken(ctx context.Context, token string, target *url
 		hooks.answered()
 		end = r.davyflixReadEnd(endCtx, target, davyflixTotalOf(header))
 	})
-	hooks.headRead()
 	if err != nil || known == nil {
 		return err
 	}
+	if known.unproven {
+		// The provider sent the whole film for its first bytes. Some do that and
+		// still serve ranges further on, which a player needs: the end tells.
+		if end == nil {
+			return nil
+		}
+		part := <-end
+		end = nil
+		if len(part.data) == 0 {
+			return nil
+		}
+		known = known.with(part)
+		known.unproven = false
+		r.warm.put(contentKey, known, time.Now())
+	}
+	hooks.headRead()
 	layout := davyflixReadLayout(known.segments[0].data, known.total)
 	media := r.davyflixReadMedia(endCtx, target, known, layout.media)
 	for end != nil || media != nil {
@@ -697,7 +714,11 @@ func (r *Relay) davyflixReadBeside(ctx context.Context, target *url.URL, start, 
 
 // davyflixTotalOf reads the size of the file from a response to a range request.
 func davyflixTotalOf(header http.Header) int64 {
-	return davyflixResponseTotalSize(&http.Response{StatusCode: http.StatusPartialContent, Header: header})
+	status := http.StatusPartialContent
+	if header.Get(headerContentRange) == "" {
+		status = http.StatusOK
+	}
+	return davyflixResponseTotalSize(&http.Response{StatusCode: status, Header: header})
 }
 
 type davyflixAbandonKey struct{}
@@ -726,8 +747,8 @@ func DavyFlixUntilAbandoned(ctx context.Context) (context.Context, context.Cance
 }
 
 // davyflixWarmHead returns the kept head of a source after checking that the
-// provider still serves it, or reads it. It returns nil for a provider that
-// ignores ranges: there is nothing to keep then.
+// provider still serves it, or reads it. A head that came as the start of the
+// whole film is returned unproven, and not kept yet.
 //
 // answered is called when the provider starts to send a head that was not kept.
 func (r *Relay) davyflixWarmHead(ctx context.Context, target *url.URL, contentKey string, answered func(http.Header)) (*davyflixWarmFile, error) {
@@ -762,12 +783,15 @@ func (r *Relay) davyflixWarmHead(ctx context.Context, target *url.URL, contentKe
 			file.header.Set(name, value)
 		}
 	}
-	r.warm.put(contentKey, file, time.Now())
+	if file.unproven = header.Get(headerContentRange) == ""; !file.unproven {
+		r.warm.put(contentKey, file, time.Now())
+	}
 	return file, nil
 }
 
 // davyflixReadPart reads length bytes at start from the provider through the
-// relay's own checks. A provider that ignores the range returns no header.
+// relay's own checks. A provider that ignores the range returns no data, except
+// for the start of the file: that is where the whole file begins as well.
 func (r *Relay) davyflixReadPart(ctx context.Context, target *url.URL, start, length int64) (data []byte, header http.Header, err error) {
 	return r.davyflixReadPartFrom(ctx, target, start, length, nil)
 }
@@ -778,6 +802,9 @@ func (r *Relay) davyflixReadPartFrom(ctx context.Context, target *url.URL, start
 		return nil, nil, fmt.Errorf("provider answered HTTP %d with %d bytes", part.status, part.body.Len())
 	}
 	if part.status == http.StatusOK {
+		if start == 0 {
+			return part.body.Bytes(), part.header, nil
+		}
 		return nil, http.Header{}, nil
 	}
 	if !strings.HasPrefix(part.header.Get(headerContentRange), fmt.Sprintf("bytes %d-", start)) {
@@ -822,7 +849,7 @@ func (w *davyflixPartWriter) Header() http.Header { return w.header }
 func (w *davyflixPartWriter) WriteHeader(status int) {
 	if w.status == 0 {
 		w.status = status
-		if w.answered != nil && status == http.StatusPartialContent {
+		if w.answered != nil && (status == http.StatusPartialContent || status == http.StatusOK) {
 			w.answered(w.header)
 		}
 	}
