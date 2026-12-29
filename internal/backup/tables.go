@@ -46,7 +46,11 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	tablePluginProvisionStatus, "plugin_provision_placement",
 	// Plugin builds for other platforms: a server fetches its own again
 	// from the catalog.
-	"plugin_platform_archives"}
+	"plugin_platform_archives",
+	// Dialogue transcripts, digests, recaps and their translations: derived
+	// from media files, rebuilt on demand.
+	"dialogue_transcripts", "dialogue_digests", "dialogue_recaps", "dialogue_recap_translations",
+	"dialogue_digest_translations"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
