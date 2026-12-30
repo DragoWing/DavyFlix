@@ -698,9 +698,10 @@ pin) is adopted on top of the fork's playback engine. Insights only reads
 schema the fork already carries, so the upstream reads run unchanged:
 
 - `internal/api/handlers/admin_insights*.go` and `admin_history_read.go` are
-  upstream's files. `davyflix_insights_support.go` holds the few helpers they
-  need from upstream's rewritten playback/history layer (play-method folding,
-  the adaptation-reason vocabulary, the resolution scale).
+  the files kipsilabs/vio ported from upstream (since the 2026-12-30 sync, which
+  also dropped our own copy of the helpers they need). Vio adds the Problems and
+  AI reads; it has no Insights page, so the web tabs stay ours and do not list
+  those two.
 - The fork's history writer merges a resumed session into its play's row
   (`playback_history_merge.go`). Insights groups sessions into plays at read
   time as well, so a merged row is still one play.
@@ -717,8 +718,7 @@ schema the fork already carries, so the upstream reads run unchanged:
   rows the fork's writer recorded, merge included.
 
 A later adoption of the Playback History rework should bring upstream's
-`admin_playback_history.go` and drop the duplicated helpers from
-`davyflix_insights_support.go`.
+`admin_playback_history.go`.
 
 ## Wrapped on the fork's history
 
