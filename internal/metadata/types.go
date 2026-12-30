@@ -64,7 +64,13 @@ const (
 	// overwrite a manual edit (including clearing it). Its value (19) is part
 	// of the API contract.
 	FieldLanguage
+
+	// metadataFieldCount follows the last field, so a new one goes above it.
+	metadataFieldCount
 )
+
+// Valid reports whether f names a field.
+func (f MetadataField) Valid() bool { return f >= 0 && f < metadataFieldCount }
 
 // RefreshPriority controls queue ordering.
 type RefreshPriority int
@@ -214,6 +220,8 @@ const (
 	MatchRejectionBelowFloor MatchRejection = "below_floor"
 	// The best candidate's year is more than two years from the parsed year.
 	MatchRejectionYearMismatch MatchRejection = "year_mismatch"
+	// A movie candidate's runtime contradicts the file's duration.
+	MatchRejectionRuntimeMismatch MatchRejection = "runtime_mismatch"
 	// A single candidate that nothing corroborates scored below the
 	// lone-candidate bar.
 	MatchRejectionLoneCandidate MatchRejection = "lone_candidate"
@@ -239,6 +247,7 @@ type MatchHints struct {
 	SeasonNum                 int
 	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
+	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
 	RepresentativeFilePath    string
 	ObservedRootPath          string

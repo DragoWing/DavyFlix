@@ -7,36 +7,37 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // Resolution classes on the Devices tab use the scanner's width+height buckets
-// (insightsResolutionLabel), the scale media_files.resolution is stored on.
+// (scanner.ResolutionLabel), the scale media_files.resolution is stored on.
 // A transcode target is recorded as its exact output height ("1600p" for a
 // full-size encode of a 3840x1600 file, "800p" for that file's 1080p rung), so
 // it is classified with the source's aspect ratio before comparing: bucketing
 // heights alone would call every cinema-scope encode a downscale.
-var insightsResolutionClassRank = map[string]int{
-	transcodeResolution480p: 1, transcodeResolution720p: 2, transcodeResolution1080p: 3,
-	transcodeResolution2160p: 4, insightsResolution4320p: 5,
-}
+//
+//nolint:goconst // resolution vocabulary
+var insightsResolutionClassRank = map[string]int{"480p": 1, "720p": 2, "1080p": 3, "2160p": 4, "4320p": 5}
 
 // insightsSourceResolutionClass classifies a source file from its probed
 // dimensions, falling back to its stored label for files probed before
 // video_tracks carried dimensions.
 func insightsSourceResolutionClass(label string, width, height int) string {
 	if width > 0 && height > 0 {
-		return insightsResolutionLabel(width, height)
+		return scanner.ResolutionLabel(width, height)
 	}
 	switch label = strings.ToLower(strings.TrimSpace(label)); label {
-	case "4k", insightsResolutionUHD:
-		return transcodeResolution2160p
+	//nolint:goconst // resolution aliases
+	case "4k", "uhd":
+		return "2160p"
 	case "8k":
-		return insightsResolution4320p
+		return "4320p"
 	case "sd":
-		return transcodeResolution480p
+		return "480p"
 	}
 	if lines, ok := insightsResolutionLines(label); ok {
-		return insightsResolutionLabel(lines*16/9, lines)
+		return scanner.ResolutionLabel(lines*16/9, lines)
 	}
 	return insightsUnknownKey
 }
@@ -68,7 +69,7 @@ func insightsDeliveredResolutionClass(playMethod, videoDecision, targetVideoCode
 			width = srcWidth * lines / srcHeight
 		}
 		width -= width % 2
-		return insightsResolutionLabel(width, lines)
+		return scanner.ResolutionLabel(width, lines)
 	}
 	if routeFacts && (target == "" || target == "original") {
 		return sourceClass

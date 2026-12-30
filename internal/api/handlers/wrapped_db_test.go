@@ -18,7 +18,7 @@ import (
 
 // A stop can resolve its file on either side of a catalog move. No session
 // has reached the retained log yet when the viewer removes the source.
-func TestWrappedLateStopDB(t *testing.T) { //nolint:funlen // upstream test: one DB fixture covers every recap rule
+func TestWrappedLateStopDB(t *testing.T) { //nolint:funlen // DB contract fixture drives a concurrent catalog move and history stop.
 	ctx, pool, userID := lifecycleTestDB(t)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -125,16 +125,17 @@ func TestWrappedLateStopDB(t *testing.T) { //nolint:funlen // upstream test: one
 	}
 }
 
-func TestWrappedProfileHistoryDB(t *testing.T) { //nolint:funlen,gocyclo // upstream test: one DB fixture covers every recap rule
+func TestWrappedProfileHistoryDB(t *testing.T) { //nolint:funlen,gocyclo // one migrated fixture covers every Wrapped profile visibility rule and invitation path.
 	ctx := t.Context()
-	pool := davyflixInsightsTestPool(t)
+	pool := insightsTestPool(t)
 	_, err := pool.Exec(ctx, `
 		CREATE TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
 		CREATE TABLE user_history_removed_files (LIKE public.user_history_removed_files INCLUDING ALL);
 		CREATE TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL);
+		CREATE TABLE episode_aliases (LIKE public.episode_aliases INCLUDING ALL);
 		CREATE TABLE history_import_runs (LIKE public.history_import_runs INCLUDING ALL);
 		CREATE TABLE item_people (LIKE public.item_people INCLUDING ALL);
-		CREATE TABLE user_profiles (LIKE public.user_profiles INCLUDING ALL);
+		CREATE TABLE people (LIKE public.people INCLUDING ALL);
 		CREATE TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING ALL);
 		INSERT INTO user_profiles (user_id, id, name, created_at) VALUES
 		    (1, 'default', 'Viewer', '2022-01-01Z'), (1, 'other', 'Other', '2022-01-01Z'), (2, 'default', 'Other', '2022-01-01Z');
@@ -342,7 +343,7 @@ func checkWrappedEpisodeLink(t *testing.T, svc *WrappedService) {
 
 // The recording crosses the spring clock change. The two full watches
 // overlap a duplicate stream and a resume, neither of which is a new watch.
-func checkWrappedHighlights(t *testing.T, svc *WrappedService) { //nolint:gocyclo // upstream test: one DB fixture covers every recap rule
+func checkWrappedHighlights(t *testing.T, svc *WrappedService) { //nolint:gocyclo // one fixture covers all highlight facts through the Wrapped query.
 	t.Helper()
 	ctx := t.Context()
 	_, err := svc.Pool.Exec(ctx, `

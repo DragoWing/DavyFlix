@@ -199,7 +199,7 @@ fi
 # library into a nightly "Root unreachable" warning.
 if grep -q 'if IsVirtualRootPath(path)' internal/rootcheck/rootcheck.go \
   && grep -q 'splitVirtualRoots(walkRoots)' internal/scanner/scanner.go \
-  && grep -q 'applyVirtualCatalogCheck(ctx, folder.Paths, probes)' internal/api/handlers/libraries.go \
+  && grep -q 'applyVirtualCatalogCheck(probeCtx, folder.Paths, probes)' internal/api/handlers/libraries.go \
   && grep -q 'SetVirtualCatalogCheck(' cmd/silo/main.go; then
   pass "virtual library roots skip the filesystem probe"
 else

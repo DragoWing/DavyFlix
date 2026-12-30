@@ -530,7 +530,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      and set a system colour on everything inside them. */
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]),
   [role="tab"][aria-selected="true"],
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) {
     forced-color-adjust: none;
     border-color: Highlight;
     background-color: Highlight;
@@ -538,10 +538,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]) *,
   [role="tab"][aria-selected="true"] *,
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) * {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) * {
     border-color: currentColor;
     background-color: transparent;
     color: inherit;
+  }
+
+  /* Color swatches keep their own colour in forced colors so the palette
+     still shows each choice. A CanvasText border frames every swatch on the
+     page, and a thicker Highlight border with an inner Canvas gap marks the
+     selected one without colliding with the outer focus-visible outline. */
+  [data-slot="color-swatch"] {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  [data-slot="color-swatch"][aria-checked="true"] {
+    border: 3px solid Highlight;
+    box-shadow: inset 0 0 0 2px Canvas;
+  }
+  [data-slot="color-swatch"]:disabled {
+    border-color: GrayText;
   }
 }
 
@@ -2036,9 +2053,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     justify-content: center;
     gap: 1.5rem;
     --marquee-pad-x: 1rem;
-    /* The A–Z rail is fixed at the page end, so the header keeps its width
-       free at the end, the same 3.5rem the library grid reserves beside it. */
-    padding: 0.9rem calc(var(--marquee-pad-x) + 3.5rem) 0.9rem var(--marquee-pad-x);
+    padding: 0.9rem var(--marquee-pad-x);
     border-bottom: 1px solid transparent;
     background: color-mix(in srgb, var(--background) 82%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(1.15);
@@ -2086,6 +2101,12 @@ html[data-navigation-direction]::view-transition-new(main-content) {
       --marquee-pad-x: 3rem;
       padding: 1.1rem var(--marquee-pad-x);
     }
+  }
+  /* The two-column A–Z rail (LetterBar) starts high enough to reach the tab
+     strip, so the header keeps the rail's width free at its end, the same
+     3.5rem the library grid reserves beside it. */
+  .library-marquee-header:has(~ * [data-letter-bar-columns="2"]) {
+    padding-inline-end: calc(var(--marquee-pad-x) + 3.5rem);
   }
 
   /* Small-caps tracked eyebrow label used above hero content

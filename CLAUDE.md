@@ -25,9 +25,9 @@ Wel DavyFlix:
 - Standaard afzender of productnaam in mail, uitnodigingen, wachtwoordreset en
   Discord-meldingen (`internal/mail`, `internal/invitations`, `internal/passwordreset`,
   `internal/notifications`).
-- Logo en iconen in `web/public/` (`vio-wordmark-sidebar.png`, `vio-icon-1024.png`,
+- Logo en iconen in `web/public/` (`vio-wordmark-sidebar.png`, `vio-icon-1024.png`, `vio-icon-128.webp`,
   `web-app-icon-*.png`, `maskable-icon-512.png`, `apple-touch-icon.png`, `favicon.ico`)
-  en `internal/mail/assets/silo-wordmark.png`. De bestandsnamen blijven gelijk, zodat
+  en `internal/mail/assets/vio-wordmark.png`. De bestandsnamen blijven gelijk, zodat
   geen code naar nieuwe paden hoeft te wijzen.
 
 Nooit hernoemen:

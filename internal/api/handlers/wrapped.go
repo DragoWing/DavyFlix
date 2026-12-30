@@ -19,6 +19,11 @@ import (
 
 var ErrWrappedUnavailable = errors.New("wrapped unavailable")
 
+const (
+	wrappedMatchAll   = "TRUE"
+	wrappedSlotSeason = "season"
+)
+
 type WrappedService struct {
 	Pool    *pgxpool.Pool
 	Stores  userstore.UserStoreProvider
@@ -234,10 +239,10 @@ func wrappedVisibleSessionsSQL(access catalog.AccessFilter, args *[]any) string 
 // Removal hides past sessions. Marking unwatched leaves them in History.
 // Time includes every positive session. A brief start alone doesn't count
 // a distinct title, but multiple sittings of the same title can qualify it.
-func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) ([]wrappedPick, error) { //nolint:funlen // upstream keeps the whole report in one query; refactor belongs upstream
+func (r *WrappedReport) readViewing(ctx context.Context, tx pgx.Tx, viewer PersonalListViewer, win resolvedInsightsWindow) ([]wrappedPick, error) { //nolint:funlen // Wrapped read keeps one visibility query and projection together
 	args := []any{viewer.UserID, viewer.ProfileID, win.From, win.To, win.TZ, insightsMinPlaySeconds, models.PersonKindActor}
 	visible := wrappedVisibleSessionsSQL(viewer.Access, &args)
-	known, idx := []string{"TRUE"}, len(args)+1
+	known, idx := []string{wrappedMatchAll}, len(args)+1
 	catalog.ApplyEpisodeLibraryAccessFilter("known.content_id", viewer.Access, &known, &args, &idx)
 	// The same query can read a handful of sessions or years of activity.
 	// Plan with the actual profile and library lists, as catalog search does.
@@ -511,11 +516,11 @@ func (s *WrappedService) present(ctx context.Context, access catalog.AccessFilte
 			report.StreakTitle = &title
 		case "premiere":
 			report.PremiereTitle = &title
-		case "season": //nolint:goconst // names a recap pick, not an item type
+		case wrappedSlotSeason:
 			report.SeasonTitle = &title
-		case "movie": //nolint:goconst // names a recap pick, not an item type
+		case itemTypeMovie:
 			report.TopMovies = append(report.TopMovies, title)
-		case "series": //nolint:goconst // names a recap pick, not an item type
+		case itemTypeSeries:
 			report.TopSeries = append(report.TopSeries, title)
 		case "month":
 			report.MonthlyWinners = append(report.MonthlyWinners, title)

@@ -10,6 +10,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 )
 
+const wrappedCacheControl = "no-store"
+
 type WrappedService interface {
 	Available(context.Context, int) (bool, error)
 	Read(context.Context, handlers.PersonalListViewer, int, string) (handlers.WrappedReport, error)
@@ -156,6 +158,8 @@ func registerWrapped(reg *Registry) {
 				!demoRestricted(ctx, reg.deps.DemoSettings),
 		}}, nil
 	})
+	// The report includes import milestones, so it follows the stricter
+	// origin policy of history-imports/runs even when a profile has none.
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, path, "getWrapped", "history", "Read the active profile's year of streaming and recorded milestones."),
 		Class:     ClassProfileScoped, ServiceBacked: true,
@@ -177,7 +181,7 @@ func (reg *Registry) wrappedInvitation(server bool) func(context.Context, *Wrapp
 	return func(ctx context.Context, in *WrappedInvitationInput) (*WrappedInvitationOutput, error) {
 		claims := claimsFrom(ctx)
 		if !claims.IsOwnLoginSession() {
-			return nil, NewProblem(TypePermissionDenied, "This session can't do this. Sign in with the account itself.")
+			return nil, NewProblem(TypePermissionDenied, handlers.SessionNotAllowedDetail)
 		}
 		// ClassActingAdmin verifies a named profile but usually permits an
 		// absent one. The invitation belongs to a specific profile.
@@ -195,7 +199,7 @@ func (reg *Registry) wrappedInvitation(server bool) func(context.Context, *Wrapp
 		if err != nil {
 			return nil, wrappedProblem(err)
 		}
-		return &WrappedInvitationOutput{CacheControl: chatGPTCacheControl, Body: WrappedInvitation{State: state}}, nil
+		return &WrappedInvitationOutput{CacheControl: wrappedCacheControl, Body: WrappedInvitation{State: state}}, nil
 	}
 }
 
@@ -242,5 +246,5 @@ func (reg *Registry) getWrapped(ctx context.Context, in *WrappedInput) (*Wrapped
 	for i, run := range r.Imports {
 		out.Imports[i] = WrappedImport{Source: run.Source, CompletedAt: NewInstant(run.CompletedAt)}
 	}
-	return &WrappedOutput{CacheControl: "no-store", Body: out}, nil
+	return &WrappedOutput{CacheControl: wrappedCacheControl, Body: out}, nil
 }

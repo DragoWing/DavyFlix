@@ -31,9 +31,9 @@ import "strings"
 var liveTables = []string{"policy_documents", "policy_document_versions"}
 
 // loggedTables are the logs and queues whose rows the dump leaves out:
-// large, rebuildable, or disposable. media_intro_fingerprints is left out
+// large, rebuildable, or disposable. Fingerprints and their packing cursor are left out
 // unless backup.include_intro_fingerprints (excludedTableData).
-var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events", tableIntroFingerprints,
+var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events", tableIntroFingerprints, tableMarkerPackingCursor,
 	// Upload sessions: their parts live outside the backup.
 	"backup_uploads", "backup_upload_parts", "backup_upload_attempts",
 	// Leases of task runs in progress, the backup's own among them: a
@@ -50,9 +50,16 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	// Dialogue transcripts, digests, recaps and their translations: derived
 	// from media files, rebuilt on demand.
 	"dialogue_transcripts", "dialogue_digests", "dialogue_recaps", "dialogue_recap_translations",
-	"dialogue_digest_translations"}
+	"dialogue_digest_translations",
+	// Seasons the marker run may skip, by row version: a restore writes every
+	// row again, so they would describe rows that no longer exist.
+	"marker_season_checks",
+}
 
-const tableIntroFingerprints = "media_intro_fingerprints"
+const (
+	tableIntroFingerprints   = "media_intro_fingerprints"
+	tableMarkerPackingCursor = "marker_packing_cursor"
+)
 
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
