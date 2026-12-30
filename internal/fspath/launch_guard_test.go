@@ -42,6 +42,8 @@ var launchesOutsideFspath = map[string]string{
 	"internal/playback/transformations_v3.go:ProbeTransformationRegistryWithToneMapV3Result": "ffmpeg -bsfs and -encoders",
 	"internal/playback/transformations_v3.go:probeAudioRecipeFilterV3":                       "FFmpeg on a lavfi anullsrc input",
 	"internal/playback/transformations_v3.go:probeHEVCRecipeV3":                              "FFmpeg on a lavfi testsrc2 input",
+	"internal/pgstext/reader.go:installedModels":                                             "tesseract --list-langs",
+	"internal/pgstext/reader.go:readBatch":                                                   "tesseract on pictures the server drew itself",
 	"internal/pluginhost/host.go:Start":                                                      "a plugin binary",
 	"internal/plugins/residentplugintest/build.go:BuildBinary":                               "go build of the plugin test fixture",
 	"internal/pluginhost/process_env.go:ManifestOutput":                                      "a plugin binary's manifest command",

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { v2 } from "@/api/v2/request";
 import type { components } from "@/api/v2/schema";
+import { WATCH_COMPANION_CAPABILITY_KEY } from "@/player/companion/useWatchCompanion";
 import { adminKeys } from "../keys";
 
 export type AIProvider = components["schemas"]["AdminAIProvider"];
@@ -58,6 +59,9 @@ function useProviderWrite<TInput, TResult>(
         changesSettings
           ? qc.invalidateQueries({ queryKey: adminKeys.serverSettings() })
           : Promise.resolve(),
+        // Whether recaps can run follows the providers. The library editor's
+        // consent text reads it, so drop the cached answer with the list.
+        qc.resetQueries({ queryKey: WATCH_COMPANION_CAPABILITY_KEY }),
       ]);
     },
   });

@@ -65,7 +65,7 @@ type notifyingSubtitleStore struct {
 
 func (s *notifyingSubtitleStore) StoreSubtitle(ctx context.Context, req subtitles.StoreSubtitleRequest) (*subtitles.DownloadedSubtitle, error) {
 	sub, err := s.recordingSubtitleStore.StoreSubtitle(ctx, req)
-	if err == nil && req.Provider == providerTranslated {
+	if err == nil && req.Provider == subtitles.ProviderTranslated {
 		s.finished <- JobStatusCompleted
 	}
 	return sub, err

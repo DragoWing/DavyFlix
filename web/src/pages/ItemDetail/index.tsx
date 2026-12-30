@@ -291,6 +291,7 @@ export default function ItemDetail() {
       case "movie":
         return (
           <MovieContent
+            key={`${item.content_id}:${libraryId ?? ""}`}
             item={item as ItemDetail & { type: "movie" }}
             libraryId={libraryId}
             showAdvisoryAge={showAdvisoryAge}

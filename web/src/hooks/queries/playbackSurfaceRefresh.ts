@@ -1,5 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { catalogKeys, historyKeys, personKeys, progressKeys, recKeys, sectionKeys } from "./keys";
+import {
+  catalogKeys,
+  historyKeys,
+  isTitlePageRecapKey,
+  personKeys,
+  progressKeys,
+  recKeys,
+  sectionKeys,
+  watchCompanionKeys,
+} from "./keys";
 import { isTerminalItemDetailNotFound } from "./mediaSurfaceRefresh";
 
 /**
@@ -18,5 +27,9 @@ export async function invalidatePlaybackSurfaceQueries(queryClient: QueryClient)
     queryClient.invalidateQueries({ queryKey: personKeys.all }),
     queryClient.invalidateQueries({ queryKey: sectionKeys.homeItemsRoot() }),
     queryClient.invalidateQueries({ queryKey: sectionKeys.libraryRoot() }),
+    queryClient.invalidateQueries({
+      queryKey: watchCompanionKeys.reads(),
+      predicate: (query) => isTitlePageRecapKey(query.queryKey),
+    }),
   ]);
 }

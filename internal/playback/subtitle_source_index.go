@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 )
 
 // indexedWholeSlowRead gives up a whole-track index read when its random
@@ -164,6 +165,10 @@ func indexedLanguageMatches(track *embeddedsub.Track, language string) bool {
 		have = strings.ToLower(strings.TrimSpace(track.Language))
 	}
 	if have == "" {
+		return true
+	}
+	// "ger" and "de", or "dut" and "nl", share no prefix.
+	if mediatrack.LangMatch(have, want) {
 		return true
 	}
 	want, _, _ = strings.Cut(want, "-")

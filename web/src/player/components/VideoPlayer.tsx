@@ -14,8 +14,15 @@ import type {
   BufferingSummary,
 } from "../buffering-quality";
 import { skipTarget } from "../utils/skipTarget";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import type { ParsedCue } from "../utils/parseVTT";
 import { matchSubtitleTrackAcrossVersions, resolveSubtitleAutoSelect } from "../utils/subtitleSort";
 import type HlsType from "hls.js";
@@ -30,6 +37,10 @@ import { MarkerEditPanel } from "./MarkerEditPanel";
 import { NextEpisodeOverlay } from "./NextEpisodeOverlay";
 import { usePlaybackRealtime } from "../hooks/usePlaybackRealtime";
 import { useWatchProgress } from "../hooks/useWatchProgress";
+import { BackChip } from "../companion/BackChip";
+import { useCompanion } from "../companion/useCompanion";
+import { usePlayStarted } from "../companion/usePlayStarted";
+import { canonicalLanguageWireValue } from "@/lib/languageTags";
 import type { PlaybackConnectionStatus } from "../hooks/usePlaybackSession";
 import { SEEK_RETRY_TARGET_UNAVAILABLE_REASON } from "../playback-errors";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
@@ -153,8 +164,10 @@ import type {
   SeriesContext,
   SubtitleMode,
   VideoFitMode,
+  PlayerReturnTarget,
 } from "../types";
 import type { PlayerTrickplay } from "../trickplay";
+import type { WatchPlaybackStartInput } from "@/pages/watchRouteHelpers";
 import type { FailureV3, PlanV3, SubtitleInventoryItemV3 } from "../protocol-v3";
 import {
   mediaDurationSeconds,
@@ -467,6 +480,18 @@ interface VideoPlayerProps {
   credits: PlayerTimeRange | null;
   recap?: PlayerTimeRange | null;
   autoSkipRecap?: boolean;
+  /**
+   * The line a jump was started for. The recap or intro that holds it is not
+   * auto-skipped, once: the viewer asked to hear that line.
+   */
+  lineSeconds?: number;
+  /** The file that line is in: in another version or part it names nothing. */
+  lineFileId?: number;
+  /** The way back from a cited line; the top bar offers it while set. */
+  returnTarget?: PlayerReturnTarget;
+  onDropReturnTarget?: () => void;
+  /** Starts another file in place of this one; the way back and an answer's Play both use it. */
+  onStartPlayback?: (start: WatchPlaybackStartInput) => void;
   preview?: PlayerTimeRange | null;
   markerSegments?: PlayerMarkerSegment[];
   autoPlayNextPreview?: boolean;
@@ -502,6 +527,8 @@ interface VideoPlayerProps {
   onRealtimeConnectionStateChange?: (state: "disconnected" | "connecting" | "connected") => void;
   watchTogetherRoomId?: string | null;
   watchTogetherConnection?: WatchTogetherRoomConnectionResult;
+  /** The movie or episode playing, for Watch Companion; the companion is absent without it. */
+  companionContentId?: string;
 }
 
 const EXIT_PROGRESS_FLUSH_TIMEOUT_MS = 1_000;
@@ -812,6 +839,11 @@ export function VideoPlayer({
   credits,
   recap = null,
   autoSkipRecap = false,
+  lineSeconds,
+  lineFileId,
+  returnTarget,
+  onDropReturnTarget,
+  onStartPlayback,
   preview = null,
   markerSegments,
   autoPlayNextPreview = false,
@@ -849,6 +881,7 @@ export function VideoPlayer({
   onRealtimeConnectionStateChange,
   watchTogetherRoomId,
   watchTogetherConnection,
+  companionContentId,
 }: VideoPlayerProps) {
   const playerConfig = usePlayerConfig();
   const isDetached = displayMode !== "foreground";
@@ -2548,10 +2581,39 @@ export function VideoPlayer({
       watchTogetherSync,
     ],
   );
-
   useEffect(() => {
     performPlayerSeekRef.current = performPlayerSeek;
   }, [performPlayerSeek]);
+
+  // The viewer's last seek. Ask is told of each, since a small one does not show in the playhead.
+  // The room's own commands, which also resynchronize a stalled viewer, are not seeks here.
+  // Ask's Replay also names the line it plays, in seconds of the file then playing.
+  const [viewerSeek, setViewerSeek] = useState<{
+    to: number;
+    line?: number;
+    fileId?: number | null;
+    replay?: boolean;
+  } | null>(null);
+  // Automatic marker skips call handlePlayerSeek directly: only a viewer's own
+  // seek is evidence that Ask's answer is behind them.
+  const handleViewerSeek = useCallback(
+    (seconds: number) => {
+      const accepted = handlePlayerSeek(seconds);
+      if (accepted !== false) setViewerSeek({ to: seconds, fileId: activeFileId });
+      return accepted;
+    },
+    [activeFileId, handlePlayerSeek],
+  );
+  const handleCompanionReplay = useCallback(
+    (seconds: number, line?: number) => {
+      const accepted = handlePlayerSeek(seconds);
+      if (accepted !== false) {
+        setViewerSeek({ to: seconds, line, fileId: activeFileId, replay: true });
+      }
+      return accepted;
+    },
+    [activeFileId, handlePlayerSeek],
+  );
 
   // Every relative skip starts on the canonical media timeline, including
   // remux playback whose HTML media clock starts at a nonzero offset. A seek
@@ -2568,11 +2630,11 @@ export function VideoPlayer({
         elementMediaPosition() ??
         currentTimeRef.current;
       const seconds = direction === "back" ? seekIntervals.back : seekIntervals.forward;
-      handlePlayerSeek(
+      handleViewerSeek(
         skipTarget(now, durationRef.current, direction === "back" ? -seconds : seconds),
       );
     },
-    [elementMediaPosition, handlePlayerSeek, seekIntervals.back, seekIntervals.forward],
+    [elementMediaPosition, handleViewerSeek, seekIntervals.back, seekIntervals.forward],
   );
   const handleSkipRef = useRef(handleSkip);
   useEffect(() => {
@@ -2593,13 +2655,16 @@ export function VideoPlayer({
   // -- Watch progress reporting --
   const [progressSessionEnded, setProgressSessionEnded] = useState(false);
   const markSessionEnded = useCallback(() => setProgressSessionEnded(true), []);
-  const flushWatchProgress = useWatchProgress(
+  const companionPlay = usePlayStarted(sessionId);
+  const { flushProgress: flushWatchProgress, reportCurrentProgress } = useWatchProgress(
     sessionId,
     videoRef,
     timelineOffsetRef,
     handleSessionGone,
     planRevision,
     markSessionEnded,
+    companionPlay.onReportAccepted,
+    companionPlay.onPauseBegan,
   );
 
   const buildExitState = useCallback((): PlaybackExitState => {
@@ -3347,12 +3412,23 @@ export function VideoPlayer({
   }, [cancelNextEpisodeAutoPlay, displayMode]);
 
   // -- Intro/recap skip --
+  // The viewer asked to hear the line a jump was started for, and the line Ask's Replay plays
+  // until their next seek. An intro or recap that holds one is not skipped on its own.
+  const jumpedLine = lineFileId === activeFileId ? lineSeconds : undefined;
+  const replayedLine = viewerSeek?.fileId === activeFileId ? viewerSeek?.line : undefined;
+  const askedLineIn = (region: PlayerTimeRange | null) =>
+    region === null
+      ? undefined
+      : [jumpedLine, replayedLine].find(
+          (line) => line !== undefined && line >= region.start && line < region.end,
+        );
+  const recapHeld = askedLineIn(activeRecap) !== undefined;
   const activeSkipMarker = [activeRecap, activeCredits, activePreview].find(
     (region) => region !== null && currentTime >= region.start && currentTime < region.end,
   );
   const skipMarker = useCallback(() => {
-    if (activeSkipMarker) handlePlayerSeek(activeSkipMarker.end);
-  }, [activeSkipMarker, handlePlayerSeek]);
+    if (activeSkipMarker) handleViewerSeek(activeSkipMarker.end);
+  }, [activeSkipMarker, handleViewerSeek]);
 
   const introPromptCanSeek =
     !roomPlaybackActive ||
@@ -3373,6 +3449,7 @@ export function VideoPlayer({
     mode: introSkipMode ?? "ask",
     intro: activeIntro,
     introKey,
+    holdAutoSkipFor: askedLineIn(activeIntro),
     currentTime,
     playing,
     controlsVisible,
@@ -3384,7 +3461,8 @@ export function VideoPlayer({
       // An unknown mode neither prompts nor skips. The mode above is only the
       // placeholder that keeps the hook's contract total while this is false.
       introSkipMode !== null,
-    onSeek: handlePlayerSeek,
+    onSeek: (seconds) => handleViewerSeek(seconds),
+    onAutoSkip: handlePlayerSeek,
   });
 
   useEffect(() => {
@@ -3407,6 +3485,9 @@ export function VideoPlayer({
       return;
     }
     autoSkippedRecapKeyRef.current = recapKey;
+    // The recap that holds an asked line stays: the key is spent, as a skip
+    // would spend it, so it is not skipped later either.
+    if (recapHeld) return;
     handlePlayerSeek(activeRecap.end);
   }, [
     activeFileId,
@@ -3416,6 +3497,7 @@ export function VideoPlayer({
     handlePlayerSeek,
     isPlayerReady,
     activeRecap,
+    recapHeld,
     roomPlaybackActive,
     sessionId,
     watchTogether.room?.self_can_manage_room,
@@ -7417,7 +7499,7 @@ export function VideoPlayer({
   });
 
   const handlePlayPauseRef = useRef(handlePlayPause);
-  const handlePlayerSeekRef = useRef(handlePlayerSeek);
+  const handleViewerSeekRef = useRef(handleViewerSeek);
   const handleTogglePiPRef = useRef(handleTogglePiP);
   const handleQualitySelectRef = useRef(handleQualitySelect);
 
@@ -7426,8 +7508,8 @@ export function VideoPlayer({
   }, [handlePlayPause]);
 
   useEffect(() => {
-    handlePlayerSeekRef.current = handlePlayerSeek;
-  }, [handlePlayerSeek]);
+    handleViewerSeekRef.current = handleViewerSeek;
+  }, [handleViewerSeek]);
 
   useEffect(() => {
     handleTogglePiPRef.current = handleTogglePiP;
@@ -7760,12 +7842,12 @@ export function VideoPlayer({
         const nextCurrentTime = currentTimeRef.current;
         const nextDuration = durationRef.current;
         const maxTime = nextDuration > 0 ? nextDuration : nextCurrentTime + Math.abs(secondsDelta);
-        handlePlayerSeekRef.current(Math.max(0, Math.min(maxTime, nextCurrentTime + secondsDelta)));
+        handleViewerSeekRef.current(Math.max(0, Math.min(maxTime, nextCurrentTime + secondsDelta)));
       },
       skipBack: skipActions.back,
       skipForward: skipActions.forward,
       seekTo: (seconds: number) => {
-        handlePlayerSeekRef.current(seconds);
+        handleViewerSeekRef.current(seconds);
       },
       togglePictureInPicture: () => handleTogglePiPRef.current(),
       // The minimised bar's audio selector reads this: the same inventory,
@@ -7824,7 +7906,7 @@ export function VideoPlayer({
           if (position === null) {
             throw new Error("missing_seek_position");
           }
-          performPlayerSeek(position);
+          if (performPlayerSeek(position) !== false) setViewerSeek({ to: position });
           return;
         }
         case "set_volume": {
@@ -7977,9 +8059,45 @@ export function VideoPlayer({
     await stopWatchTogetherPlayback(watchTogether.stopPlayback);
   }, [watchTogether]);
 
-  // -- Render --
-
+  // -- Watch Companion --
   const isPostrollVisible = displayMode === "postroll" && !hasEnded;
+  const activeSubtitle = effectiveSubtitleTracks.find(
+    (track) => track.index === activeSubtitleIndex,
+  );
+  const companionVersion = versions.find((version) => version.file_id === activeFileId);
+  const companion = useCompanion({
+    contentId: companionContentId,
+    fileId: activeFileId,
+    currentTime: roomHeldSeek ?? currentTime,
+    subtitleLanguage: canonicalLanguageWireValue(activeSubtitle?.language) ?? undefined,
+    canReplay: !watchTogether.room || watchTogether.room.self_can_manage_room,
+    onReplay: handleCompanionReplay,
+    seek: viewerSeek,
+    enabled: !isDetached,
+    attemptId: playbackAttemptId,
+    playStarted: companionPlay.playStarted,
+    overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
+    paused: !playing,
+    pauseId: companionPlay.pauseId,
+    ended: hasEnded,
+    pauseReceipt: companionPlay.pauseReceipt,
+    splitFilm: (companionVersion?.presentation_part_total ?? 0) > 1,
+    laterPart:
+      (companionVersion?.presentation_part_total ?? 0) > 1 &&
+      (companionVersion?.presentation_part_index ?? 1) > 1,
+    profileId: playerConfig.getProfileId() ?? "",
+    reportCurrentProgress,
+    inRoom: Boolean(watchTogetherRoomId) || watchTogetherRoomActive,
+    roomWaiting: roomSyncWaiting,
+    earlier: onStartPlayback && {
+      place: seriesContext
+        ? { season: seriesContext.currentSeason, episode: seriesContext.currentEpisode }
+        : { part: companionVersion?.presentation_part_index ?? 1 },
+      start: onStartPlayback,
+    },
+  });
+
+  // -- Render --
 
   return (
     <div
@@ -8073,6 +8191,13 @@ export function VideoPlayer({
             </svg>
             Exit
           </button>
+          {returnTarget && onStartPlayback ? (
+            <BackChip
+              target={returnTarget}
+              onStart={onStartPlayback}
+              onDismiss={() => onDropReturnTarget?.()}
+            />
+          ) : null}
           {/* Title + episode info have moved to the bottom HUD in the
               redesigned player — the top-left chrome now carries only the
               minimize and exit affordances. Keep a screen-reader-only label
@@ -8112,7 +8237,7 @@ export function VideoPlayer({
         <WatchTogetherPanel
           room={watchTogether.room}
           connectionState={watchTogether.connectionState}
-          visible={controlsVisible}
+          visible={controlsVisible && !companion.open}
           onCopyInvite={() => void handleCopyWatchTogetherInvite()}
           onToggleGuestControl={(policy) => void handleToggleGuestControl(policy)}
           onEndRoom={() => void handleEndRoom()}
@@ -8649,7 +8774,7 @@ export function VideoPlayer({
           onPlaybackSpeedChange={roomPlaybackActive ? undefined : setPlaybackSpeed}
           onTogglePiP={browserEngineActive ? undefined : handleTogglePiP}
           onPlayPause={handlePlayPause}
-          onSeek={handlePlayerSeek}
+          onSeek={handleViewerSeek}
           onVolumeChange={handleVolumeChange}
           onMutedChange={handleMutedChange}
           videoFit={videoFit}
@@ -8668,8 +8793,12 @@ export function VideoPlayer({
           onNextEpisode={nextEpisode.skipToNext}
           title={hudTitle}
           subtitleLabel={hudSubtitle}
+          companionButton={companion.button}
         />
       )}
+      {companion.panel}
+      {companion.chip}
+      {companion.card}
 
       {/* Playback info overlay */}
       {!isDetached && showPlaybackInfo && (

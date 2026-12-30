@@ -4396,6 +4396,8 @@ func main() {
 			slog.Default(),
 		)
 	}
+	// The index reader needs no kept-track store, so every API server gets one.
+	deps.DialogueIndex = keptsub.NewIndexReader(func() string { return deps.CurrentConfig().Playback.FFmpegPath })
 
 	router := api.NewRouter(deps)
 

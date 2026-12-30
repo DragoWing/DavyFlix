@@ -427,7 +427,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   in `insightsHelpers.ts` onze tabs en de widgetperiodes (90 dagen, jaar, alles).
 - Teksten die alleen onze pagina's gebruiken en die vio niet (meer) heeft, staan in `web/src/davyflix/locales/<taal>.json`;
   `catalogParts` in `web/vite.config.ts` voegt ze samen met `web/src/locales/` (die van vio gaat voor). Mist er na een sync tekst
-  (`scripts/check-web-messages.py`, check 36), haal hem dan uit de vorige `main` en zet hem daar.
+  (`scripts/check-web-messages.py`, check 38), haal hem dan uit de vorige `main` en zet hem daar.
 - `TestDavyFlixInsightsReadsForkHistoryDB` bewaakt dat Insights onze geschiedenis leest.
 
 ## Kijkgeschiedenis: één rij per play (DavyFlix-afwijking)
@@ -499,6 +499,28 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   uit de catalogus is; een sessie wordt nooit samengevoegd in een play die het profiel uit Geschiedenis verwijderde
   (`playback_history_merge.go`). De teksten (`web.wrapped.*`) staan in `web/src/locales/`; `rebrand.ts` maakt er DavyFlix van.
 - `scripts/check-fork-invariants.sh` (check 29) bewaakt dit na een sync.
+
+## Watch Companion (overgenomen van Silo)
+
+- Hulp bij het kijken in de web-UI: "Catch me up" op de titelpagina (in het menu Meer, of als regel onder de knoppen na 3 dagen
+  weg) en de knop Watch Companion in de speler met "Previously on" / "Last season", "So far" bij pauze, de laatste regels
+  ("Just said") en Ask. Admin noemt het Understory. Uitleg: `docs/architecture/watch-companion.md` en `dialogue-transcripts.md`.
+- Standaard uit. Aanzetten: Admin → AI Services → Understory (`understory.enabled`, zonder herstart). Samenvattingen en Ask vragen
+  ook een tekstprovider en de schakelaar in de instellingen van elke bibliotheek; dan gaat ondertiteltekst naar die provider.
+  "Just said" gebruikt geen AI. Vragen en antwoorden worden nooit bewaard, samenvattingen wel (één keer betalen).
+- AIOStreams-streams (`internal/dialogue/davyflix_virtual.go`): de server leest alleen de ondertitelregels uit de stream via de
+  relay, ongeveer 1% van het bestand, want elk byte telt bij de provider. Een virtuele rij herken je aan zijn releasenaam, niet aan
+  grootte, hash of duur (die herschrijft de probe). Zonder probe zijn er geen sporen bekend; dan telt alleen een gedownloade
+  ondertitel, of de beschrijving van de aflevering.
+- Is van een eerdere aflevering geen ondertitel bekend (nooit gecontroleerd, of de rij is weg na een nieuwe zoekopdracht) of leest de
+  stream niet, dan haalt de server een Engelse ondertitel bij de ondertitelproviders, alleen als tekst voor de samenvatting: er komt geen
+  spoor bij en er loopt geen synchronisatie (`internal/dialogue/davyflix_online.go`, `internal/api/handlers/davyflix_dialogue_online.go`).
+  Zonder dit herschreef "Catch me up" alleen de afleveringsbeschrijvingen. De tijden kunnen van een andere release zijn, dus "So far",
+  "Just said" en de spelende aflevering gebruiken hem nooit. Is er echt niets, dan zegt de voettekst dat het om beschrijvingen gaat.
+- Engelse PGS-beeldondertitels leest Tesseract (`tesseract-ocr` in `Dockerfile` en `Dockerfile.dev`).
+- De Android-apps (telefoon en TV) hebben alles behalve Ask, dat er ook bij Silo alleen op de website is; zie "Watch Companion" in
+  CLAUDE.md van DragoWing/DavyFlix-Android. Wijzig je de API, werk dan ook de app bij.
+- `scripts/check-fork-invariants.sh` (check 36) bewaakt dit na een sync.
 
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
 

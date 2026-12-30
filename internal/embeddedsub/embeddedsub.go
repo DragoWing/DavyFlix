@@ -182,7 +182,7 @@ type Track struct {
 	// Cues are a Matroska track's index entries, in file order. An MP4
 	// track's sample table lives unexported in the track.
 	Cues []Cue
-	// FrameCount is the NUMBER_OF_FRAMES statistics tag, or -1; for MP4
+	// FrameCount is the NUMBER_OF_FRAMES tag or -1. For MP4 it is
 	// the sample count.
 	FrameCount int64
 	// FrameCountCopied means FFmpeg carried another writer's count into
