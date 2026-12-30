@@ -16,7 +16,10 @@ import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import SaveFiltersAsSmartCollection from "@/components/catalog/SaveFiltersAsSmartCollection";
 import SearchScopeChips from "@/components/catalog/SearchScopeChips";
 import { useCatalogWindow } from "@/hooks/queries/catalog";
-import { useSetCollectionSortPreference } from "@/hooks/queries/collections";
+import {
+  useClearCollectionSortPreference,
+  useSetCollectionSortPreference,
+} from "@/hooks/queries/collections";
 import { querySortToSelectValue } from "@/lib/collectionSortConfig";
 import { useSearchScopeChips } from "@/hooks/useSearchMediaScope";
 import { useRemoveHistory } from "@/hooks/queries/history";
@@ -291,6 +294,21 @@ function CatalogResults({
       : null;
   const collectionAccess = useCollectionPageAccess(collectionTarget);
   const collectionHeader = useCollectionPageHeader(collectionUnavailable ? null : collectionTarget);
+  const clearCollectionSortPreference = useClearCollectionSortPreference();
+  // The sort leaves the URL first, as a picked one enters it, so a slow request
+  // can't change a page the viewer has since moved on from.
+  const returnToDefaultSort = (collection: CollectionPageTarget) => {
+    if (!state.uses_source_order) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("sort");
+      next.delete("order");
+      setSearchParams(next);
+    }
+    void clearCollectionSortPreference({
+      collection_kind: collection.scope === "server" ? "library" : "user",
+      collection_id: collection.id,
+    });
+  };
   const title = collectionUnavailable
     ? t("web.catalog.page.notFound")
     : (catalogQuery.data?.title ?? state.title ?? defaultCatalogTitle(t, state.source, state.q));
@@ -373,20 +391,23 @@ function CatalogResults({
           </div>
           {isHistorySource ? <WrappedLauncher /> : null}
           {/* The rule sets the count apart, so the column goes when the count does. */}
-          {showResultCount ? (
+          {isHistorySource || showExactResultCount ? (
             <div className="flex flex-col items-start gap-3 sm:items-end">
-              <div className="items-baseline gap-3 sm:flex">
-                <div className="hidden h-8 w-px bg-current opacity-15 sm:block" />
-                <div className="text-end tabular-nums" role="status" aria-live="polite">
-                  <span className="hidden text-3xl font-extralight tracking-tight sm:inline">
-                    {numberText(totalItems)}
-                  </span>
-                  <span className="text-muted-foreground ms-1.5 hidden text-xs font-medium tracking-widest uppercase sm:inline">
-                    {resultNoun}
-                  </span>
-                  <span className="text-muted-foreground text-xs sm:hidden">{resultCount}</span>
+              {isHistorySource ? <WrappedLauncher /> : null}
+              {showExactResultCount ? (
+                <div className="items-baseline gap-3 sm:flex">
+                  <div className="hidden h-8 w-px bg-current opacity-15 sm:block" />
+                  <div className="text-end tabular-nums" role="status" aria-live="polite">
+                    <span className="hidden text-3xl font-extralight tracking-tight sm:inline">
+                      {numberText(totalItems)}
+                    </span>
+                    <span className="text-muted-foreground ms-1.5 hidden text-xs font-medium tracking-widest uppercase sm:inline">
+                      {resultNoun}
+                    </span>
+                    <span className="text-muted-foreground text-xs sm:hidden">{resultCount}</span>
+                  </div>
                 </div>
-              </div>
+              ) : null}
             </div>
           ) : null}
         </header>
@@ -452,6 +473,14 @@ function CatalogResults({
                 setSearchParams(nextSearchParams);
               }
             }}
+            collectionDefaultSort={
+              collectionTarget && collectionHeader.status === "ready"
+                ? {
+                    field: collectionHeader.defaultSortField,
+                    onSelect: () => returnToDefaultSort(collectionTarget),
+                  }
+                : undefined
+            }
             allowLibrarySelection={!isCollectionSource}
             allowPersonalizedFilters={allowPersonalizedOverlayControls}
             allowPersonalizedSorts={

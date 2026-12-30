@@ -213,6 +213,11 @@ function themeBootScript(): Plugin {
 const ADMIN_MESSAGE_PREFIX = "web.admin.";
 const CATALOG_PART = /[\\/]src[\\/]locales[\\/][^\\/]+\.json\?part=(app|admin)$/;
 
+/** DavyFlix: `src/davyflix/locales/<tag>.json`, kept apart because syncs overwrite `src/locales`. */
+function davyflixCatalog(file: string): string {
+  return file.replace(/([\\/])locales([\\/][^\\/]+)$/, "$1davyflix$1locales$2");
+}
+
 /**
  * Serves one part of a generated catalog: `locales/<tag>.json?part=admin` holds
  * the `web.admin.*` messages and `?part=app` the rest, so admin text never
@@ -227,8 +232,10 @@ export function catalogParts(): Plugin {
   const cache = new Map<string, Promise<{ mtimeMs: number; app: string; admin: string }>>();
 
   function splitCatalog(file: string, mtimeMs: number) {
-    return readFile(file, "utf8").then((raw) => {
-      const messages = JSON.parse(raw) as Record<string, unknown>;
+    // DavyFlix: messages our pages use that vio's generated catalog lacks.
+    const ours = readFile(davyflixCatalog(file), "utf8").catch(() => "{}");
+    return Promise.all([ours, readFile(file, "utf8")]).then(([extra, raw]) => {
+      const messages = { ...JSON.parse(extra), ...JSON.parse(raw) } as Record<string, unknown>;
       const app: Record<string, unknown> = {};
       const admin: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(messages)) {
@@ -398,7 +405,13 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: [
         { find: "@", replacement: path.resolve(__dirname, "./src") },
-        { find: "@pdfjs", replacement: path.resolve(__dirname, "./public/vendor/pdfjs") },
+        // Resolve pdf.min.mjs from pdfjs-dist's legacy build so Rollup bundles
+        // it into a precompressed /assets/ chunk without shipping a duplicate
+        // uncompressed copy under public/vendor/pdfjs/.
+        {
+          find: "@pdfjs",
+          replacement: path.resolve(__dirname, "./node_modules/pdfjs-dist/legacy/build"),
+        },
         // Catalog messages arrive precompiled (src/locales), so the ICU parser
         // never runs; its no-parser build keeps it out of the bundle.
         {

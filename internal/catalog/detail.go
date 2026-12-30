@@ -1781,16 +1781,21 @@ func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language s
 
 // LocalizeItemModels applies presentation-language localization to a batch of
 // media items with a single lookup. Items without a localization row are
-// returned unchanged; the result preserves input order and length.
+// returned unchanged; the result preserves input order and length. An episode
+// card showing its series' poster (PosterSeries) gets the series' localized one.
 func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}
 	localized := make([]*models.MediaItem, len(items))
+	lookups := slices.Clone(items)
 	for i, item := range items {
 		localized[i] = cloneMediaItem(item)
+		if item != nil && item.PosterSeries != nil {
+			lookups = append(lookups, item.PosterSeries)
+		}
 	}
-	targets, locs, err := s.loadItemLocalizations(ctx, items, filter)
+	targets, locs, err := s.loadItemLocalizations(ctx, lookups, filter)
 	if err != nil || s.itemLocRepo == nil {
 		return localized, err
 	}
@@ -1800,6 +1805,10 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		}
 		if loc := locs[item.ContentID]; loc != nil {
 			localized[i] = s.localizeItemModelWith(item, targets[item.ContentID], loc)
+		}
+		if series := item.PosterSeries; series != nil {
+			shown := s.localizeItemModelWith(series, targets[series.ContentID], locs[series.ContentID])
+			UseSeriesPoster(localized[i], shown.PosterPath, shown.PosterThumbhash)
 		}
 	}
 	return localized, nil
@@ -2073,13 +2082,28 @@ const (
 	detailTypeEbook     = "ebook"
 )
 
+// ItemVersionsOptions shapes what GetItemVersionsWithOptions answers.
+type ItemVersionsOptions struct {
+	// RefuseType, when set, answers ErrItemNotFound for an item whose stored
+	// type it accepts.
+	RefuseType func(itemType string) bool
+}
+
 // GetItemVersions builds the browse version selector without loading unrelated
 // presentation data. It shares detail authorization and playback metadata, but
 // does not require localization, credits, artwork, or recommendations to succeed.
 func (s *DetailService) GetItemVersions(ctx context.Context, contentID string, filter AccessFilter) ([]FileVersion, error) {
+	return s.GetItemVersionsWithOptions(ctx, contentID, filter, ItemVersionsOptions{})
+}
+
+// GetItemVersionsWithOptions is GetItemVersions shaped by opts.
+func (s *DetailService) GetItemVersionsWithOptions(ctx context.Context, contentID string, filter AccessFilter, opts ItemVersionsOptions) ([]FileVersion, error) {
 	target, err := s.resolveDetailTarget(ctx, contentID, filter)
 	if err != nil {
 		return nil, err
+	}
+	if target.item != nil && opts.RefuseType != nil && opts.RefuseType(target.item.Type) {
+		return nil, ErrItemNotFound
 	}
 	files, audioPreferenceContentID, err := s.itemVersionFiles(ctx, contentID, target, filter)
 	if err != nil {

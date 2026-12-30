@@ -147,8 +147,11 @@ holding the old ETag gets 412 instead of writing the deleted library back.
 
 Account editor and list rows carry `password_login` and `password_change_required`.
 `password_login` is true while the account can sign in with a local password: local
-password sign-in is on for it and it has a password. Linking an external sign-in
-identity turns it off unless the account is break-glass. Setting a password on
+password sign-in is on for it and it has a password. Linking OIDC or LDAP turns it off
+unless the account is break-glass. Clearing `break_glass` also turns it off for a
+[usable provider link](architecture/external-sign-in.md#local-password-policy)
+unless the account must replace a temporary password or the same update sets a
+password. Setting a password on
 update turns local password sign-in back on, so `password_login` is true afterwards;
 this is how an administrator recovers an account whose provider is gone, and
 clients keep the set-password action for accounts where it is false. Only the server
@@ -305,6 +308,11 @@ access on their next request, as for a single account moved between groups.
 A group that a sign-in provider's group mapping uses, as a rule's target or its
 fallback, is not deleted: 409 `conflict` names the plugin. Change the mapping
 first ([Access groups from provider groups](architecture/external-sign-in.md#access-groups-from-provider-groups)).
+A group used by pending, unexpired invitations is not deleted either: 409
+`conflict` gives the count. Revoke them first. Deleting a group also revokes its
+expired invitations in the same transaction, so resending one cannot create an
+account in the default group. Accepted and already revoked invitations do not
+block deletion; they only lose their group reference.
 
 Changing an account's `access_group_id` pins it: a linked sign-in provider's
 group rules leave the account alone until an administrator hands it back with

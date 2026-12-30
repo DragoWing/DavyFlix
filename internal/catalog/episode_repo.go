@@ -1571,10 +1571,13 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	addString(childColumnOriginalTitle, upd.OriginalTitle)
 	addString("overview", upd.Overview)
 	addString(childColumnTagline, upd.Tagline)
-	if upd.LockedFields != nil {
-		setClauses = append(setClauses, fmt.Sprintf("locked_fields = $%d", argIdx))
-		args = append(args, lockableFields(*upd.LockedFields, episodeLockedColumns))
-		argIdx++
+	if upd.changesLocks() {
+		var clause string
+		clause, args = upd.lockedFieldsClause(args, func(fields []int) []int {
+			return lockableFields(fields, episodeLockedColumns)
+		})
+		setClauses = append(setClauses, clause)
+		argIdx = len(args) + 1
 	}
 	addInt("episode_number", upd.EpisodeNumber)
 	addInt("season_number", upd.SeasonNumber)
@@ -1750,8 +1753,9 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		index++
 	}
 	if filters.NamePrefix != "" {
-		conditions = append(conditions, fmt.Sprintf("LOWER(e.title) LIKE $%d ESCAPE '\\'", index))
-		args = append(args, likePrefixPattern(filters.NamePrefix))
+		condition, arg := namePrefixCondition(episodeTitleKey("e.title"), filters.NamePrefix, index)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		index++
 	}
 	if filters.RequireBackdrop {
