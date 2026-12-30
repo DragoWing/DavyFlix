@@ -293,7 +293,11 @@ type Session struct {
 	SegmentDuration    int // HLS segment length in seconds (cadence)
 
 	Position float64
-	IsPaused bool
+	// PositionAt is when Position was last observed or the pause state last
+	// changed. While playing, the player is near Position plus the time since
+	// PositionAt; admin views extrapolate from it between reports.
+	PositionAt time.Time
+	IsPaused   bool
 	// Watch records measured playback and pause time from progress samples.
 	// TimelineDuration is the length in seconds of the timeline Position is
 	// measured on when that is more than the session's file, such as a whole
@@ -553,6 +557,7 @@ type SessionReplacementRollback struct {
 	previousEffectiveMediaFileID int
 	previousStreamState          SessionStreamState
 	previousPosition             float64
+	previousPositionAt           time.Time
 	previousPaused               bool
 	previousPositionSequence     int64
 	restoreProgress              bool
@@ -1091,6 +1096,7 @@ func newSession(
 		StreamLocation:         string(streamlocation.FromContext(ctx)),
 		RoutingNetworkProvider: new(netaccess.PathFromContext(ctx).Provider),
 		Position:               0,
+		PositionAt:             now,
 		IsPaused:               false,
 		ClientName:             clientInfo.Name,
 		ClientVersion:          clientInfo.Version,
@@ -1148,6 +1154,9 @@ func (m *SessionManager) RegisterReconstructed(s *Session) *Session {
 		s.StartedAt = now
 	}
 	s.UpdatedAt = now
+	if s.PositionAt.IsZero() {
+		s.PositionAt = now
+	}
 	s.LastActivityAt = now
 	s.PlanCommittedAt = now
 	m.sessions[s.ID] = s
@@ -1227,6 +1236,9 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 		s.StartedAt = now
 	}
 	s.UpdatedAt = now
+	if s.PositionAt.IsZero() {
+		s.PositionAt = now
+	}
 	s.LastActivityAt = now
 	s.PlanCommittedAt = now
 	m.sessions[s.ID] = s
@@ -1527,6 +1539,7 @@ func (m *SessionManager) updateProgress(sessionID string, position float64, isPa
 	s.ClientCanceled = ClientCancelEvidence{}
 	s.streamRevision++
 	m.touchSessionLocked(s)
+	s.PositionAt = time.Now()
 	return nil
 }
 
@@ -1553,6 +1566,7 @@ func (m *SessionManager) SetPaused(sessionID string, paused bool, acceptedSequen
 		s.positionSequence = latest.Sequence
 		moved = s.Position != latest.Position
 		s.Position = latest.Position
+		s.PositionAt = time.Now()
 		s.Watch.Observe(latest.Position, wasPaused, time.Now())
 	}
 	if s.IsPaused == paused {
@@ -1562,6 +1576,7 @@ func (m *SessionManager) SetPaused(sessionID string, paused bool, acceptedSequen
 		return false, nil
 	}
 	s.IsPaused = paused
+	s.PositionAt = time.Now()
 	s.streamRevision++
 	m.touchSessionLocked(s)
 	return true, nil
@@ -2902,6 +2917,7 @@ func (m *SessionManager) applyReplacementLocked(
 	}
 	if replacement.PositionSeconds != nil {
 		rollback.previousPosition = s.Position
+		rollback.previousPositionAt = s.PositionAt
 		rollback.previousPaused = s.IsPaused
 		rollback.previousPositionSequence = s.positionSequence
 		rollback.restoreProgress = true
@@ -2917,6 +2933,7 @@ func (m *SessionManager) applyReplacementLocked(
 	s.virtualSourceGeneration++
 	if replacement.PositionSeconds != nil {
 		s.Position = *replacement.PositionSeconds
+		s.PositionAt = s.UpdatedAt
 		s.positionSequence = max(s.positionSequence, replacement.PositionSequence)
 		if !replacement.PreservePaused {
 			s.IsPaused = replacement.IsPaused
@@ -2954,6 +2971,7 @@ func (m *SessionManager) RollbackReplacement(sessionID string, rollback SessionR
 	s.virtualSourceGeneration++
 	if rollback.restoreProgress {
 		s.Position = rollback.previousPosition
+		s.PositionAt = rollback.previousPositionAt
 		s.IsPaused = rollback.previousPaused
 		s.positionSequence = rollback.previousPositionSequence
 	}

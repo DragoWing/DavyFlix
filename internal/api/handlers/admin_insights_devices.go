@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 func normalizeHWAccelKey(raw string) string {
@@ -210,7 +212,7 @@ func (t *insightsDevicesSessionTally) addProtocol(bucketStart time.Time, label s
 
 func (t *insightsDevicesSessionTally) addReasons(reasons []string, sessions int64) {
 	for _, reason := range reasons {
-		if norm := normalizeAdaptationReasons([]string{reason}); len(norm) > 0 {
+		if norm := playback.NormalizeAdaptationReasons([]string{reason}); len(norm) > 0 {
 			t.reasons[norm[0]] += sessions
 		}
 	}
