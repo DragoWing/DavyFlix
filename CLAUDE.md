@@ -427,7 +427,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   in `insightsHelpers.ts` onze tabs en de widgetperiodes (90 dagen, jaar, alles).
 - Teksten die alleen onze pagina's gebruiken en die vio niet (meer) heeft, staan in `web/src/davyflix/locales/<taal>.json`;
   `catalogParts` in `web/vite.config.ts` voegt ze samen met `web/src/locales/` (die van vio gaat voor). Mist er na een sync tekst
-  (`scripts/check-web-messages.py`, check 36), haal hem dan uit de vorige `main` en zet hem daar.
+  (`scripts/check-web-messages.py`, check 38), haal hem dan uit de vorige `main` en zet hem daar.
 - `TestDavyFlixInsightsReadsForkHistoryDB` bewaakt dat Insights onze geschiedenis leest.
 
 ## Kijkgeschiedenis: één rij per play (DavyFlix-afwijking)
@@ -518,7 +518,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   Zonder dit herschreef "Catch me up" alleen de afleveringsbeschrijvingen. De tijden kunnen van een andere release zijn, dus "So far",
   "Just said" en de spelende aflevering gebruiken hem nooit. Is er echt niets, dan zegt de voettekst dat het om beschrijvingen gaat.
 - Engelse PGS-beeldondertitels leest Tesseract (`tesseract-ocr` in `Dockerfile` en `Dockerfile.dev`).
-- De Android-apps hebben het nog niet; Silo zelf ook alleen op de website.
+- De Android-apps (telefoon en TV) hebben alles behalve Ask, dat er ook bij Silo alleen op de website is; zie "Watch Companion" in
+  CLAUDE.md van DragoWing/DavyFlix-Android. Wijzig je de API, werk dan ook de app bij.
 - `scripts/check-fork-invariants.sh` (check 36) bewaakt dit na een sync.
 
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
