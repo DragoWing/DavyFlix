@@ -47,22 +47,20 @@ func (r PlaybackEndReason) userInitiated() bool {
 // AdminPlaybackHistoryEntry is the finalized admin-facing record for a
 // playback attempt.
 type AdminPlaybackHistoryEntry struct {
-	SessionID   string
-	UserID      int
-	ProfileID   string
-	ProfileName string
-	MediaItemID string
-	MediaFileID int
-	// StreamedFileID is the version that played when it is not the requested
-	// one; it names the title when the requested version is gone.
-	StreamedFileID  int
-	PlayMethod      string
-	StartedAt       string
-	EndedAt         string
-	WatchedSeconds  float64
-	DurationSeconds *float64
-	Completed       bool
-	ClientIP        string
+	SessionID            string
+	UserID               int
+	ProfileID            string
+	ProfileName          string
+	MediaItemID          string
+	MediaFileID          int
+	EffectiveMediaFileID int
+	PlayMethod           string
+	StartedAt            string
+	EndedAt              string
+	WatchedSeconds       float64
+	DurationSeconds      *float64
+	Completed            bool
+	ClientIP             string
 	// Watch is the session's measured watch time. WatchedSeconds is where the
 	// play ended, not how much of it was watched.
 	Watch playback.WatchTime
@@ -235,7 +233,7 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 		nullableString(entry.AudioDecision),
 		nullableString(string(entry.EndReason)),
 		isShortPlaybackAttempt(entry),
-		entry.StreamedFileID,
+		entry.EffectiveMediaFileID,
 	)
 	queueHistoryFacts(batch, entry)
 	return batch

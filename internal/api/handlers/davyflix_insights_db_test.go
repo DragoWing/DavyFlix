@@ -114,6 +114,9 @@ func TestDavyFlixInsightsReadsForkHistoryDB(t *testing.T) {
 	if _, err := h.ReadAdminInsightsLibrary(ctx, week, false); err != nil {
 		t.Fatalf("library: %v", err)
 	}
+	if _, err := h.ReadAdminInsightsAI(ctx, AdminInsightsAIQuery{Range: InsightsRange7d}); err != nil {
+		t.Fatalf("ai: %v", err)
+	}
 	for _, rng := range []string{InsightsRange30d, "90d", "1y", "all"} {
 		if _, err := h.ReadAdminInsightsActivity(ctx, AdminInsightsWindowQuery{Range: rng, TZ: "UTC"}, false); err != nil {
 			t.Fatalf("activity %s: %v", rng, err)
