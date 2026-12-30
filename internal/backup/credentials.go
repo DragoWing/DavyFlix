@@ -483,6 +483,9 @@ type CarriedCredentials struct {
 	// Limited names the rows carried with a switch turned off (carryLimit),
 	// and why.
 	Limited []string
+	// DialogueOff names the restored libraries whose dialogue processing was
+	// turned off because no live server's AI settings sit beside them.
+	DialogueOff []string
 	// Cleared names the restored connections to outside services whose
 	// credentials were cleared (secretScrubbed): the live server has no
 	// such row.
@@ -503,6 +506,10 @@ func carryCredentials(ctx context.Context, loader DatabaseLoader, dbURL, liveURL
 	}
 	if liveURL == "" {
 		_, _ = fmt.Fprintf(out, "Left out the backup's %s; create new ones after Silo starts.\n", carriedKinds)
+		if len(carriedRows.DialogueOff) > 0 {
+			_, _ = fmt.Fprintf(out, "Turned off dialogue processing on %s: this server keeps its own AI settings; turn it on again where wanted.\n",
+				strings.Join(carriedRows.DialogueOff, ", "))
+		}
 		return carriedRows.pluginProvisionRestricted, nil
 	}
 	if len(carriedRows.Absent) > 0 {
@@ -587,6 +594,8 @@ func (l PGLoader) CarryCredentials(ctx context.Context, dbURL, liveURL string) (
 			if err := keepStricterFlags(ctx, tx, liveState.stricter, &result); err != nil {
 				return err
 			}
+		} else if err := turnOffDialogueProcessing(ctx, tx, &result); err != nil {
+			return err
 		}
 		if err := carriedOwners(ctx, tx, liveState.authority); err != nil {
 			return err
@@ -963,38 +972,6 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 			coalesce(pg_sequence_last_value($1::regclass), 0), (SELECT coalesce(max(%s), 0) FROM %s), 1))`, col, t.name), *seq); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// pauseGroupMappings turns off every sign-in provider's access-group mapping
-// in the restored data, and forgets the group memberships its carried
-// sign-in links recorded. The mappings and their access groups come back as
-// the backup has them, while the providers and links are the live server's:
-// the backup's rules could place people the live provider signs in into
-// groups wider than they have live, and a recorded membership's answer
-// fence could run ahead of the restored answer sequence. An administrator
-// reviews the rules and turns each mapping back on, which re-checks its
-// accounts. Accounts keep the access groups the backup has.
-func pauseGroupMappings(ctx context.Context, tx pgx.Tx, result *CarriedCredentials) error {
-	present, err := tableExists(ctx, tx, "plugin_auth_group_mappings")
-	if err != nil || !present {
-		return err
-	}
-	paused, err := collectStrings(ctx, tx, `UPDATE plugin_auth_group_mappings
-		SET state = 'off', revision = revision + 1, updated_at = NOW()
-		WHERE state <> 'off' RETURNING plugin_installation_id::text`)
-	if err != nil {
-		return err
-	}
-	for _, id := range paused {
-		result.Limited = append(result.Limited, fmt.Sprintf(
-			"access groups from sign-in provider %s turned off: review its group rules and turn them back on", id))
-	}
-	if _, err := tx.Exec(ctx, `UPDATE plugin_auth_identities
-		SET group_membership = NULL, group_membership_source = '', group_membership_seen_at = NULL, group_membership_seq = 0
-		WHERE group_membership IS NOT NULL OR group_membership_seq <> 0`); err != nil {
-		return fmt.Errorf("clearing recorded group memberships: %w", err)
 	}
 	return nil
 }

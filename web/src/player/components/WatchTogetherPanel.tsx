@@ -56,7 +56,7 @@ export function WatchTogetherPanel({
     <div
       aria-hidden={!visible}
       inert={!visible}
-      className={`absolute end-4 top-4 z-50 w-56 rounded-xl border border-white/10 bg-black/80 p-3 text-white shadow-2xl backdrop-blur-xl transition-opacity duration-300 ${
+      className={`hud-party-panel absolute end-4 top-4 z-50 w-56 rounded-xl border border-white/10 bg-black/80 p-3 text-white shadow-2xl backdrop-blur-xl transition-opacity duration-300 ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
     >

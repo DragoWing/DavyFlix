@@ -892,6 +892,9 @@ func TestRetrySafetyMismatchesFire(t *testing.T) {
 // mutation that is not listed here, the same rule guardedWithoutLegacyRow
 // applies to concurrency.
 var mutationWithoutLegacyRow = map[string]string{
+	// Watch Companion (Understory), ported from Silo.
+	"askWatchCompanion":          "v2-only question about the playing title: nothing is stored, so a replay only answers (and counts against the allowance) again.",
+	"requestWatchCompanionRecap": "v2-only recap request: one run holds the recap's claim and its result is stored, so a replay converges on the same recap.",
 	// DavyFlix: per-profile Live TV / IPTV (fork-only, see docs/architecture/live-tv.md).
 	"updateIPTVSource":   "DavyFlix-only IPTV source save (no v1 equivalent): it replaces the profile's one source row, so a replay converges on the same source.",
 	"deleteIPTVSource":   "DavyFlix-only IPTV source removal (no v1 equivalent): deleting an absent source deletes nothing, so a replay converges.",

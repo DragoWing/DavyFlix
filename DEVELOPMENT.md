@@ -19,6 +19,8 @@ pre-submission gate are in [CONTRIBUTING.md](CONTRIBUTING.md).
   VideoToolbox: `brew install ffmpeg-full`. Silo discovers the Apple Silicon
   and Intel keg paths automatically when the FFmpeg Path setting is blank; a
   custom build can be selected explicitly in Admin Settings.
+- Optional: `tesseract` on PATH with its English model. Without it, Watch
+  Companion reads text subtitles only.
 - A C compiler and build toolchain (CGO dependencies)
 - pkg-config and the libvips development headers (image processing through bimg)
 

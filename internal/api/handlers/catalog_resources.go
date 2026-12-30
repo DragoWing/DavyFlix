@@ -12,6 +12,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/dialogue/companion"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -42,6 +43,7 @@ type CatalogResourceHandler struct {
 	// manifest.
 	VirtualReleaseCompleted func(releaseName string, size int64) bool
 	watchlistPromoter       WatchlistItemPromoter
+	companionLines          *companion.Lines // nil while dialogue is off
 }
 
 // WatchlistItemPromoter moves the profile's watchlist entry for a title the

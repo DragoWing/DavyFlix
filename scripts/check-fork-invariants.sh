@@ -523,7 +523,20 @@ else
   reject "virtual next-up episodes must rank by air date (internal/catalog/davyflix_nextup_release.go)"
 fi
 
-# 36. vio's catalogs lack the text of pages only DavyFlix has (Insights); it is
+# 36. Watch Companion reads virtual streams through the relay and identifies
+# them by release. Upstream opens a local path and compares the hash, size and
+# duration the playback probe rewrites, so every AIOStreams title would fail.
+if grep -q 'Virtual:    virtual,' internal/api/router.go \
+  && grep -q 'return virtualIdentity(file)' internal/dialogue/source.go \
+  && [ "$(grep -c 'b.input(ctx, file)' internal/dialogue/build.go)" -eq 2 ] \
+  && grep -q 'playback.IndexedSubtitleTrack(idx, ref)' internal/keptsub/readonly.go \
+  && grep -q 'tesseract-ocr-eng' Dockerfile; then
+  pass "Watch Companion reads virtual streams"
+else
+  reject "Watch Companion must read virtual streams (internal/dialogue/davyflix_virtual.go)"
+fi
+
+# 38. vio's catalogs lack the text of pages only DavyFlix has (Insights); it is
 # kept in web/src/davyflix/locales and joined in vite.config.ts.
 if grep -q 'davyflixCatalog(file)' web/vite.config.ts && python3 scripts/check-web-messages.py; then
   pass "every web message has English text"
