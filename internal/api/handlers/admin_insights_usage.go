@@ -34,14 +34,14 @@ func queryInsightsClientVersions(ctx context.Context, tx pgx.Tx, libraryID int, 
 				COALESCE(MIN(NULLIF(BTRIM(h.client_name), '')), '') AS client_name,
 				COALESCE(MIN(NULLIF(BTRIM(h.device_platform), '')), '') AS device_platform,
 				BTRIM(h.client_version) AS client_version,
-				BTRIM(COALESCE(h.client_build, '')) AS client_build,
+				-- DavyFlix: no migration gives admin_playback_history a client_build yet.
+				'' AS client_build,
 				BOOL_OR(COALESCE(h.compat_origin, FALSE)) AS compat,
 				COUNT(*)::bigint AS sessions,
 				MAX(h.ended_at) AS last_seen_at
 			FROM admin_playback_history h %[2]s
 			WHERE %[3]s AND NULLIF(BTRIM(COALESCE(h.client_version, '')), '') IS NOT NULL
-			GROUP BY 1, LOWER(COALESCE(NULLIF(BTRIM(h.device_platform), ''), '')), BTRIM(h.client_version),
-				BTRIM(COALESCE(h.client_build, ''))
+			GROUP BY 1, LOWER(COALESCE(NULLIF(BTRIM(h.device_platform), ''), '')), BTRIM(h.client_version)
 		) v
 		ORDER BY 6 DESC, 7 DESC, 1, 2, 3, 4
 		LIMIT $%[4]d

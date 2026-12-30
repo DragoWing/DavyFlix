@@ -1315,6 +1315,14 @@ func (h *PluginHandler) ListUserPluginSettings(ctx context.Context) ([]PluginUse
 		// the current cache dir; the recorded install path can name an older
 		// cache dir (/tmp/silo-plugins) that no longer exists.
 		manifest, err := h.loadInstallationManifest(ctx, installation)
+		if errors.Is(err, plugins.ErrArchiveNotFound) && h.service != nil {
+			// No stored archive; the files can still be in the current cache dir.
+			if path, pathErr := h.service.ResolvedInstallPath(installation); pathErr == nil {
+				if onDisk, diskErr := plugins.LoadManifestFile(plugins.InstalledManifestPath(path)); diskErr == nil {
+					manifest, err = onDisk, nil
+				}
+			}
+		}
 		if errors.Is(err, plugins.ErrArchiveNotFound) {
 			err = fmt.Errorf("%w: %w", os.ErrNotExist, err)
 		}

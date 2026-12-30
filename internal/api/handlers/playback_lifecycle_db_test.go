@@ -121,7 +121,9 @@ func TestPlaybackLifecycleTransitionsDB(t *testing.T) {
 				WHERE id IN ($2, $3)`, from, requested, effective)
 			id := uuid.NewString()
 			if _, _, err := store.StartLifecycle(ctx, LifecycleStart{SessionID: id, Frontend: LifecycleFrontendNative,
-				UserID: account, ProfileID: "p-1", MediaFileID: effective, RequestedMediaFileID: requested, StartedAt: started}); err != nil {
+				UserID: account, ProfileID: "p-1", MediaFileID: effective, RequestedMediaFileID: requested, StartedAt: started,
+				// DavyFlix: watched long enough to be recorded (playback_history_merge.go).
+				LiveRow: json.RawMessage(`{"position_seconds":1200,"started_at":"` + started.Format(time.RFC3339Nano) + `"}`)}); err != nil {
 				t.Fatal(err)
 			}
 			// The requested file can disappear on either side of the sweep's
@@ -257,8 +259,12 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].SessionID != synced {
-		t.Errorf("rows = %+v, want only the paused session", rows)
+	got = map[string]AdminPlaybackSessionView{}
+	for _, row := range rows {
+		got[row.SessionID] = row
+	}
+	if _, ok := got[unheld]; ok || len(got) != 4 {
+		t.Errorf("rows = %+v, want the four synced sessions without the left one", rows)
 	}
 }
 

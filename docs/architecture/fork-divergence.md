@@ -702,6 +702,11 @@ schema the fork already carries, so the upstream reads run unchanged:
   also dropped our own copy of the helpers they need). Vio adds the Problems and
   AI reads; it has no Insights page, so the web tabs stay ours and do not list
   those two.
+- Vio's port reads things none of its migrations create: `client_build` on the
+  history table (removed from the client versions read in
+  `admin_insights_usage.go`, or Devices fails) and the Problems read's
+  `playback_plan_outcomes` and `playback_start_refusals`. That read is left as
+  vio has it and fails; nothing in our clients calls it.
 - The fork's history writer merges a resumed session into its play's row
   (`playback_history_merge.go`). Insights groups sessions into plays at read
   time as well, so a merged row is still one play.
