@@ -8621,7 +8621,7 @@
             "type": "string"
           },
           "decision_reason": {
-            "description": "Why the server chose that delivery",
+            "description": "Why the server chose that delivery, or without one why it did not start the title",
             "type": "string"
           },
           "delivery": {

@@ -18550,7 +18550,7 @@ export interface components {
       /** @example DavyFlix Android TV */
       client?: string;
       content_id: string;
-      /** @description Why the server chose that delivery */
+      /** @description Why the server chose that delivery, or without one why it did not start the title */
       decision_reason?: string;
       /**
        * @description How the stream is sent: as it is, repackaged or transcoded

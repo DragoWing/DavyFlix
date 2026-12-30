@@ -27,7 +27,7 @@ type AdminDavyFlixStart struct {
 	LinkMS     int64   `json:"link_ms" doc:"Resolving the chosen stream"`
 	ProbeMS    int64   `json:"probe_ms" doc:"Reading the stream's tracks"`
 	Delivery   string  `json:"delivery,omitempty" example:"original_http" doc:"How the stream is sent: as it is, repackaged or transcoded"`
-	Reason     string  `json:"decision_reason,omitempty" doc:"Why the server chose that delivery"`
+	Reason     string  `json:"decision_reason,omitempty" doc:"Why the server chose that delivery, or without one why it did not start the title"`
 
 	Video string `json:"video,omitempty" example:"hevc, hdr10" doc:"The codec and dynamic range of the played version"`
 
