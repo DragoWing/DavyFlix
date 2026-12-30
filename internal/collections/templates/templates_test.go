@@ -77,18 +77,28 @@ func assetNames(dir string) ([]string, error) {
 	}
 	var names []string
 	for path := range strings.Lines(string(tracked)) {
-		names = append(names, strings.TrimPrefix(strings.TrimSpace(path), filepath.ToSlash(dir)+"/"))
+		name := strings.TrimPrefix(strings.TrimSpace(path), filepath.ToSlash(dir)+"/")
+		if sub, _, nested := strings.Cut(name, "/"); nested {
+			name = sub + "/"
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
 	}
 	return names, nil
 }
 
 func TestBuiltinTemplatePosterAssetsExist(t *testing.T) {
 	assetRoot := filepath.Join("..", "..", "..", "web", "public", "images", "collection-templates")
+	thumbRoot := filepath.Join(assetRoot, "thumbs")
 
 	for _, tmpl := range List() {
 		t.Run(tmpl.ID, func(t *testing.T) {
 			if err := assetInRepository(filepath.Join(assetRoot, tmpl.ID+".jpg")); err != nil {
 				t.Fatalf("final poster asset missing: %v", err)
+			}
+			if err := assetInRepository(filepath.Join(thumbRoot, tmpl.ID+".webp")); err != nil {
+				t.Fatalf("gallery thumbnail asset missing: %v", err)
 			}
 		})
 	}
@@ -149,9 +159,11 @@ func TestBuiltinTemplateAssetsHaveTemplates(t *testing.T) {
 		path         string
 		ext          string
 		allowRetired bool
+		allowedDir   string
 	}{
-		{filepath.Join(webRoot, "public", "images", "collection-templates"), ".jpg", true},
-		{filepath.Join(webRoot, "assets-source", "collection-templates", "raw"), ".png", false},
+		{filepath.Join(webRoot, "public", "images", "collection-templates"), ".jpg", true, "thumbs"},
+		{filepath.Join(webRoot, "public", "images", "collection-templates", "thumbs"), ".webp", false, ""},
+		{filepath.Join(webRoot, "assets-source", "collection-templates", "raw"), ".png", false, ""},
 	}
 	for _, dir := range dirs {
 		names, err := assetNames(dir.path)
@@ -161,6 +173,9 @@ func TestBuiltinTemplateAssetsHaveTemplates(t *testing.T) {
 		found := make(map[string]bool)
 		for _, name := range names {
 			if strings.HasPrefix(name, ".") || ignoredAssetDirEntries[name] {
+				continue
+			}
+			if dir.allowedDir != "" && name == dir.allowedDir+"/" {
 				continue
 			}
 			id, ok := strings.CutSuffix(name, dir.ext)

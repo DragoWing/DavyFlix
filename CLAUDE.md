@@ -25,9 +25,9 @@ Wel DavyFlix:
 - Standaard afzender of productnaam in mail, uitnodigingen, wachtwoordreset en
   Discord-meldingen (`internal/mail`, `internal/invitations`, `internal/passwordreset`,
   `internal/notifications`).
-- Logo en iconen in `web/public/` (`vio-wordmark-sidebar.png`, `vio-icon-1024.png`,
+- Logo en iconen in `web/public/` (`vio-wordmark-sidebar.png`, `vio-icon-1024.png`, `vio-icon-128.webp`,
   `web-app-icon-*.png`, `maskable-icon-512.png`, `apple-touch-icon.png`, `favicon.ico`)
-  en `internal/mail/assets/silo-wordmark.png`. De bestandsnamen blijven gelijk, zodat
+  en `internal/mail/assets/vio-wordmark.png`. De bestandsnamen blijven gelijk, zodat
   geen code naar nieuwe paden hoeft te wijzen.
 
 Nooit hernoemen:
@@ -422,9 +422,12 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   `admin_playback_history` (met samengevoegde plays). Activity is de eerste tab; `/admin/activity`
   verwijst daarheen. Zie "Admin Insights on the fork's history" in
   `docs/architecture/fork-divergence.md`.
-- Upstream-bestanden: `internal/api/handlers/admin_insights*.go`, `internal/apiv2/admin_insights*.go`,
-  `web/src/pages/admin-insights/`, `web/src/components/admin/insights/`. Wat ze uit upstreams
-  playback-laag nodig hebben staat in `internal/api/handlers/davyflix_insights_support.go`.
+- Serverbestanden (`internal/api/handlers/admin_insights*.go`, `internal/apiv2/admin_insights*.go`): vio's versie wint bij een
+  sync. De pagina (`web/src/pages/admin-insights/`, `web/src/components/admin/insights/`) heeft vio niet en blijft van ons; houd
+  in `insightsHelpers.ts` onze tabs en de widgetperiodes (90 dagen, jaar, alles).
+- Teksten die alleen onze pagina's gebruiken en die vio niet (meer) heeft, staan in `web/src/davyflix/locales/<taal>.json`;
+  `catalogParts` in `web/vite.config.ts` voegt ze samen met `web/src/locales/` (die van vio gaat voor). Mist er na een sync tekst
+  (`scripts/check-web-messages.py`, check 36), haal hem dan uit de vorige `main` en zet hem daar.
 - `TestDavyFlixInsightsReadsForkHistoryDB` bewaakt dat Insights onze geschiedenis leest.
 
 ## Kijkgeschiedenis: één rij per play (DavyFlix-afwijking)

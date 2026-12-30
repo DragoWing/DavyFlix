@@ -45,6 +45,7 @@ func davyflixWithoutProgress(sessions []SessionSync) []SessionSync {
 	for i, session := range sessions {
 		session.PositionSeconds = 0
 		session.UpdatedAt = time.Time{}
+		session.PositionUpdatedAt = time.Time{}
 		out[i] = session
 	}
 	return out

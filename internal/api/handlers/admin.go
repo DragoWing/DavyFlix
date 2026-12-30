@@ -178,8 +178,8 @@ type AdminHandler struct {
 	TopActivitySource            AdminTopActivitySource
 	TimeseriesSource             AdminTimeseriesSource
 	DownloadsStatsSource         AdminDownloadsStatsSource
-	InsightsSource               AdminInsightsSource // DavyFlix: Insights (ported from upstream #5269/#5279)
-	RedisClient                  *redis.Client       // health reporting only; nil means this deployment runs without Redis
+	InsightsSource               AdminInsightsSource
+	RedisClient                  *redis.Client // health reporting only; nil means this deployment runs without Redis
 	Config                       *config.Config
 	ArtworkBackend               string // resolved artwork backend for the settings status; empty when unopened
 	EventBus                     cache.EventBus
@@ -1758,6 +1758,9 @@ type UpdateItemMetadataRequest struct {
 	SeasonNumber     *int      `json:"season_number"`
 	EpisodeNumber    *int      `json:"episode_number"`
 	LockedFields     *[]int    `json:"locked_fields"`
+	// LockFields and UnlockFields add and remove single locks; only v2 sets them.
+	LockFields   []int `json:"-"`
+	UnlockFields []int `json:"-"`
 }
 
 // HandleUpdateItemMetadata handles PATCH /admin/items/{id}/metadata.

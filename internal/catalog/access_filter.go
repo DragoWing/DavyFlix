@@ -338,15 +338,22 @@ func InSomeLibraryWhere(contentIDExpr string) string {
 	return "EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = " + contentIDExpr + ")"
 }
 
-// ApplyListedLibraryAccessFilter is appendLibraryAccessConditions for
+// appendListedLibraryAccessConditions is appendLibraryAccessConditions for
 // listings such as search: with no library restriction it still applies
-// InSomeLibraryWhere. Reads by ID keep using appendLibraryAccessConditions.
-func ApplyListedLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+// InSomeLibraryWhere. Detail reads use appendDetailLibraryAccess.
+func appendListedLibraryAccessConditions(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
 	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
 		*conditions = append(*conditions, InSomeLibraryWhere(keyColumn))
 		return
 	}
 	appendLibraryAccessConditions(keyColumn, filter, conditions, args, argIdx)
+}
+
+// ApplyListedLibraryAccessFilter is appendListedLibraryAccessConditions for
+// listings such as search: with no library restriction it still applies
+// InSomeLibraryWhere. Detail reads use appendDetailLibraryAccess.
+func ApplyListedLibraryAccessFilter(keyColumn string, filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	appendListedLibraryAccessConditions(keyColumn, filter, conditions, args, argIdx)
 }
 
 // ApplyLibraryAccessFilter appends the canonical item-level library allow/deny
