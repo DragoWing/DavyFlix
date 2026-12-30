@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -30,13 +32,13 @@ func (t *virtualResolveTrace) davyflixTraceStart(ctx context.Context, file *mode
 
 // davyflixRecordStart stores a finished start and names its title afterwards,
 // so the lookup costs the viewer nothing.
-func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, decision playback.DecisionResponseV3, timings *playbackStartTimingsV3) {
+func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, decision playback.DecisionResponseV3, refused error, timings *playbackStartTimingsV3, live bool) {
 	start, ok := trace.Finish()
 	if !ok || attemptID == "" {
 		return
 	}
 	start.AttemptID, start.SessionID = attemptID, decision.SessionID
-	start.At = time.Now()
+	start.At, start.Live = time.Now(), live
 	start.Server = time.Since(timings.started)
 	start.Steps = append(davyflixStartSteps(timings.attrs), trace.Checks()...)
 	start.Client = strings.TrimSpace(r.Header.Get("X-Silo-Client"))
@@ -56,6 +58,8 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 		start.FileID = fileID
 		start.Delivery, start.Reason = string(plan.Delivery), plan.DecisionReason
 		start.Video = davyflixVideoFacts(plan.Source)
+	} else {
+		start.Reason = davyflixRefusal(decision.Terminal, refused)
 	}
 	if names.items == nil {
 		davyflixstarts.Default.Add(start)
@@ -72,6 +76,20 @@ func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixst
 		}
 		davyflixstarts.Default.Add(start)
 	}()
+}
+
+// davyflixRefusal says why a start got no plan.
+func davyflixRefusal(terminal *playback.TerminalV3, err error) string {
+	if terminal != nil {
+		return strings.TrimSuffix(terminal.Reason+": "+cmp.Or(terminal.Detail, terminal.Message), ": ")
+	}
+	if refused, ok := errors.AsType[*PlaybackOperationError](err); ok {
+		return fmt.Sprintf("%s (%d): %s", refused.Code, refused.Status, refused.Message)
+	}
+	if err != nil {
+		return "internal error" // its text may hold a provider URL
+	}
+	return ""
 }
 
 // davyflixVideoFacts describes a source's picture in a few words.

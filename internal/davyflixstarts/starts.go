@@ -58,6 +58,8 @@ type Start struct {
 	// Requests are the first times the player asked for the film itself. They
 	// show whether the time after Server went to the provider or to the player.
 	Requests []Request
+	// Live marks a title that is on a DavyFlix Live channel.
+	Live bool
 	// Prepared marks a start that needed no listing and no probe.
 	Prepared bool
 	// FileID is the version that was played.

@@ -53,7 +53,12 @@ const STEPS: Record<string, string> = {
 };
 
 function delivery(start: Start): string {
-  const name = DELIVERIES[start.delivery ?? ""] ?? start.delivery;
+  if (!start.delivery) {
+    return start.decision_reason
+      ? `Niet gestart: ${start.decision_reason.replaceAll("_", " ")}`
+      : "";
+  }
+  const name = DELIVERIES[start.delivery] ?? start.delivery;
   return [name, start.video, start.decision_reason?.replaceAll("_", " ")]
     .filter(Boolean)
     .join(", ");
@@ -211,7 +216,9 @@ export function StartTimesCard() {
                           .join(" · ")}
                       </div>
                       <div className="text-muted-foreground text-xs">
-                        {[start.client, dutchAgo(start.started_at)].filter(Boolean).join(" · ")}
+                        {[start.live && "Live", start.client, dutchAgo(start.started_at)]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                       <div className="text-xs">{delivery(start)}</div>
                       {start.version_search ? (

@@ -521,7 +521,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   Zonder dit herschreef "Catch me up" alleen de afleveringsbeschrijvingen. De tijden kunnen van een andere release zijn, dus "So far",
   "Just said" en de spelende aflevering gebruiken hem nooit. Is er echt niets, dan zegt de voettekst dat het om beschrijvingen gaat.
 - Engelse PGS-beeldondertitels leest Tesseract (`tesseract-ocr` in `Dockerfile` en `Dockerfile.dev`).
-- De Android-apps hebben het nog niet; Silo zelf ook alleen op de website.
+- De Android-apps (telefoon en TV) hebben alles behalve Ask, dat er ook bij Silo alleen op de website is; zie "Watch Companion" in
+  CLAUDE.md van DragoWing/DavyFlix-Android. Wijzig je de API, werk dan ook de app bij.
 - `scripts/check-fork-invariants.sh` (check 36) bewaakt dit na een sync.
 
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
@@ -536,6 +537,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/api/handlers/davyflix_live_progress.go`) synchroniseren direct.
 - Clients sturen voortgang elke 3 s en direct bij play/pauze/seek: web `useWatchProgress.ts`, Android en TV in
   DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
+- Een titel op een DavyFlix Live-zender krijgt het label Live (`davyflix_live` op `/admin/sessions`, `LiveChannelPill`), ook in
+  "Starttijd per titel". Die lijst toont bij een geweigerde start ook de reden ("Niet gestart: ...").
 - Meldt een speler zich een minuut of langer niet, dan toont zijn kaart "Al N min geen signaal" (`SilentPlayerNote`). Een speler
   meldt zich ook tijdens pauze elke paar seconden, dus Paused zonder die melding is een echte pauze.
 - Na een herstart van de server blijft een sessie 5 minuten open, zodat een kijker verder kan. Het overzicht toont zo'n
