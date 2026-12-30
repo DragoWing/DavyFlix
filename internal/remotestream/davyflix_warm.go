@@ -44,7 +44,7 @@ const (
 	davyflixWarmTTL = 25 * time.Minute
 	// davyflixWarmReuse: a second preparation within this time keeps the bytes
 	// and only checks the link.
-	davyflixWarmReuse = 10 * time.Minute
+	davyflixWarmReuse = 20 * time.Minute
 	// davyflixWarmPiece matches the first read of the Android player
 	// (ParallelRange.CHUNK), which then needs no upstream request at all.
 	davyflixWarmPiece = 4 << 20
@@ -65,7 +65,10 @@ const (
 	// davyflixWarmMinServe: fewer warm bytes than this are not worth splitting
 	// a request for.
 	davyflixWarmMinServe = 64 << 10
-	davyflixWarmTotalMax = 96 << 20
+	// davyflixWarmTotalMax holds about twenty titles with a place to resume. A
+	// viewer who browses on a TV for a few minutes passes more than the seven that
+	// 96 MB held, and the title they then opened had been pushed out.
+	davyflixWarmTotalMax = 256 << 20
 	// davyflixWarmHeadWait bounds how long a check waits for the head, which
 	// includes the debrid service making the link. Checking beside it is no
 	// faster: that needs the same link, and then several reads of its own.
@@ -101,6 +104,14 @@ type davyflixWarmFile struct {
 	served time.Time
 	// unproven: no range of this file was served yet, so it is not kept.
 	unproven bool
+}
+
+// lastUse is when the file was read, or last checked for a viewer.
+func (f *davyflixWarmFile) lastUse() time.Time {
+	if f.served.After(f.at) {
+		return f.served
+	}
+	return f.at
 }
 
 func (f *davyflixWarmFile) size() (n int) {
@@ -258,7 +269,7 @@ func (c *davyflixWarmCache) put(key string, file *davyflixWarmFile, now time.Tim
 	for total > davyflixWarmTotalMax && len(c.files) > 1 {
 		oldest := ""
 		for existing, f := range c.files {
-			if existing != key && (oldest == "" || f.at.Before(c.files[oldest].at)) {
+			if existing != key && (oldest == "" || f.lastUse().Before(c.files[oldest].lastUse())) {
 				oldest = existing
 			}
 		}
