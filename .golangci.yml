@@ -394,6 +394,11 @@ linters:
         text: internal/auth/passwordhash, which bounds
         linters:
           - forbidigo
+      # DavyFlix: upstream excuses "dialogue" per line; the ignore-rules above
+      # already allow it, so those directives have nothing left to excuse.
+      - text: is unused for linter "misspell"
+        linters:
+          - nolintlint
       # Allow repeated strings in test files
       - path: _test\.go
         linters:
