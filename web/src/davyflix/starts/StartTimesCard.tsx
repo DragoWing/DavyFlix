@@ -216,7 +216,9 @@ export function StartTimesCard() {
                           .join(" · ")}
                       </div>
                       <div className="text-muted-foreground text-xs">
-                        {[start.client, dutchAgo(start.started_at)].filter(Boolean).join(" · ")}
+                        {[start.live && "Live", start.client, dutchAgo(start.started_at)]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                       <div className="text-xs">{delivery(start)}</div>
                       {start.version_search ? (

@@ -18,6 +18,7 @@ type AdminDavyFlixStart struct {
 	Client     string  `json:"client,omitempty" example:"DavyFlix Android TV"`
 	ContentID  string  `json:"content_id"`
 	Title      string  `json:"title,omitempty" example:"American Horror Story S01E03"`
+	Live       bool    `json:"live,omitempty" doc:"The title is on a DavyFlix Live channel"`
 	Version    string  `json:"version,omitempty" doc:"The release that was played"`
 	Resolution string  `json:"resolution,omitempty" example:"1080p"`
 	SizeBytes  int64   `json:"size_bytes,omitempty"`
@@ -107,7 +108,7 @@ func (reg *Registry) listAdminDavyFlixStarts(_ context.Context, _ *struct{}) (*A
 	for _, s := range starts {
 		item := AdminDavyFlixStart{
 			AttemptID: s.AttemptID, StartedAt: NewInstant(s.At), UserID: IDFromInt(int64(s.UserID)),
-			Client: s.Client, ContentID: s.ContentID, Title: s.Title, Prepared: s.Prepared,
+			Client: s.Client, ContentID: s.ContentID, Title: s.Title, Live: s.Live, Prepared: s.Prepared,
 			Version: s.Version, Resolution: s.Resolution, SizeBytes: s.Size,
 			ServerMS: s.Server.Milliseconds(), ListingMS: s.Listing.Milliseconds(),
 			LinkMS: s.Link.Milliseconds(), ProbeMS: s.Probe.Milliseconds(),

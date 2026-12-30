@@ -12,6 +12,8 @@ const en = {
   now: "Now",
   silent: "No signal for {minutes} min",
   silentHint: "The player stopped reporting. The device is off or lost its connection.",
+  live: "Live",
+  liveHint: "This is on a Live channel. The viewer did not pick this title.",
 };
 
 const nl: typeof en = {
@@ -20,6 +22,8 @@ const nl: typeof en = {
   now: "Nu bezig",
   silent: "Al {minutes} min geen signaal",
   silentHint: "De speler meldt zich niet meer. Het apparaat is uit of de verbinding is weg.",
+  live: "Live",
+  liveHint: "Dit is op een Live-zender. De kijker koos deze titel niet zelf.",
 };
 
 export function useHistoryText() {

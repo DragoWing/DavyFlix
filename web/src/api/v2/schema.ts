@@ -18674,6 +18674,8 @@ export interface components {
        * @description Asking the provider for streams
        */
       listing_ms: number;
+      /** @description The title is on a DavyFlix Live channel */
+      live?: boolean;
       /** @description What was done for this title before the viewer pressed Play, oldest first; empty when nothing was */
       preparation: components["schemas"]["AdminDavyFlixPrepareStep"][];
       /** @description The server had listed and probed the stream before the viewer pressed Play */
@@ -23828,6 +23830,8 @@ export interface components {
       client_user_agent?: string;
       client_version?: string;
       content_id?: string;
+      /** @description The title plays on a DavyFlix Live channel; the viewer did not pick it */
+      davyflix_live?: boolean;
       /** @description Device the client declared in X-Silo-Device-Id when playback started, the profile device registry's identity; a Jellyfin play carries the DeviceId of its MediaBrowser authorization. Absent when none was declared. */
       device_id?: string;
       /** @description Platform the client declared in X-Silo-Device-Platform when playback started; never derived from the user agent. Absent when none was declared, and always for a Jellyfin play. */

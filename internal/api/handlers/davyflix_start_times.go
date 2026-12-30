@@ -32,13 +32,13 @@ func (t *virtualResolveTrace) davyflixTraceStart(ctx context.Context, file *mode
 
 // davyflixRecordStart stores a finished start and names its title afterwards,
 // so the lookup costs the viewer nothing.
-func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, decision playback.DecisionResponseV3, refused error, timings *playbackStartTimingsV3) {
+func (h *PlaybackHandler) davyflixRecordStart(r *http.Request, trace *davyflixstarts.Trace, attemptID string, decision playback.DecisionResponseV3, refused error, timings *playbackStartTimingsV3, live bool) {
 	start, ok := trace.Finish()
 	if !ok || attemptID == "" {
 		return
 	}
 	start.AttemptID, start.SessionID = attemptID, decision.SessionID
-	start.At = time.Now()
+	start.At, start.Live = time.Now(), live
 	start.Server = time.Since(timings.started)
 	start.Steps = append(davyflixStartSteps(timings.attrs), trace.Checks()...)
 	start.Client = strings.TrimSpace(r.Header.Get("X-Silo-Client"))

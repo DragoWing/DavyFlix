@@ -88,6 +88,7 @@ type AdminPlaybackSession struct {
 	RoutingEgress            string   `json:"routing_egress,omitempty"`
 	RoutingEgressNodeID      *ID      `json:"routing_egress_node_id,omitempty"`
 	RoutingEgressNodeName    string   `json:"routing_egress_node_name,omitempty"`
+	DavyFlixLive             bool     `json:"davyflix_live,omitempty" doc:"The title plays on a DavyFlix Live channel; the viewer did not pick it"`
 	LifecycleSeq             *int64   `json:"lifecycle_seq,omitempty" doc:"Sequence number of the session's last lifecycle transition (start, pause, resume) on the sessions channel. A row and a session.* event with the same number carry the same is_paused; the higher number is the newer. Absent for a session that started before the server recorded lifecycle transitions."`
 }
 
@@ -191,6 +192,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		RoutingEgressNodeID:      adminSessionNodeID(v.RoutingEgressNodeID),
 		RoutingEgressNodeName:    v.RoutingEgressNodeName,
 		LifecycleSeq:             v.LifecycleSeq,
+		DavyFlixLive:             v.DavyFlixLive,
 	}
 }
 
