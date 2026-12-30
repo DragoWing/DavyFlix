@@ -425,6 +425,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Serverbestanden (`internal/api/handlers/admin_insights*.go`, `internal/apiv2/admin_insights*.go`): vio's versie wint bij een
   sync. De pagina (`web/src/pages/admin-insights/`, `web/src/components/admin/insights/`) heeft vio niet en blijft van ons; houd
   in `insightsHelpers.ts` onze tabs en de widgetperiodes (90 dagen, jaar, alles).
+- Teksten die alleen onze pagina's gebruiken en die vio niet (meer) heeft, staan in `web/src/davyflix/locales/<taal>.json`;
+  `catalogParts` in `web/vite.config.ts` voegt ze samen met `web/src/locales/` (die van vio gaat voor). Mist er na een sync tekst
+  (`scripts/check-web-messages.py`, check 36), haal hem dan uit de vorige `main` en zet hem daar.
 - `TestDavyFlixInsightsReadsForkHistoryDB` bewaakt dat Insights onze geschiedenis leest.
 
 ## Kijkgeschiedenis: één rij per play (DavyFlix-afwijking)

@@ -523,6 +523,14 @@ else
   reject "virtual next-up episodes must rank by air date (internal/catalog/davyflix_nextup_release.go)"
 fi
 
+# 36. vio's catalogs lack the text of pages only DavyFlix has (Insights); it is
+# kept in web/src/davyflix/locales and joined in vite.config.ts.
+if grep -q 'davyflixCatalog(file)' web/vite.config.ts && python3 scripts/check-web-messages.py; then
+  pass "every web message has English text"
+else
+  reject "web messages without text (web/src/davyflix/locales, catalogParts in web/vite.config.ts)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
