@@ -8672,7 +8672,7 @@
             "type": "string"
           },
           "decision_reason": {
-            "description": "Why the server chose that delivery",
+            "description": "Why the server chose that delivery, or without one why it did not start the title",
             "type": "string"
           },
           "delivery": {
@@ -8696,6 +8696,10 @@
             "description": "Asking the provider for streams",
             "format": "int64",
             "type": "integer"
+          },
+          "live": {
+            "description": "The title is on a DavyFlix Live channel",
+            "type": "boolean"
           },
           "preparation": {
             "description": "What was done for this title before the viewer pressed Play, oldest first; empty when nothing was",
@@ -21296,6 +21300,10 @@
           },
           "content_id": {
             "type": "string"
+          },
+          "davyflix_live": {
+            "description": "The title plays on a DavyFlix Live channel; the viewer did not pick it",
+            "type": "boolean"
           },
           "device_id": {
             "description": "Device the client declared in X-Silo-Device-Id when playback started, the profile device registry's identity; a Jellyfin play carries the DeviceId of its MediaBrowser authorization. Absent when none was declared.",

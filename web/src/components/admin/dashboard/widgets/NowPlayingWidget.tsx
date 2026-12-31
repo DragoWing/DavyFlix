@@ -16,6 +16,7 @@ import {
   isEpisodeSession,
 } from "@/pages/adminActivityPresentation";
 import { useLiveAdminSessions } from "@/pages/davyflixLiveSessions";
+import { LiveChannelPill } from "@/davyflix/history/LiveChannelPill";
 import { SilentPlayerNote } from "@/davyflix/history/SilentPlayerNote";
 import type { AdminSession } from "@/api/types";
 import { formatRelativeTime } from "@/lib/date";
@@ -318,6 +319,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
           >
             {methodMeta.label}
           </span>
+          <LiveChannelPill session={session} className="text-[9px]" />
           <JellyfinSessionPill session={session} />
           {clientLabel ? (
             <span

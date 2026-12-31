@@ -19,3 +19,12 @@ func isLibraryChannelPlay(session *playback.Session, file *models.MediaFile) boo
 	}
 	return file == nil || (sessionOwnsResumeTimelineV3(file) && !models.IsAudioBaseType(file.BaseType))
 }
+
+// davyflixLiveSessionColumn is isLibraryChannelPlay for the admin session list,
+// read from the request that started the session.
+const davyflixLiveSessionColumn = `(NOT COALESCE(s.compat_origin, FALSE)
+				AND COALESCE(mf.presentation_part_total, 1) <= 1
+				AND COALESCE(mf.base_type, '') NOT IN ('audiobook', 'podcast')
+				AND EXISTS (SELECT 1 FROM playback_v3_attempts live
+					WHERE live.session_id = CASE WHEN s.session_id ~ '^[0-9a-f-]{36}$' THEN s.session_id::uuid END
+					  AND live.normalized_request->>'progress_persistence' = 'client'))`
