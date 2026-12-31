@@ -600,7 +600,7 @@ if grep -q '"genre"' contracts/settings/v1/schemas/card-overlays.json \
   && grep -q '"genre": true' internal/settingsmigrate/plan.go \
   && grep -q 'GENRE_OVERLAY' web/src/lib/overlays/registry/index.ts \
   && grep -q 'putGenreOnOwnLine(' web/src/components/overlays/CardOverlays.tsx \
-  && grep -q '"color"' contracts/settings/v1/schemas/card-overlays.json \
+  && grep -q '"color", "glass", "clean"' contracts/settings/v1/schemas/card-overlays.json \
   && grep -q 'COLOR_PRESET' web/src/lib/overlays/presets.ts \
   && grep -q 'genre: firstNonEmpty' web/src/lib/overlays/extractors.ts; then
   pass "posters show the genre badge"

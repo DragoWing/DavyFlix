@@ -39,7 +39,7 @@ export function BadgeStylePicker({
     <div
       role="radiogroup"
       aria-label={t("web.settings.overlays.look.style")}
-      className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8"
+      className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5"
     >
       {ids.map((id) => {
         const preset = OVERLAY_PRESETS[id];

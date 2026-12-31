@@ -690,6 +690,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`colorBadges.ts` en `genreStyle.ts` in dezelfde map; de genretabel kent de Engelse en Nederlandse namen). Op een poster passen er
   vier per hoek; op een brede kaart staan ze naast elkaar (`WideColorBadges.tsx`). Het preset-id staat ook in `card-overlays.json`.
   Android: `DavyFlixColorBadges.kt`, zelfde kleuren en iconen.
+- Nog twee eigen stijlen in hetzelfde bestand: "Glas" (`glass`, donkere badge met een gekleurd vlak achter het icoon) en "Strak wit"
+  (`clean`, badges van één breedte; op een poster staat het genre in kleur onderaan, `CleanPoster.tsx`, Android `CleanBottom`).
+  Een zelf gekozen tekstkleur geldt in deze drie stijlen alleen op een badge waar hij leesbaar is (contrast 3 of meer).
 - De Android-apps tekenen hetzelfde label (`OverlayRegistry.kt` in DragoWing/DavyFlix-Android); wijzig ze samen.
 - `scripts/check-fork-invariants.sh` (check 42) bewaakt dit na een sync.
 

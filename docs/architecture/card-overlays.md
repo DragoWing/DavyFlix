@@ -26,7 +26,10 @@ renderer follows, and the uploaded images badges can use.
   first mark too wide on its own truncates. DavyFlix: a `genre` that does not fit moves to a line
   of its own, above the bottom strip or below the top one. DavyFlix also has `color`: each badge is
   a gradient that depends on what it shows, a corner of a poster holds four badges, and a wide card
-  lays each edge's badges in a row.
+  lays each edge's badges in a row. `glass` (a dark badge with that colour in a square behind the
+  icon) and `clean` (outlined badges of one width; on a poster the genre runs along the bottom in
+  its own colour) lay out the same way. In these three a style's `textColor` applies only to badges
+  where it has a contrast of at least 3 against the fill.
 - `style` overrides parts of the preset: `size` (0.75–2, scales text, padding and icons), `shape`,
   `background` and `borderColor` (`#RRGGBBAA`), `textColor`, `borderWidth` (0–3 at the 185-unit
   reference card width), `fontWeight` (`regular` 400, `semibold` 600 or `extrabold` 800),

@@ -108,7 +108,7 @@ export function applyOverlayStyle(
   else if (background && style.shadow !== false) {
     next.textShadow = preset.textShadow ?? SEE_THROUGH_TEXT_SHADOW;
   }
-  // DavyFlix: a chosen fill replaces the Color style's own.
+  // DavyFlix: a chosen fill replaces the one a DavyFlix style gives each badge.
   if (background) next.valueFill = false;
   next.valueFillText = textColor;
   if (background || textColor || borderColor || style.borderWidth !== undefined) {
@@ -162,7 +162,7 @@ function luminanceOf(hex: string): number | null {
 
 // The WCAG contrast ratio between two colours. A colour that isn't hex counts
 // as legible, so an accent the parser can't read keeps its place.
-function contrastRatio(a: string, b: string): number {
+export function contrastRatio(a: string, b: string): number {
   const la = luminanceOf(a);
   const lb = luminanceOf(b);
   if (la === null || lb === null) return Number.POSITIVE_INFINITY;
