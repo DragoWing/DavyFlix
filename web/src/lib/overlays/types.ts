@@ -111,7 +111,15 @@ export interface OverlayItemConfig {
   valueImages?: Record<string, string>;
 }
 
-export type PresetId = "minimal" | "classic" | "vibrant" | "pill" | "square" | "plate" | "band";
+export type PresetId =
+  | "minimal"
+  | "classic"
+  | "vibrant"
+  | "pill"
+  | "square"
+  | "plate"
+  | "band"
+  | "color"; // DavyFlix: color
 
 export type OverlayShape = "pill" | "rounded" | "square";
 export type OverlayFontWeight = "regular" | "semibold" | "extrabold";
@@ -187,6 +195,9 @@ export interface OverlayPreset {
   gapClass: string; // fixed-size fallback for the gap between stacked badges
   stackGap: number;
   accentStrategy: AccentStrategy;
+  // DavyFlix: each badge is filled by what it shows (davyflix/overlays/colorBadges.ts).
+  valueFill?: boolean;
+  valueFillText?: string; // the viewer's text colour, over the fill's own
 }
 
 // Registry entry describing one overlay type.
@@ -251,6 +262,23 @@ export type OverlayIconId =
   | "hourglass"
   | "alert"
   | "check"
+  // DavyFlix: genres (Lucide)
+  | "zap"
+  | "compass"
+  | "sparkles"
+  | "laugh"
+  | "search"
+  | "book-open"
+  | "wand"
+  | "landmark"
+  | "ghost"
+  | "music"
+  | "puzzle"
+  | "heart"
+  | "orbit"
+  | "flame"
+  | "swords"
+  | "drama"
   // brand marks (inline SVG)
   | "hdr10"
   | "hdr"

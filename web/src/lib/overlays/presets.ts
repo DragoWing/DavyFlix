@@ -1,4 +1,5 @@
 import { t } from "@/i18n";
+import { COLOR_PRESET } from "@/davyflix/overlays/colorBadges";
 import { readableTextOn } from "./style";
 import type { OverlayPreset, PresetId } from "./types";
 
@@ -230,6 +231,7 @@ export const OVERLAY_PRESETS: Record<PresetId, OverlayPreset> = {
     stackGap: 7,
     accentStrategy: "text",
   },
+  color: COLOR_PRESET, // DavyFlix
 };
 
 export const PRESET_IDS = [
@@ -240,6 +242,7 @@ export const PRESET_IDS = [
   "square",
   "plate",
   "band",
+  "color", // DavyFlix
 ] as const satisfies readonly PresetId[];
 
 export function getPreset(id: PresetId): OverlayPreset {

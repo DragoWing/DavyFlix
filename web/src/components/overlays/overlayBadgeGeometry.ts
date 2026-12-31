@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { colorBadgeFill, colorBadgeIcon } from "@/davyflix/overlays/colorBadges";
 import { WORDMARK_TEXT, badgeFontWeight, formatOverlayLines } from "@/lib/overlays";
 import type {
   OverlayData,
@@ -64,6 +65,7 @@ export interface ResolvedBadge {
   // The rating's source mark and bare score, when the badge has both.
   sourceMark: string | null;
   score: string | null;
+  fill?: CSSProperties; // DavyFlix: the Color style
 }
 
 export function valueImageHeight(preset: OverlayPreset): number {
@@ -147,9 +149,11 @@ export function resolveBadge(
   const label = def.getValue(data);
   if (!label) return null;
   const dynamicIcon = def.getIcon ? def.getIcon(data) : null;
-  const candidateIcon = dynamicIcon ?? def.iconId ?? null;
+  const ownIcon = dynamicIcon ?? def.iconId ?? null;
+  const color = preset.id === "color"; // DavyFlix
+  const candidateIcon = color ? colorBadgeIcon(def, ownIcon) : ownIcon;
   const showIcon =
-    def.iconCapable && candidateIcon !== null && (config?.showIcon ?? preset.preferIcon);
+    (def.iconCapable || color) && candidateIcon !== null && (config?.showIcon ?? preset.preferIcon);
   const valueKey = def.getValueKey?.(data) ?? null;
   const score = def.getScore?.(data) ?? null;
   return {
@@ -165,6 +169,12 @@ export function resolveBadge(
     valueKey,
     sourceMark: def.sourceMark && score !== null ? def.sourceMark : null,
     score,
+    fill: preset.valueFill
+      ? {
+          ...colorBadgeFill(def, data, config?.accentColor ?? def.getAccent?.(data) ?? undefined),
+          ...(preset.valueFillText ? { color: preset.valueFillText } : {}),
+        }
+      : undefined,
   };
 }
 

@@ -24,7 +24,9 @@ renderer follows, and the uploaded images badges can use.
   of marks over a scrim). Clients draw the same visual intent; exact pixels may differ per
   platform. A band strip shows the marks that fit whole, in order, and drops the rest; only a
   first mark too wide on its own truncates. DavyFlix: a `genre` that does not fit moves to a line
-  of its own, above the bottom strip or below the top one.
+  of its own, above the bottom strip or below the top one. DavyFlix also has `color`: each badge is
+  a gradient that depends on what it shows, a corner of a poster holds four badges, and a wide card
+  lays each edge's badges in a row.
 - `style` overrides parts of the preset: `size` (0.75–2, scales text, padding and icons), `shape`,
   `background` and `borderColor` (`#RRGGBBAA`), `textColor`, `borderWidth` (0–3 at the 185-unit
   reference card width), `fontWeight` (`regular` 400, `semibold` 600 or `extrabold` 800),

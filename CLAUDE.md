@@ -686,6 +686,10 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   zonder revisieverhoging; ontbreekt het daar na een sync, dan weigert de server elke wijziging van de labels.
 - In de stijl Band laat Silo weg wat niet op de regel past. Het genre komt dan op een eigen regel, boven de onderste of onder de
   bovenste strook (`web/src/davyflix/overlays/genreOwnLine.ts`, haak in `BandMarks`; Android `BandStrip` in `CardOverlays.kt`).
+- Badgestijl "Kleur" (preset `color`, te kiezen in Appearance): gekleurde badges onder elkaar, elk genre met een eigen kleur en icoon
+  (`colorBadges.ts` en `genreStyle.ts` in dezelfde map; de genretabel kent de Engelse en Nederlandse namen). Op een poster passen er
+  vier per hoek; op een brede kaart staan ze naast elkaar (`WideColorBadges.tsx`). Het preset-id staat ook in `card-overlays.json`.
+  Android: `DavyFlixColorBadges.kt`, zelfde kleuren en iconen.
 - De Android-apps tekenen hetzelfde label (`OverlayRegistry.kt` in DragoWing/DavyFlix-Android); wijzig ze samen.
 - `scripts/check-fork-invariants.sh` (check 42) bewaakt dit na een sync.
 
