@@ -3012,6 +3012,8 @@ export interface AdminSession {
   is_paused: boolean;
   /** DavyFlix: seconds since the player last reported, once it stays silent. */
   silent_seconds?: number;
+  /** DavyFlix: the title plays on a DavyFlix Live channel. */
+  davyflix_live?: boolean;
   has_playback_control?: boolean;
   client_ip?: string;
   /** Server classification used to select the local or remote stream bitrate policy. */

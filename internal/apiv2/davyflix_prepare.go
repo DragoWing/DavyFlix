@@ -41,7 +41,7 @@ import (
 // The work is bounded, because every listing is a scrape at the provider and
 // every link a debrid request: two workers and two more for opened titles, a
 // short queue in which an opened title goes first, one preparation per title and
-// profile per davyflixPrepareWindow, and a listing budget per account and per
+// profile per davyflixPrepareWindow (davyflixPrepareOpenedWindow once opened), and a listing budget per account and per
 // server. It never warms the library at large.
 
 // DavyFlixPrepareService prepares a title's default version
@@ -65,8 +65,12 @@ const (
 	// davyflixPrepareRetryWindow applies after a preparation that did not
 	// finish: the provider was slow, or had nothing.
 	davyflixPrepareRetryWindow = 3 * time.Minute
-	davyflixPrepareBudget      = 2 * time.Minute
-	davyflixPrepareMemoMax     = 2048
+	// davyflixPrepareOpenedWindow is how soon an opened title is looked at again.
+	// What an earlier preparation kept can be gone by then, pushed out by the
+	// titles the viewer passed since. When it is still there, this reads one byte.
+	davyflixPrepareOpenedWindow = 5 * time.Minute
+	davyflixPrepareBudget       = 2 * time.Minute
+	davyflixPrepareMemoMax      = 2048
 	// davyflixPrepareHomeCards is how many of those cards one home
 	// read prepares.
 	davyflixPrepareHomeCards = 3
@@ -108,7 +112,9 @@ type davyflixPreparer struct {
 	queue   []davyflixPrepareJob
 	running int
 	// until holds, per account, profile and item, when it may be prepared again.
-	until   map[string]time.Time
+	until map[string]time.Time
+	// working counts the preparations that run now, by the keys above.
+	working map[string]int
 	buckets map[int]*davyflixBucket
 }
 
@@ -154,14 +160,47 @@ func (d *davyflixPreparer) allowListing(userID int, opened bool, now time.Time) 
 	return true
 }
 
-// claim reserves key for window and reports whether it was free.
-func (d *davyflixPreparer) claim(key string, window time.Duration, now time.Time) bool {
+// claim reserves key for a preparation and reports whether it may run now. An
+// opened title that was prepared before may be prepared again sooner, unless
+// that preparation still runs.
+func (d *davyflixPreparer) claim(key string, opened bool, now time.Time) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.claimLocked(key, window, now)
+	return d.claimLocked(key, opened, now)
 }
 
-func (d *davyflixPreparer) claimLocked(key string, window time.Duration, now time.Time) bool {
+func (d *davyflixPreparer) claimLocked(key string, opened bool, now time.Time) bool {
+	first := d.reserveLocked(key, davyflixPrepareWindow, now)
+	if !opened || (!first && d.working[key] > 0) {
+		return first
+	}
+	return d.reserveLocked(openedKey(key), davyflixPrepareOpenedWindow, now) || first
+}
+
+func openedKey(key string) string { return key + "\x00opened" }
+
+// work marks keys as being prepared until the returned func is called.
+func (d *davyflixPreparer) work(keys ...string) (done func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.working == nil {
+		d.working = make(map[string]int)
+	}
+	for _, key := range keys {
+		d.working[key]++
+	}
+	return func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		for _, key := range keys {
+			if d.working[key]--; d.working[key] == 0 {
+				delete(d.working, key)
+			}
+		}
+	}
+}
+
+func (d *davyflixPreparer) reserveLocked(key string, window time.Duration, now time.Time) bool {
 	if now.Before(d.until[key]) {
 		return false
 	}
@@ -197,6 +236,7 @@ func (d *davyflixPreparer) release(keys ...string) {
 	defer d.mu.Unlock()
 	for _, key := range keys {
 		delete(d.until, key)
+		delete(d.until, openedKey(key))
 	}
 }
 
@@ -205,10 +245,13 @@ func (d *davyflixPreparer) release(keys ...string) {
 func (d *davyflixPreparer) push(job davyflixPrepareJob, now time.Time) (startWorker bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if !d.claimLocked(job.key, davyflixPrepareWindow, now) {
-		if i := slices.IndexFunc(d.queue, func(q davyflixPrepareJob) bool { return q.key == job.key }); job.opened && i >= 0 {
+	if i := slices.IndexFunc(d.queue, func(q davyflixPrepareJob) bool { return q.key == job.key }); i >= 0 {
+		if job.opened {
 			d.queue = slices.Insert(slices.Delete(d.queue, i, i+1), 0, job)
 		}
+		return false
+	}
+	if !d.claimLocked(job.key, job.opened, now) {
 		return false
 	}
 	if len(d.queue) >= davyflixPrepareQueueMax {
@@ -316,10 +359,12 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 	}
 	targetKey := strconv.Itoa(job.claims.UserID) + "\x00" + viewer.ProfileID + "\x00false\x00" + contentID + "\x00" + strconv.Itoa(fileID)
 	if targetKey != job.key {
-		if !reg.davyflixPreparer.claim(targetKey, davyflixPrepareWindow, started) {
+		if !reg.davyflixPreparer.claim(targetKey, job.opened, started) {
 			return
 		}
 	}
+	done := reg.davyflixPreparer.work(job.key, targetKey)
+	defer done()
 	if job.opened {
 		ctx = handlers.DavyFlixOpenedTitle(ctx)
 	}

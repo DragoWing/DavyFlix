@@ -321,3 +321,31 @@ func TestPrepareListingBudgetKeepsRoomForOpenedTitles(t *testing.T) {
 		t.Fatalf("refilled listings = %d", got)
 	}
 }
+
+// Titles a viewer passes can push an earlier preparation out of memory, so a
+// title that is opened later is looked at again.
+func TestOpenedTitleIsPreparedAgainAfterItsCard(t *testing.T) {
+	var d davyflixPreparer
+	now := time.Now()
+	card, opened := davyflixPrepareJob{key: "a"}, davyflixPrepareJob{key: "a", opened: true}
+	push := func(job davyflixPrepareJob, at time.Time) bool {
+		d.push(job, at)
+		queued := len(d.queue) > 0
+		d.queue = nil
+		return queued
+	}
+	if !push(card, now) || push(card, now.Add(time.Minute)) {
+		t.Fatal("a card is prepared once")
+	}
+	done := d.work("a")
+	if push(opened, now.Add(time.Minute)) {
+		t.Fatal("prepared twice at the same time")
+	}
+	done()
+	if !push(opened, now.Add(3*time.Minute)) {
+		t.Fatal("the opened title was not looked at again")
+	}
+	if push(opened, now.Add(4*time.Minute)) {
+		t.Fatal("every report of an open page prepared it again")
+	}
+}

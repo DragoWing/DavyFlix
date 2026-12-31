@@ -211,7 +211,7 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO playback_v3_attempts
 		(playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id, effective_media_file_id,
 		 current_plan_id, current_plan, normalized_request, expires_at, last_sequence, last_sample)
-		VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', 3,
+		VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{"progress_persistence":"client"}', NOW() + interval '1 hour', 3,
 		 '{"sequence":3,"position":1234.5,"is_paused":false}')`, uuid.NewString(), unheld, account, file); err != nil {
 		t.Fatal(err)
 	}
@@ -247,6 +247,11 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	// DavyFlix: the admin view shows "Silo Web" as "DavyFlix Web" (davyflix_client_label.go).
 	if row, ok := got[unheld]; !ok || row.PositionSeconds != 1234.5 || row.ClientName != "DavyFlix Web" || row.ReportingNode != "" {
 		t.Errorf("unheld row = %+v (listed %v), want the start row at the attempt's position", row, ok)
+	}
+
+	// DavyFlix: a start with client-owned progress is a Live channel (davyflix_live_history.go).
+	if !got[unheld].DavyFlixLive || got[synced].DavyFlixLive {
+		t.Errorf("live = %v and %v, want only the channel marked", got[unheld].DavyFlixLive, got[synced].DavyFlixLive)
 	}
 
 	// DavyFlix: one its client left before a server restart is not (davyflix_live_leftovers.go).

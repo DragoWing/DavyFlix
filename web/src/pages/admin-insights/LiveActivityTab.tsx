@@ -63,6 +63,7 @@ import {
   type StreamConversion,
 } from "@/pages/adminActivityPresentation";
 import { useLiveAdminSessions } from "@/pages/davyflixLiveSessions";
+import { LiveChannelPill } from "@/davyflix/history/LiveChannelPill";
 import { SilentPlayerNote } from "@/davyflix/history/SilentPlayerNote";
 import { getAdaptationReasons, type AdaptationReason } from "@/pages/adminActivityReasons";
 import {
@@ -898,6 +899,7 @@ function StreamRow({
         <ViewerCell session={session} onIPLookup={onIPLookup} />
         <div className="min-w-0 space-y-0.5">
           <MethodLine
+            session={session}
             method={activityMethod}
             reasons={reasons}
             expanded={expandedOpen}
@@ -981,6 +983,7 @@ function StreamRow({
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">
               <MethodLine
+                session={session}
                 method={activityMethod}
                 reasons={reasons}
                 expanded={expandedOpen}
@@ -1210,6 +1213,7 @@ function StreamCard({
       </div>
       <div className="border-border/60 min-w-0 space-y-1 border-t px-3 py-2.5">
         <MethodLine
+          session={session}
           method={classifyActivityMethod(session)}
           reasons={reasons}
           onMore={openDetails}
@@ -1552,12 +1556,14 @@ function ViewerCell({
  * opens them in a side panel and passes neither.
  */
 function MethodLine({
+  session,
   method,
   reasons,
   expanded,
   panelId,
   onMore,
 }: {
+  session: AdminSession;
   method: string;
   reasons: AdaptationReason[];
   expanded?: boolean;
@@ -1568,6 +1574,7 @@ function MethodLine({
   const [first, ...rest] = reasons;
   return (
     <div className="flex min-w-0 items-center gap-2">
+      <LiveChannelPill session={session} />
       <ActivityMethodBadge method={method} />
       {first ? (
         <span title={first.description} className="min-w-0 truncate text-[0.75rem]">

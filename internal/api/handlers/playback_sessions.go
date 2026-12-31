@@ -63,7 +63,9 @@ type playbackSessionRow struct {
 	DevicePlatform string `json:"-"`
 	// LifecycleSeq is the sequence number of the session's last lifecycle
 	// transition, in the native projection; nil before it had one.
-	LifecycleSeq      *int64 `json:"-"`
+	LifecycleSeq *int64 `json:"-"`
+	// DavyFlixLive marks a title that plays on a DavyFlix Live channel.
+	DavyFlixLive      bool   `json:"-"`
 	AudioTrackIndex   int    `json:"audio_track_index"`
 	TranscodeAudio    bool   `json:"transcode_audio"`
 	StreamBitrateKbps *int   `json:"stream_bitrate_kbps"`
@@ -401,7 +403,8 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			COALESCE(s.stream_location, ''),
 			COALESCE(s.device_id, ''),
 			COALESCE(s.device_platform, ''),
-			` + lifecycleColumns + `
+			` + lifecycleColumns + `,
+			` + davyflixLiveSessionColumn + `
 		 FROM ` + source + ` s
 		 LEFT JOIN users u ON u.id = s.user_id
 		 LEFT JOIN media_files mf ON mf.id = s.media_file_id
@@ -479,7 +482,7 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 			&s.CompatOrigin, &s.RoutingWorkload, &s.RoutingExecution, &s.RoutingExecutionNodeID,
 			&s.RoutingExecutionNodeName, &s.RoutingEgress, &s.RoutingEgressNodeID, &s.RoutingEgressNodeName, &s.RoutingNetworkProvider,
 			&s.OutputContainer, &s.OutputProtocol, &s.StreamLocation,
-			&s.DeviceID, &s.DevicePlatform, &s.LifecycleSeq,
+			&s.DeviceID, &s.DevicePlatform, &s.LifecycleSeq, &s.DavyFlixLive,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scanning playback session: %w", err)
 		}

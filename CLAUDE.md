@@ -264,7 +264,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   teruggaan). Zo'n verzoek krijgt antwoord uit het geheugen. Loopt het verder dan het bewaarde stuk, dan vraagt de relay
   het vervolg bij de provider. Gaf die de film in de laatste 10 minuten nog, dan gaat het bewaarde stuk meteen naar de speler;
   anders pas als de provider antwoordt, zodat een geweigerde stream nog door een andere vervangen kan worden
-  (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 96 MB; elk gelezen
+  (`internal/remotestream/davyflix_warm.go`, haken in `proxyWithClient`). Samen hooguit 256 MB, ongeveer 20 titels; elk gelezen
   byte telt bij de provider, dus maak de stukken niet zomaar groter.
 - Ook een niet klaargezette start haalt het begin en de index op tijdens de controle, niet erna (`DavyFlixWarmForProbe`, haak in de
   virtuele prober in `internal/api/router.go`): eerst het begin, dan leest ffprobe dat uit het geheugen terwijl de index binnenkomt.
@@ -287,6 +287,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Code: `internal/apiv2/davyflix_prepare.go` (wachtrij en triggers) en `internal/api/handlers/davyflix_prepare.go` (probe
   en link). Bedrading: `home.go`, `catalog_items.go`, `media_candidates.go`, `watch.go`, `davyflix_presence.go`,
   `router.go`. De apps lezen details van kaarten vooruit, dus bij hen telt alleen de presence-melding (`item_id`).
+- Een titel die al klaargezet was, kijkt de server bij het openen van de pagina opnieuw na (hooguit elke 5 minuten): is hij door andere
+  titels uit het geheugen geduwd, dan leest hij hem weer in; anders kost het 1 byte. Zonder dit startte een aflevering die
+  3,5 minuut eerder klaarstond pas na 11 s (30 december 2026).
 - Grenzen (nooit de hele bibliotheek): 2 tegelijk en 2 extra voor een geopende titel, 12 in de wachtrij, één keer per titel en profiel per 20 minuten, en per
   account 15 zoekopdrachten ineens, daarna 3 per minuut (5 gereserveerd voor geopende titels); server 40, daarna 12 per minuut.
 - `virtual_library.discover_before_playback` staat daarom standaard aan (upstream uit); een migratie zette hem één keer aan.
@@ -561,6 +564,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/api/handlers/davyflix_live_progress.go`) synchroniseren direct.
 - Clients sturen voortgang elke 3 s en direct bij play/pauze/seek: web `useWatchProgress.ts`, Android en TV in
   DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
+- Een titel op een DavyFlix Live-zender krijgt het label Live (`davyflix_live` op `/admin/sessions`, `LiveChannelPill`), ook in
+  "Starttijd per titel". Die lijst toont bij een geweigerde start ook de reden ("Niet gestart: ...").
 - Meldt een speler zich een minuut of langer niet, dan toont zijn kaart "Al N min geen signaal" (`SilentPlayerNote`). Een speler
   meldt zich ook tijdens pauze elke paar seconden, dus Paused zonder die melding is een echte pauze.
 - Na een herstart van de server blijft een sessie 5 minuten open, zodat een kijker verder kan. Het overzicht toont zo'n
