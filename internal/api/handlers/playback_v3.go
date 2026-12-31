@@ -12913,6 +12913,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			"reason", result.Terminal.Reason,
 			"detail", result.Terminal.Detail,
 			"operation", string(operation),
+			davyflixFailureLogKey, req.Failure.Classification,
 			routeDowngradeLogKeyV3, routeDowngradeV3(routeDowngrade, result.RouteDowngrade),
 			"session_id", record.SessionID,
 			"requested_file_id", record.RequestedMediaFileID,
@@ -12985,6 +12986,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		"delivery", result.Plan.Delivery,
 		"play_method", string(result.PlayMethod),
 		"operation", string(operation),
+		// DavyFlix: why the player asked; without it a switch had no visible reason.
+		davyflixFailureLogKey, req.Failure.Classification,
 		"session_id", record.SessionID,
 		"requested_file_id", record.RequestedMediaFileID,
 		"effective_file_id", effectiveFile.ID,
@@ -16132,6 +16135,10 @@ const routeDowngradeDirectPlayFailedV3 = "direct_play_failed"
 // route the client's own claims allowed. The planner sets the same value on
 // PlannerResultV3.RouteDowngrade.
 const routeDowngradeLogKeyV3 = "route_downgrade"
+
+// davyflixFailureLogKey is the log attribute naming the failure the player
+// reported with a replan.
+const davyflixFailureLogKey = "failure_classification"
 
 // routeDowngradeV3 prefers this replan's own recovery attribution over the
 // planner's, so a line that retired a route names why even when the planner
