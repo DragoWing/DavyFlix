@@ -10,7 +10,7 @@
     "version": { "const": 2 },
     "preset": {
       "type": "string",
-      "enum": ["minimal", "classic", "vibrant", "pill", "square", "plate", "band"]
+      "enum": ["minimal", "classic", "vibrant", "pill", "square", "plate", "band", "color"]
     },
     "style": {
       "description": "Overrides on top of the preset. Each absent field keeps the preset's own value.",
