@@ -119,7 +119,9 @@ export function Badge({
   // An uploaded image beside a rating stands for its source, so the label
   // drops the mark; the plate preset draws the mark as a chip instead.
   const sourceChip = !iconImage && preset.sourceChips && badge.sourceMark !== null;
-  const scoreOnly = (iconImage !== null || sourceChip) && badge.score !== null;
+  // DavyFlix: in the Color style a star and the source's colour stand for the source.
+  const starred = preset.id === "color" && showIcon && badge.iconId === "star";
+  const scoreOnly = (iconImage !== null || sourceChip || starred) && badge.score !== null;
   const text = scoreOnly
     ? badge.score
     : showIcon && labelRedundantWithIcon(badge, labelText)
@@ -241,7 +243,7 @@ export function Badge({
       ref={badgeRef}
       {...dataAttributes}
       className={`inline-flex max-w-full min-w-0 items-center gap-1 ${preset.badgeClass}`}
-      style={{ ...preset.badgeStyle(badge.accentColor), ...geometry }}
+      style={{ ...preset.badgeStyle(badge.accentColor), ...badge.fill, ...geometry }}
     >
       {mediaNode}
       {/* A cut score ("6.") misleads, so a bare score never truncates. */}

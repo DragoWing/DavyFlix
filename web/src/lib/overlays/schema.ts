@@ -306,7 +306,7 @@ export function overlayPrefsForServer(
   const order = prefs.order.filter((id) => isOverlaySupportedBy(id, support));
   if (styles) return { ...prefs, order, items };
   const { style: _style, ...rest } = prefs;
-  const preset = prefs.preset === "plate" || prefs.preset === "band" ? "classic" : prefs.preset;
+  const preset = ["plate", "band", "color"].includes(prefs.preset) ? "classic" : prefs.preset;
   return { ...rest, preset, order, items };
 }
 

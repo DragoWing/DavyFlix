@@ -2,6 +2,8 @@ import { t } from "@/i18n";
 import { appLanguage } from "@/lib/appLocale";
 import type { OverlayDef } from "@/lib/overlays/types";
 
+import { genreStyle } from "./genreStyle";
+
 /**
  * DavyFlix: the title's main genre as a badge on every poster, next to the
  * resolution and HDR badges. On by default; Admin → Appearance and Settings →
@@ -23,6 +25,7 @@ export const GENRE_OVERLAY: OverlayDef = {
   defaultPosition: "bottom-right",
   defaultEnabled: true,
   iconId: "film",
+  getIcon: (d) => genreStyle(d.genre).icon,
   iconCapable: true,
   getValue: (d) => d.genre ?? null,
   getValueKey: (d) => d.genre || null,

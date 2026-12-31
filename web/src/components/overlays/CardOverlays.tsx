@@ -1,6 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useLanguageNamesLoaded } from "@/lib/languageNamesLoader";
+import {
+  genreMarkIndex,
+  putGenreOnOwnLine,
+  resetGenreLine,
+} from "@/davyflix/overlays/genreOwnLine";
+import { WideColorBadges } from "@/davyflix/overlays/WideColorBadges";
+import { COLOR_BADGES_PER_CORNER } from "@/davyflix/overlays/colorBadges";
 import { useUnstartedEpisodeCounts } from "@/hooks/useUnstartedEpisodeCounts";
 import { applyOverlayStyle, getPreset, orderedOverlaysForPosition } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
@@ -239,7 +246,9 @@ function BandMarks({
   badges,
   preset,
   scalingMode,
+  edge,
 }: {
+  edge: "top" | "bottom";
   badges: ResolvedBadge[];
   preset: OverlayPreset;
   scalingMode: ScalingMode;
@@ -253,19 +262,30 @@ function BandMarks({
     const units = Array.from(row?.children ?? []) as HTMLElement[];
     const [first] = units;
     if (!row || !first || units.length < 2) return;
+    // DavyFlix: the genre takes a line of its own instead of dropping.
+    const genreIndex = genreMarkIndex(badges);
+    const genre = genreIndex > 0 ? units[genreIndex] : undefined;
     const fit = () => {
+      resetGenreLine(row, genre);
       // Measure every mark at its full width.
       for (const unit of units) unit.style.display = "";
       first.style.flexShrink = "0";
       // Half a pixel absorbs subpixel rounding of the measured edges.
       const limit = row.getBoundingClientRect().right + 0.5;
-      const firstDropped = units.findIndex(
-        (unit, index) => index > 0 && unit.getBoundingClientRect().right > limit,
-      );
+      const firstTooWide = () =>
+        units.findIndex((unit, index) => index > 0 && unit.getBoundingClientRect().right > limit);
+      let firstDropped = firstTooWide();
       if (firstDropped === -1) return;
+      const genreMoves = genre !== undefined && genreIndex >= firstDropped;
+      if (genreMoves) {
+        genre.style.display = "none";
+        firstDropped = firstTooWide();
+        if (firstDropped === -1) firstDropped = units.length;
+      }
       for (const unit of units.slice(firstDropped)) unit.style.display = "none";
       // The first mark may shrink, and truncate, once it is alone.
       if (firstDropped === 1) first.style.flexShrink = "";
+      if (genreMoves) putGenreOnOwnLine(row, genre, edge);
     };
     fit();
     if (typeof ResizeObserver === "undefined") return;
@@ -274,7 +294,8 @@ function BandMarks({
     observer.observe(row);
     for (const unit of units) observer.observe(unit);
     return () => observer.disconnect();
-  }, [marksKey, preset, scalingMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- marksKey stands for the badges, resolved anew on every render
+  }, [marksKey, preset, scalingMode, edge]);
 
   return (
     <div ref={rowRef} className="flex min-w-0 items-center" style={{ gap }}>
@@ -387,9 +408,14 @@ function CardOverlaysLayer({
       .slice(0, limit);
   };
 
-  const topLeft = resolve("top-left", MAX_BADGES_PER_CORNER);
-  const bottomLeft = resolve("bottom-left", MAX_BADGES_PER_CORNER);
-  const bottomRight = resolve("bottom-right", MAX_BADGES_PER_CORNER);
+  // DavyFlix: the Color style stacks its badges, so a poster corner holds one more.
+  const perCorner =
+    preset?.id === "color" && variant === "poster"
+      ? COLOR_BADGES_PER_CORNER
+      : MAX_BADGES_PER_CORNER;
+  const topLeft = resolve("top-left", perCorner);
+  const bottomLeft = resolve("bottom-left", perCorner);
+  const bottomRight = resolve("bottom-right", perCorner);
   const leftRail = resolve("left-edge", MAX_BADGES_PER_RAIL);
   const rightRail = resolve("right-edge", MAX_BADGES_PER_RAIL);
   const hasAnyBadges =
@@ -481,6 +507,7 @@ function CardOverlaysLayer({
   }
 
   const band = preset?.layout === "band";
+  const wideColor = wide && preset?.id === "color"; // DavyFlix
   const edgeInset = overlayLength(EDGE_INSET, scalingMode, POSTER_VARS.edgeInset);
   const edgeGap = overlayLength(EDGE_GAP, scalingMode, POSTER_VARS.edgeGap);
   // The progress bar's top edge sits at a fixed 0.5rem + 3px
@@ -492,7 +519,7 @@ function CardOverlaysLayer({
   const wsCss = watchStatusCss(variant, statusScalingMode);
   // A filled badge on a rail sits flush against the edge as a tab; a
   // transparent one (minimal, band) keeps the corner inset.
-  const flushRails = !band && preset?.id !== "minimal";
+  const flushRails = !band && preset?.id !== "minimal" && preset?.id !== "color";
   const railInset = flushRails ? 0 : edgeInset;
 
   const bandScrim = (edge: "top" | "bottom"): CSSProperties => ({
@@ -536,7 +563,7 @@ function CardOverlaysLayer({
             }}
           >
             <div className="min-w-0 flex-1" style={{ paddingTop: edgeInset }}>
-              <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} />
+              <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} edge="top" />
             </div>
             {status ? (
               <div
@@ -551,6 +578,28 @@ function CardOverlaysLayer({
               </div>
             ) : null}
           </div>
+        ) : wideColor ? (
+          <WideColorBadges
+            edge="top"
+            badges={topLeft}
+            preset={preset}
+            inset={edgeInset}
+            edgeInset={edgeInset}
+            status={
+              status && (
+                <div
+                  className="shrink-0"
+                  style={{ paddingTop: wsCss.inset, paddingRight: wsCss.inset }}
+                >
+                  <WatchStatusBadge
+                    status={status}
+                    variant={variant}
+                    scalingMode={statusScalingMode}
+                  />
+                </div>
+              )
+            }
+          />
         ) : (
           <TopCornerRow
             badges={topLeft}
@@ -612,8 +661,17 @@ function CardOverlaysLayer({
               badges={[...bottomLeft, ...bottomRight]}
               preset={preset}
               scalingMode={scalingMode}
+              edge="bottom"
             />
           </div>
+        ) : wideColor ? (
+          <WideColorBadges
+            edge="bottom"
+            badges={[...bottomLeft, ...bottomRight]}
+            preset={preset}
+            inset={bottomInset}
+            edgeInset={edgeInset}
+          />
         ) : (
           /* Bottom badges anchor flush in the corners with the same inset as
              the top row; card actions cover them by design (see above). The

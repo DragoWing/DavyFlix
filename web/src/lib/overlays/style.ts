@@ -108,6 +108,9 @@ export function applyOverlayStyle(
   else if (background && style.shadow !== false) {
     next.textShadow = preset.textShadow ?? SEE_THROUGH_TEXT_SHADOW;
   }
+  // DavyFlix: a chosen fill replaces the Color style's own.
+  if (background) next.valueFill = false;
+  next.valueFillText = textColor;
   if (background || textColor || borderColor || style.borderWidth !== undefined) {
     const strategy = preset.accentStrategy;
     next.badgeStyle = (accent) => {
