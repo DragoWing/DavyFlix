@@ -548,6 +548,7 @@ fi
 if grep -q 'injectDavyFlixTips' internal/api/handlers/sections.go \
   && grep -q 'DavyFlixTips' internal/api/router.go \
   && grep -q 'DeliveryTypeDavyFlixTip' internal/notifications/display.go \
+  && grep -q '"tip_from"' web/src/api/v2/notifications.ts \
   && grep -q 'TipDialogHost' web/src/App.tsx \
   && grep -q 'tip' web/src/components/MediaItemMenu.tsx \
   && grep -q 'ReceivedTips' web/src/pages/ItemDetail/components/ActionBar.tsx; then
