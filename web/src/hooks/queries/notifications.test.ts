@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor, act, cleanup } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
+import { listNotifications } from "@/api/v2/notifications";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import {
   notificationInboxKeys,
@@ -162,4 +163,24 @@ it("keeps the scoped email reader current after the v2 address admission", async
   );
   expect(fetch).toHaveBeenCalledTimes(3);
   expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "PUT", "GET"]);
+});
+// DavyFlix
+it("keeps who sent a tip and the message", async () => {
+  const tip = { tip_from: "Sam", tip_message: "Kijk dit" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            items: [{ ...row, type: "davyflix.tip", reason_flags: tip }],
+            page: { has_more: false },
+            read_cutoff: "cutoff",
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+    ),
+  );
+  const { notifications } = await listNotifications("all");
+  expect(notifications[0]?.reason_flags).toEqual(tip);
 });
