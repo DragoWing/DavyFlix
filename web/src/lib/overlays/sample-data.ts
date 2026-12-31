@@ -29,6 +29,7 @@ export const SAMPLE_MOVIE_DATA: OverlayData = {
   year: 2024,
   runtime: 148,
   original_language: "EN",
+  genre: "Action", // DavyFlix
   studio: "A24",
   network: undefined,
   show_status: undefined,
@@ -45,6 +46,7 @@ export const SAMPLE_SHOW_DATA: OverlayData = {
   runtime: 55,
   studio: undefined,
   network: "HBO",
+  genre: "Drama", // DavyFlix
   show_status: "returning",
   rt_certified_fresh: false,
   imdb_top_250: null,

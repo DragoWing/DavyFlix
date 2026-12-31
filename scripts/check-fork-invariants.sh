@@ -594,6 +594,17 @@ else
   reject "log lines of a play must stay findable (internal/opslog/davyflix_playback_session.go, internal/apiv2/davyflix_playback_log.go)"
 fi
 
+# 42. Every poster shows the title's genre next to the quality badges. The server
+# rejects the whole badge document over an id its schema does not list.
+if grep -q '"genre"' contracts/settings/v1/schemas/card-overlays.json \
+  && grep -q '"genre": true' internal/settingsmigrate/plan.go \
+  && grep -q 'GENRE_OVERLAY' web/src/lib/overlays/registry/index.ts \
+  && grep -q 'genre: firstNonEmpty' web/src/lib/overlays/extractors.ts; then
+  pass "posters show the genre badge"
+else
+  reject "the genre badge must stay wired (web/src/davyflix/overlays/genreBadge.ts, card-overlays.json)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
