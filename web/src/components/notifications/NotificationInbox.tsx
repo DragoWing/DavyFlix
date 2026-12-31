@@ -19,6 +19,7 @@ import { useT, type MessageKey, type Translate } from "@/i18n";
 import { NotificationPoster } from "./NotificationPoster";
 import { SelectionBar } from "./SelectionBar";
 import { groupInbox, type InboxDay, type InboxEntry } from "./inboxGroups";
+import { TIP_NOTIFICATION, tipNotificationText } from "@/davyflix/tips/tipNotification"; // DavyFlix
 
 const DAY_HEADINGS: Record<InboxDay, MessageKey> = {
   today: "web.notifications.inbox.dayToday",
@@ -60,6 +61,7 @@ function isDestinationDisabledNotice(notification: AppNotification): boolean {
 }
 
 function notificationTitle(t: Translate, notification: AppNotification): string {
+  if (notification.type === TIP_NOTIFICATION) return tipNotificationText(notification).title; // DavyFlix
   if (notification.type === "episode.available") {
     return notification.series_title || t("web.notifications.inbox.newEpisode");
   }
@@ -84,6 +86,7 @@ function notificationTitle(t: Translate, notification: AppNotification): string 
 }
 
 function notificationDescription(t: Translate, notification: AppNotification): string {
+  if (notification.type === TIP_NOTIFICATION) return tipNotificationText(notification).description; // DavyFlix
   if (notification.type === "episode.available") {
     const code = formatEpisodeCode(notification);
     const title = notification.episode_title;

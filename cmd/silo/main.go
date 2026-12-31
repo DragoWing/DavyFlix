@@ -75,6 +75,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/davyflixapps"
+	"github.com/Silo-Server/silo-server/internal/davyflixcinema"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/davyflixpresence"
@@ -2891,6 +2892,16 @@ func main() {
 				virtualAvailability.Run(appCtx)
 			}()
 		}
+	}
+
+	// DavyFlix: cinema mode, lamps in Home Assistant follow chosen screens.
+	if needsWorkers && !testServer && deps.DB != nil {
+		cinemaDone := make(chan struct{})
+		registerShutdownWork(cinemaDone)
+		go func() {
+			defer close(cinemaDone)
+			davyflixcinema.NewService(deps.DB, settingsRepo).Run(appCtx)
+		}()
 	}
 
 	// Start the scan queue only now that the availability detector (when

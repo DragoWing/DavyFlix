@@ -590,10 +590,13 @@ var adminSettingDefaults = map[string]string{
 	"virtual_library.altmount_check_minutes":          "15",
 	"branding.server_name":                            "DavyFlix",
 	"branding.login_subtitle":                         "Sign in with an existing account.",
-	"branding.davyflix_holiday_theme":                 "auto", // DavyFlix: holiday themes
-	DavyFlixDownloaderCodeSettingKey:                  "",     // DavyFlix: app downloads
-	DavyFlixTVShortURLSettingKey:                      "",     // DavyFlix: app downloads
-	DavyFlixTestAccessSettingKey:                      "",     // DavyFlix: beta tester profiles
+	"branding.davyflix_holiday_theme":                 "auto",  // DavyFlix: holiday themes
+	DavyFlixDownloaderCodeSettingKey:                  "",      // DavyFlix: app downloads
+	DavyFlixTVShortURLSettingKey:                      "",      // DavyFlix: app downloads
+	DavyFlixTestAccessSettingKey:                      "",      // DavyFlix: beta tester profiles
+	DavyFlixCinemaWebhookSettingKey:                   "",      // DavyFlix: cinema mode
+	DavyFlixCinemaDevicesSettingKey:                   "",      // DavyFlix: cinema mode
+	DavyFlixTipsBetweenAccountsSettingKey:             "false", // DavyFlix: titles recommended between profiles
 	"clientip.trusted_proxies":                        "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, ::1/128",
 	"theme.catalog_url":                               DefaultThemeCatalogURL,
 	DirectConnectionsEnabledSettingKey:                "true",
@@ -1002,8 +1005,13 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"virtual_library.fallback_to_any_stream",
 		AuthLocalPasswordLoginSettingKey, AuthEmailAutoMatchSettingKey, ServerLANDiscoverySettingKey,
 		BackupEnabledSettingKey, BackupBeforeUpgradeSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
-		BackupS3PathStyleSettingKey:
+		BackupS3PathStyleSettingKey,
+		DavyFlixTipsBetweenAccountsSettingKey: // DavyFlix
 		return normalizeAdminBool(key, value)
+	case DavyFlixCinemaWebhookSettingKey: // DavyFlix: cinema mode (davyflix_cinema_settings.go)
+		return normalizeDavyFlixCinemaWebhook(value)
+	case DavyFlixCinemaDevicesSettingKey: // DavyFlix: cinema mode (davyflix_cinema_settings.go)
+		return normalizeDavyFlixCinemaDevices(value)
 
 	case BackupTimeSettingKey:
 		hour, minute, ok := ParseBackupTime(value)

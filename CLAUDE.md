@@ -522,6 +522,30 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   CLAUDE.md van DragoWing/DavyFlix-Android. Wijzig je de API, werk dan ook de app bij.
 - `scripts/check-fork-invariants.sh` (check 36) bewaakt dit na een sync.
 
+## Tip voor jou (DavyFlix-afwijking)
+
+- Een profiel stuurt een film of serie met een berichtje (hooguit 200 tekens) naar een ander profiel. Die krijgt een melding
+  (`davyflix.tip`) en bovenaan Home een rij "Getipt door Davy"; op de titelpagina staat het berichtje met een kruisje om de tip weg te
+  halen. Een seizoen of aflevering gaat als de serie. Een tip staat 90 dagen in de rij, tot de titel bekeken of de tip weggehaald is.
+- Wie wie mag tippen: altijd de profielen van het eigen account; andere accounts alleen met de schakelaar in Admin → Algemeen
+  (`access.davyflix_tips_between_accounts`, standaard uit, want dan zien profielen elkaars namen). Kinderprofielen van een ander
+  account doen nooit mee. Een beheerder mag iedereen tippen. Een titel die de ontvanger niet kan openen, gaat niet door (`skipped`).
+- Code: `internal/davyflixtips/`, `internal/notifications/davyflix_tip.go`, `internal/sections/davyflix_tips.go`,
+  `internal/api/handlers/davyflix_tips.go`, `internal/apiv2/davyflix_tips.go` (`/api/v2/davyflix/tips`), tabel `davyflix_tips`;
+  web `web/src/davyflix/tips/`. De Android-apps gebruiken dezelfde API (`davyflix/.../tips/` in DragoWing/DavyFlix-Android).
+- `scripts/check-fork-invariants.sh` (check 39) bewaakt de bedrading na een sync.
+
+## Bioscoopstand met Home Assistant (DavyFlix-afwijking)
+
+- Admin → Afspelen → Bioscoopstand: een webhook-adres van Home Assistant en de schermen die meedoen. De server meldt `play`, `pause`,
+  `credits` en `stop` (`internal/davyflixcinema/`); de lampen regelt de blueprint in `deploy/davyflix/home-assistant/`. Geen
+  gekozen scherm betekent geen meldingen.
+- Het webhook-adres werkt als wachtwoord: versleuteld opgeslagen (`davyflix_cinema.webhook_url`), nooit in logs of foutmeldingen.
+  De server volgt geen redirects en accepteert alleen een adres dat op `/api/webhook/<id>` eindigt.
+- `credits` komt alleen van een aftitelingsmarker in de tweede helft; zonder marker volgt `stop`. `stop` wacht 8 seconden, zodat de
+  lampen tussen twee afleveringen niet aanspringen. De loop draait alleen op de hoofdserver, niet op de testserver.
+- `scripts/check-fork-invariants.sh` (check 40) bewaakt de bedrading na een sync.
+
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
 
 - Now Playing (dashboard) en Live Activity (Insights) laten de afspeeltijd en de voortgangsbalk van elke spelende

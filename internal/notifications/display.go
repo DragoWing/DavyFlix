@@ -106,6 +106,8 @@ func BuildNotificationDisplay(row DeliveryRow) NotificationDisplay {
 		}
 	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
 		display = issueDisplay(row, display)
+	case DeliveryTypeDavyFlixTip: // DavyFlix
+		display = davyFlixTipDisplay(row, display)
 	case DeliveryTypeWebhookAutoDisabled:
 		display.Category = "webhook_auto_disabled"
 		display.Title = "A webhook stopped working"

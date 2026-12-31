@@ -2293,3 +2293,7 @@
 ./internal/dialogue/companion TestRecapCascadesUseAnIndexDB
 # A playback attempt's expiry is decided by the database's clock: an attempt it counts as expired is not found, and one it counts as live is.
 ./internal/playback/planstore TestAttemptByPlaybackAttemptIDExpiresByTheDatabaseClockDB
+# DavyFlix cinema mode reads what the chosen screens play: the latest session of each that still reports, never another screen's.
+./internal/davyflixcinema TestDavyFlixCinemaReadsScreensDB
+# DavyFlix tips: who may send to whom across accounts, a title the recipient cannot open is not sent, one notification per title, and a watched or dismissed tip is gone.
+./internal/davyflixtips TestDavyFlixTipsDB

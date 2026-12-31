@@ -420,6 +420,12 @@ type Dependencies struct {
 	// signs the artwork of what is on (*catalog.DetailService).
 	DavyFlixLive       DavyFlixLiveService
 	DavyFlixLiveImages AdminImagePresigner
+	// DavyFlixTips is DavyFlix's titles recommended between profiles
+	// (fork-only; nil answers unavailable).
+	DavyFlixTips DavyFlixTipsService
+	// DavyFlixCinema lets Home Assistant's lamps follow a screen
+	// (fork-only; nil answers unavailable).
+	DavyFlixCinema DavyFlixCinemaService
 	// AudioPreferences reads and writes per-series audio preferences
 	// (*handlers.AudioPrefHandler).
 	AudioPreferences AudioPreferenceService
