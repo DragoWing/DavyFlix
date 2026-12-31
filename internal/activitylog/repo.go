@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/logstream"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -127,7 +128,11 @@ func (r *Repo) List(ctx context.Context, opts ListOptions) (ListResult, error) {
 		args = append(args, opts.SessionID)
 		argIdx++
 	}
-	if opts.PlaybackSessionID != "" {
+	if play := logstream.DavyFlixPlaySessions(ctx, r.pool, opts.PlaybackSessionID); len(play) > 1 {
+		conditions = append(conditions, fmt.Sprintf("playback_session_id = ANY($%d) AND playback_session_id <> ''", argIdx))
+		args = append(args, play)
+		argIdx++
+	} else if opts.PlaybackSessionID != "" {
 		conditions = append(conditions, fmt.Sprintf("playback_session_id = $%d AND playback_session_id <> ''", argIdx))
 		args = append(args, opts.PlaybackSessionID)
 		argIdx++

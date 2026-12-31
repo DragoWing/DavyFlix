@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/logstream"
 )
 
 type EntryRow struct {
@@ -40,9 +42,12 @@ type ListOptions struct {
 	UserID            *int
 	SessionID         string
 	PlaybackSessionID string
-	Query             string
-	Limit             int
-	Cursor            string
+	// davyflixPlaySessions are the sessions of the history row that
+	// PlaybackSessionID names, when several were merged into it. List fills it.
+	davyflixPlaySessions []string
+	Query                string
+	Limit                int
+	Cursor               string
 }
 
 type ListResult struct {
@@ -59,6 +64,7 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 }
 
 func (r *Repo) List(ctx context.Context, opts ListOptions) (ListResult, error) {
+	opts.davyflixPlaySessions = logstream.DavyFlixPlaySessions(ctx, r.pool, opts.PlaybackSessionID)
 	query, args, limit, err := buildListQuery(opts)
 	if err != nil {
 		return ListResult{}, err
@@ -193,7 +199,11 @@ func buildListQuery(opts ListOptions) (string, []any, int, error) {
 		args = append(args, opts.SessionID)
 		argIdx++
 	}
-	if opts.PlaybackSessionID != "" {
+	if len(opts.davyflixPlaySessions) > 1 {
+		conditions = append(conditions, fmt.Sprintf("playback_session_id = ANY($%d)", argIdx))
+		args = append(args, opts.davyflixPlaySessions)
+		argIdx++
+	} else if opts.PlaybackSessionID != "" {
 		conditions = append(conditions, fmt.Sprintf("playback_session_id = $%d", argIdx))
 		args = append(args, opts.PlaybackSessionID)
 		argIdx++

@@ -118,6 +118,8 @@ type observation struct {
 	errorCode   string
 	authClass   string
 	userID      *int
+	// davyflixPlaybackSession is the playback session the request acted on.
+	davyflixPlaybackSession string
 	// untimed keeps the request out of requestDuration (metaUntimed).
 	untimed bool
 	// operationError is the application error a handler returned, captured
@@ -321,6 +323,9 @@ func report(r *http.Request, o *observation, status int, hijacked bool, bodyByte
 	if o.userID != nil {
 		attrs = append(attrs, "user_id", *o.userID)
 	}
+	if id := o.davyflixPlaybackSessionToLog(status); id != "" {
+		attrs = append(attrs, "playback_session_id", id)
+	}
 	attrs = append(attrs, o.db.LogAttrs()...)
 	if o.operationError != nil {
 		// The underlying application error is logged under the same request_id
@@ -413,6 +418,7 @@ func observeOperation(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
 		o.operationID = op.OperationID
 		o.pathPattern = op.Path
+		o.davyflixPlaybackSession = davyflixPathPlaybackSession(op.Path, ctx.Param("session_id"))
 		o.untimed, _ = op.Metadata[metaUntimed].(bool)
 		if class, _ := op.Metadata[metaClass].(Class); class == ClassPublic {
 			o.authClass = authClassPublic

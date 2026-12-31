@@ -377,11 +377,12 @@ func (t *playbackStartTimingsV3) mark(stage string) {
 	t.last = now
 }
 
-func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
+func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID, sessionID string) {
 	attrs := []any{
 		logComponentKey, playbackLogValueV3,
 		requestIDLogKeyV3, chimw.GetReqID(ctx),
 		"playback_attempt_id", attemptID,
+		virtualVerdictLogKeyPlaybackSession, sessionID,
 		"total_ms", time.Since(t.started).Milliseconds(),
 	}
 	attrs = append(attrs, t.attrs...)
@@ -2616,7 +2617,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	startCtx, startTrace := davyflixstarts.WithTrace(r.Context())
 	r = r.WithContext(startCtx)
 	defer func() {
-		timings.log(r.Context(), req.PlaybackAttemptID)
+		timings.log(r.Context(), req.PlaybackAttemptID, davyflixDecision.SessionID)
 		h.davyflixRecordStart(r, startTrace, req.PlaybackAttemptID, davyflixDecision, timings)
 	}()
 	if err := json.Unmarshal(body, &req); err != nil {
@@ -4680,6 +4681,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	planDecisionAttrs := []any{
 		logComponentKey, playbackLogValueV3,
 		requestIDLogKeyV3, chimw.GetReqID(r.Context()),
+		"playback_session_id", session.ID,
 		"outcome", "plan",
 		"decision_reason", result.Plan.DecisionReason,
 		routeDowngradeLogKeyV3, result.RouteDowngrade,

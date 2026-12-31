@@ -567,6 +567,19 @@ else
   reject "cinema mode must stay wired (internal/davyflixcinema, web/src/davyflix/cinema)"
 fi
 
+# 41. "View logs" in the playback history finds the log lines of a play: lines
+# that name the session differently, the requests of the play, and the other
+# sessions merged into the row.
+if grep -q 'davyflixPlaybackSession(component, attrs)' internal/opslog/handler.go \
+  && grep -q 'DavyFlixPlaySessions' internal/opslog/repo.go \
+  && grep -q 'DavyFlixPlaySessions' internal/activitylog/repo.go \
+  && grep -q 'davyflixPlaybackSessionToLog' internal/apiv2/observe.go \
+  && grep -q 'davyflixNotePlaybackSession' internal/apiv2/playback.go; then
+  pass "playback history finds the logs of a play"
+else
+  reject "log lines of a play must stay findable (internal/opslog/davyflix_playback_session.go, internal/apiv2/davyflix_playback_log.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
