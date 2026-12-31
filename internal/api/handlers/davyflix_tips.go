@@ -36,10 +36,7 @@ func (h *SectionHandler) injectDavyFlixTips(ctx context.Context, resolved []sect
 	if len(itemIDs) == 0 {
 		return resolved
 	}
-	row, err := sections.DavyFlixTipsSection(title, itemIDs)
-	if err != nil {
-		return resolved
-	}
+	row := sections.DavyFlixTipsSection(title, itemIDs)
 	at := 0
 	for i, s := range resolved {
 		if s.SectionType == sections.SectionContinueWatching {

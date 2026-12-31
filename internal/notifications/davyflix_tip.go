@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Silo-Server/silo-server/internal/davyflixtips"
 	"github.com/oklog/ulid/v2"
+
+	"github.com/Silo-Server/silo-server/internal/davyflixtips"
 )
 
 // DeliveryTypeDavyFlixTip tells a profile that another one recommended it a
@@ -46,10 +47,7 @@ func (s *System) DavyFlixNotifyTip(ctx context.Context, n davyflixtips.Notice) e
 	if err != nil || !enabled {
 		return err
 	}
-	flags, err := json.Marshal(DavyFlixTipFlags{From: n.FromName, Message: n.Message, Language: n.Language})
-	if err != nil {
-		return err
-	}
+	flags, _ := json.Marshal(DavyFlixTipFlags{From: n.FromName, Message: n.Message, Language: n.Language}) // plain strings always encode
 	_, err = s.DispatchOperational(ctx, Delivery{
 		ID:          ulid.Make().String(),
 		UserID:      n.To.UserID,

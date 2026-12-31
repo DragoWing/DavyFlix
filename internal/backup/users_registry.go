@@ -88,7 +88,6 @@ var excludedUserTables = map[string]string{
 	"iptv_favorites":                   "channel ids of an IPTV source a restore leaves out (DavyFlix)",
 	"iptv_recents":                     "channel ids of an IPTV source a restore leaves out (DavyFlix)",
 	"davyflix_live_channel_access":     "the administrator's choice of channels per profile (DavyFlix)",
-	"davyflix_tips":                    "titles recommended between profiles, gone after 90 days (DavyFlix)",
 	"davyflix_live_hidden_groups":      "the administrator's choice of channels per profile (DavyFlix)",
 	"watch_provider_auth_sessions":     "watch-provider credentials",
 	"history_import_connect_sessions":  excludedHistoryImport,

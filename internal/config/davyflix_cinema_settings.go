@@ -55,8 +55,8 @@ func normalizeDavyFlixCinemaDevices(value string) (string, error) {
 	if err != nil || len(devices) == 0 {
 		return "", err
 	}
-	out, err := json.Marshal(devices)
-	return string(out), err
+	out, _ := json.Marshal(devices) // plain strings always encode
+	return string(out), nil
 }
 
 // normalizeDavyFlixCinemaWebhook accepts a Home Assistant webhook URL. Its
@@ -66,7 +66,7 @@ func normalizeDavyFlixCinemaWebhook(value string) (string, error) {
 		return "", nil
 	}
 	u, err := url.Parse(value)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+	if err != nil || strings.TrimSuffix(u.Scheme, "s") != "http" || u.Host == "" || u.User != nil ||
 		len(strings.TrimPrefix(u.Path, "/api/webhook/")) < 8 || !strings.HasPrefix(u.Path, "/api/webhook/") {
 		return "", errors.New(DavyFlixCinemaWebhookSettingKey + " must be a Home Assistant webhook address: http(s)://<home assistant>/api/webhook/<id>")
 	}

@@ -118,7 +118,8 @@ func (s *Service) configured(ctx context.Context) (webhook string, devices []str
 
 // playing reads what the devices play, the latest session of each.
 func (s *Service) playing(ctx context.Context, devices []string) (map[string]Playing, error) {
-	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (ps.device_id)
+	//nolint:rowserrcheck // pgx.ForEachRow returns rows.Err
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (ps.device_id)
 			ps.device_id,
 			CASE WHEN e.content_id IS NULL THEN 'movie' ELSE 'episode' END,
 			COALESCE(series.title, item.title, ''),
@@ -134,9 +135,12 @@ func (s *Service) playing(ctx context.Context, devices []string) (map[string]Pla
 		LEFT JOIN media_items item ON item.content_id = f.content_id
 		WHERE ps.device_id = ANY($1) AND ps.updated_at > now() - interval '`+silentAfter+`'
 		ORDER BY ps.device_id, ps.started_at DESC, ps.session_id`, devices)
+	if err != nil {
+		return nil, fmt.Errorf("davyflixcinema: query sessions: %w", err)
+	}
 	out := make(map[string]Playing)
 	var p Playing
-	_, err := pgx.ForEachRow(rows, []any{&p.DeviceID, &p.Type, &p.Title, &p.Paused, &p.Position, &p.PositionAt, &p.Duration, &p.CreditsStart}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&p.DeviceID, &p.Type, &p.Title, &p.Paused, &p.Position, &p.PositionAt, &p.Duration, &p.CreditsStart}, func() error {
 		out[p.DeviceID] = p
 		return nil
 	})
@@ -205,10 +209,7 @@ func (s *Service) sendRetry(ctx context.Context, webhook string, e Event) error 
 
 // send posts one event. Its errors never name the address.
 func (s *Service) send(ctx context.Context, webhook string, e Event) error {
-	body, err := json.Marshal(payload{Event: e.Name, Device: e.Playing.DeviceID, Type: e.Playing.Type, Title: e.Playing.Title})
-	if err != nil {
-		return err
-	}
+	body, _ := json.Marshal(payload{Event: e.Name, Device: e.Playing.DeviceID, Type: e.Playing.Type, Title: e.Playing.Title}) // plain strings always encode
 	// The administrator's own Home Assistant is usually on the local network.
 	req, err := http.NewRequestWithContext(netguard.WithPrivateAccess(ctx), http.MethodPost, webhook, bytes.NewReader(body))
 	if err != nil {

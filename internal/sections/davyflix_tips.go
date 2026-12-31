@@ -16,12 +16,9 @@ type DavyFlixTipsConfig struct {
 
 // DavyFlixTipsSection is the home row of the titles other profiles
 // recommended to the viewer (internal/davyflixtips).
-func DavyFlixTipsSection(title string, itemIDs []string) (ResolvedSection, error) {
-	config, err := json.Marshal(DavyFlixTipsConfig{ItemIDs: itemIDs})
-	if err != nil {
-		return ResolvedSection{}, err
-	}
-	return ResolvedSection{ID: "davyflix-tips", SectionType: SectionDavyFlixTips, Title: title, ItemLimit: DefaultItemLimit, Config: config}, nil
+func DavyFlixTipsSection(title string, itemIDs []string) ResolvedSection {
+	config, _ := json.Marshal(DavyFlixTipsConfig{ItemIDs: itemIDs}) // plain strings always encode
+	return ResolvedSection{ID: "davyflix-tips", SectionType: SectionDavyFlixTips, Title: title, ItemLimit: DefaultItemLimit, Config: config}
 }
 
 func (f *Fetcher) fetchDavyFlixTips(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {

@@ -94,6 +94,7 @@ export function useTipTarget(): TipTarget | null {
       return () => listeners.delete(listener);
     },
     () => target,
+    () => null,
   );
 }
 

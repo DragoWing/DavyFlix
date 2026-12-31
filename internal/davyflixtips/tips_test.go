@@ -22,7 +22,7 @@ func (f *fakeNotifier) DavyFlixNotifyTip(_ context.Context, n Notice) error {
 	return nil
 }
 
-//nolint:gocyclo // one database, one story: who, send, read, watch, dismiss
+//nolint:funlen // one database, one story: who, send, read, watch, dismiss
 func TestDavyFlixTipsDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
