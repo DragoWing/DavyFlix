@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import { COLOR_PRESET } from "@/davyflix/overlays/colorBadges";
+import { CLEAN_PRESET, COLOR_PRESET, GLASS_PRESET } from "@/davyflix/overlays/colorBadges";
 import { readableTextOn } from "./style";
 import type { OverlayPreset, PresetId } from "./types";
 
@@ -232,6 +232,8 @@ export const OVERLAY_PRESETS: Record<PresetId, OverlayPreset> = {
     accentStrategy: "text",
   },
   color: COLOR_PRESET, // DavyFlix
+  glass: GLASS_PRESET,
+  clean: CLEAN_PRESET,
 };
 
 export const PRESET_IDS = [
@@ -243,6 +245,8 @@ export const PRESET_IDS = [
   "plate",
   "band",
   "color", // DavyFlix
+  "glass",
+  "clean",
 ] as const satisfies readonly PresetId[];
 
 export function getPreset(id: PresetId): OverlayPreset {
