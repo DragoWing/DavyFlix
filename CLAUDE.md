@@ -684,6 +684,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Web: `web/src/davyflix/overlays/genreBadge.ts`, bedraad in `web/src/lib/overlays/` (`types.ts`, `extractors.ts`, `registry/index.ts`).
   Server: het id staat in `contracts/settings/v1/schemas/card-overlays.json` en in `cardOverlayIDs` (`internal/settingsmigrate/plan.go`),
   zonder revisieverhoging; ontbreekt het daar na een sync, dan weigert de server elke wijziging van de labels.
+- In de stijl Band laat Silo weg wat niet op de regel past. Het genre komt dan op een eigen regel, boven de onderste of onder de
+  bovenste strook (`web/src/davyflix/overlays/genreOwnLine.ts`, haak in `BandMarks`; Android `BandStrip` in `CardOverlays.kt`).
 - De Android-apps tekenen hetzelfde label (`OverlayRegistry.kt` in DragoWing/DavyFlix-Android); wijzig ze samen.
 - `scripts/check-fork-invariants.sh` (check 42) bewaakt dit na een sync.
 

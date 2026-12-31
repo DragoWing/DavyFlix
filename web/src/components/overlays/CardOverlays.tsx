@@ -1,6 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useLanguageNamesLoaded } from "@/lib/languageNamesLoader";
+import {
+  genreMarkIndex,
+  putGenreOnOwnLine,
+  resetGenreLine,
+} from "@/davyflix/overlays/genreOwnLine";
 import { useUnstartedEpisodeCounts } from "@/hooks/useUnstartedEpisodeCounts";
 import { applyOverlayStyle, getPreset, orderedOverlaysForPosition } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
@@ -239,7 +244,9 @@ function BandMarks({
   badges,
   preset,
   scalingMode,
+  edge,
 }: {
+  edge: "top" | "bottom";
   badges: ResolvedBadge[];
   preset: OverlayPreset;
   scalingMode: ScalingMode;
@@ -253,19 +260,30 @@ function BandMarks({
     const units = Array.from(row?.children ?? []) as HTMLElement[];
     const [first] = units;
     if (!row || !first || units.length < 2) return;
+    // DavyFlix: the genre takes a line of its own instead of dropping.
+    const genreIndex = genreMarkIndex(badges);
+    const genre = genreIndex > 0 ? units[genreIndex] : undefined;
     const fit = () => {
+      resetGenreLine(row, genre);
       // Measure every mark at its full width.
       for (const unit of units) unit.style.display = "";
       first.style.flexShrink = "0";
       // Half a pixel absorbs subpixel rounding of the measured edges.
       const limit = row.getBoundingClientRect().right + 0.5;
-      const firstDropped = units.findIndex(
-        (unit, index) => index > 0 && unit.getBoundingClientRect().right > limit,
-      );
+      const firstTooWide = () =>
+        units.findIndex((unit, index) => index > 0 && unit.getBoundingClientRect().right > limit);
+      let firstDropped = firstTooWide();
       if (firstDropped === -1) return;
+      const genreMoves = genre !== undefined && genreIndex >= firstDropped;
+      if (genreMoves) {
+        genre.style.display = "none";
+        firstDropped = firstTooWide();
+        if (firstDropped === -1) firstDropped = units.length;
+      }
       for (const unit of units.slice(firstDropped)) unit.style.display = "none";
       // The first mark may shrink, and truncate, once it is alone.
       if (firstDropped === 1) first.style.flexShrink = "";
+      if (genreMoves) putGenreOnOwnLine(row, genre, edge);
     };
     fit();
     if (typeof ResizeObserver === "undefined") return;
@@ -274,7 +292,8 @@ function BandMarks({
     observer.observe(row);
     for (const unit of units) observer.observe(unit);
     return () => observer.disconnect();
-  }, [marksKey, preset, scalingMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- marksKey stands for the badges, resolved anew on every render
+  }, [marksKey, preset, scalingMode, edge]);
 
   return (
     <div ref={rowRef} className="flex min-w-0 items-center" style={{ gap }}>
@@ -536,7 +555,7 @@ function CardOverlaysLayer({
             }}
           >
             <div className="min-w-0 flex-1" style={{ paddingTop: edgeInset }}>
-              <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} />
+              <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} edge="top" />
             </div>
             {status ? (
               <div
@@ -612,6 +631,7 @@ function CardOverlaysLayer({
               badges={[...bottomLeft, ...bottomRight]}
               preset={preset}
               scalingMode={scalingMode}
+              edge="bottom"
             />
           </div>
         ) : (
