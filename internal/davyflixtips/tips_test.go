@@ -103,6 +103,13 @@ func TestDavyFlixTipsDB(t *testing.T) {
 		t.Fatalf("tips = %+v, %v", tips, err)
 	}
 
+	// A message sent after a tip without one is new to the recipient.
+	for i, message := range []string{"", "Toch een berichtje"} {
+		if _, err := s.Send(ctx, admin, "film", []Profile{kid2}, message); err != nil || len(notifier.told) != 2+i || notifier.told[1+i].Message != message {
+			t.Fatalf("notices = %+v, %v", notifier.told, err)
+		}
+	}
+
 	row := func(want string, items ...string) {
 		t.Helper()
 		title, got, err := s.Row(ctx, main2)
@@ -126,7 +133,7 @@ func TestDavyFlixTipsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	row("")
-	if _, err := s.Send(ctx, admin, "film", []Profile{main2}, ""); err != nil || len(notifier.told) != 3 {
+	if _, err := s.Send(ctx, admin, "film", []Profile{main2}, ""); err != nil || len(notifier.told) != 5 {
 		t.Fatalf("a dismissed title sent again: %+v, %v", notifier.told, err)
 	}
 

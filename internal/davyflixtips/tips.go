@@ -27,7 +27,8 @@ const (
 	// shown is how long a tip stays without being watched or dismissed.
 	shown = "90 days"
 	// again is how old an earlier tip must be before sending the same title
-	// to the same profile notifies it once more.
+	// to the same profile notifies it once more. A first message sent after a
+	// tip without one always does: the earlier notification lacks it.
 	again = "1 day"
 )
 
@@ -217,7 +218,7 @@ func (s *Service) store(ctx context.Context, from Profile, itemID string, to []R
 		for _, r := range to {
 			var isNew bool
 			err := tx.QueryRow(ctx, `WITH before AS (
-				SELECT created_at, dismissed_at FROM davyflix_tips
+				SELECT created_at, dismissed_at, message FROM davyflix_tips
 				WHERE to_user_id = $2 AND to_profile_id = $3 AND from_user_id = $4 AND from_profile_id = $5 AND media_item_id = $7
 			), saved AS (
 				INSERT INTO davyflix_tips (id, to_user_id, to_profile_id, from_user_id, from_profile_id, from_name, media_item_id, message)
@@ -225,7 +226,8 @@ func (s *Service) store(ctx context.Context, from Profile, itemID string, to []R
 				ON CONFLICT ON CONSTRAINT davyflix_tips_once DO UPDATE
 				SET from_name = EXCLUDED.from_name, message = EXCLUDED.message, created_at = now(), dismissed_at = NULL
 			)
-			SELECT NOT EXISTS (SELECT 1 FROM before WHERE dismissed_at IS NULL AND created_at > now() - interval '`+again+`')`,
+			SELECT NOT EXISTS (SELECT 1 FROM before WHERE dismissed_at IS NULL AND created_at > now() - interval '`+again+`'
+				AND (message <> '' OR $8 = ''))`,
 				ulid.Make().String(), r.UserID, r.ProfileID, from.UserID, from.ProfileID, name, itemID, message).Scan(&isNew)
 			if err != nil {
 				return err
