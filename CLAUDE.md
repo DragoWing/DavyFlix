@@ -439,6 +439,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de vorige admin-historyrij wordt in die rij samengevoegd (`admin_playback_history_merges`); een
   onafgemaakte poging onder 30 s zonder play om bij aan te sluiten wordt niet vastgelegd. Code:
   `internal/api/handlers/playback_history_merge.go`, aangeroepen vanuit `historyBatch`.
+- Opnieuw kijken (niet samenvoegen) is alleen een sessie na een Completed play die vóór de helft begint. Het beginpunt is
+  het grootste van de eerste gemelde positie en het verste gekeken punt min de kijktijd (`playStartPosition`): een speler
+  die bij hervatten eerst 0:00 meldt en dan pas naar het hervatpunt springt, telt zo niet als opnieuw kijken.
 - Top titles en Most active profiles tellen een voltooiing binnen 3 uur na de vorige van hetzelfde
   profiel en dezelfde titel niet opnieuw (`adminTopActivityPlaysCTE`).
 - Of een play Completed is, volgt uit het verste punt dat door kijken bereikt is (`WatchTime.FurthestPosition`), niet alleen
@@ -524,6 +527,30 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De Android-apps (telefoon en TV) hebben alles behalve Ask, dat er ook bij Silo alleen op de website is; zie "Watch Companion" in
   CLAUDE.md van DragoWing/DavyFlix-Android. Wijzig je de API, werk dan ook de app bij.
 - `scripts/check-fork-invariants.sh` (check 36) bewaakt dit na een sync.
+
+## Tip voor jou (DavyFlix-afwijking)
+
+- Een profiel stuurt een film of serie met een berichtje (hooguit 200 tekens) naar een ander profiel. Die krijgt een melding
+  (`davyflix.tip`) en bovenaan Home een rij "Getipt door Davy"; op de titelpagina staat het berichtje met een kruisje om de tip weg te
+  halen. Een seizoen of aflevering gaat als de serie. Een tip staat 90 dagen in de rij, tot de titel bekeken of de tip weggehaald is.
+- Wie wie mag tippen: altijd de profielen van het eigen account; andere accounts alleen met de schakelaar in Admin → Algemeen
+  (`access.davyflix_tips_between_accounts`, standaard uit, want dan zien profielen elkaars namen). Kinderprofielen van een ander
+  account doen nooit mee. Een beheerder mag iedereen tippen. Een titel die de ontvanger niet kan openen, gaat niet door (`skipped`).
+- Code: `internal/davyflixtips/`, `internal/notifications/davyflix_tip.go`, `internal/sections/davyflix_tips.go`,
+  `internal/api/handlers/davyflix_tips.go`, `internal/apiv2/davyflix_tips.go` (`/api/v2/davyflix/tips`), tabel `davyflix_tips`;
+  web `web/src/davyflix/tips/`. De Android-apps gebruiken dezelfde API (`davyflix/.../tips/` in DragoWing/DavyFlix-Android).
+- `scripts/check-fork-invariants.sh` (check 39) bewaakt de bedrading na een sync.
+
+## Bioscoopstand met Home Assistant (DavyFlix-afwijking)
+
+- Admin → Afspelen → Bioscoopstand: een webhook-adres van Home Assistant en de schermen die meedoen. De server meldt `play`, `pause`,
+  `credits` en `stop` (`internal/davyflixcinema/`); de lampen regelt de blueprint in `deploy/davyflix/home-assistant/`. Geen
+  gekozen scherm betekent geen meldingen.
+- Het webhook-adres werkt als wachtwoord: versleuteld opgeslagen (`davyflix_cinema.webhook_url`), nooit in logs of foutmeldingen.
+  De server volgt geen redirects en accepteert alleen een adres dat op `/api/webhook/<id>` eindigt.
+- `credits` komt alleen van een aftitelingsmarker in de tweede helft; zonder marker volgt `stop`. `stop` wacht 8 seconden, zodat de
+  lampen tussen twee afleveringen niet aanspringen. De loop draait alleen op de hoofdserver, niet op de testserver.
+- `scripts/check-fork-invariants.sh` (check 40) bewaakt de bedrading na een sync.
 
 ## Live sessie-overzicht in Admin (DavyFlix-afwijking)
 

@@ -46,6 +46,12 @@ tells it. It names the arrived movie or series in `series_id`, carries
 out once per account, profile and item. See
 [Watchlist arrivals](architecture/notifications.md#watchlist-arrivals).
 
+A `davyflix.tip` delivery (DavyFlix) tells a profile that another one recommended
+it a title. It names the movie or series in `series_id` and carries
+`{"tip_from", "tip_message", "tip_language"}` in `reason_flags`; the message is
+absent when the sender left it empty. Tips are sent and read through
+`/api/v2/davyflix/tips`.
+
 Delivery insertion serializes each profile's timestamp allocation through a
 database row lock held until commit. A trigger assigns `created_at` strictly
 above that profile's previous committed timestamp, even when a transaction

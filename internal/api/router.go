@@ -43,9 +43,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
+	"github.com/Silo-Server/silo-server/internal/davyflixcinema"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
+	"github.com/Silo-Server/silo-server/internal/davyflixtips"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/dialogue"
 	"github.com/Silo-Server/silo-server/internal/dialogue/companion"
@@ -3845,6 +3847,25 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.DavyFlixLive = davyflixlive.NewService(deps.DB)
 		if detailSvc != nil {
 			v2deps.DavyFlixLiveImages = detailSvc
+		}
+	}
+	// DavyFlix fork: cinema mode. cmd/silo runs the loop that follows screens.
+	if deps.DB != nil && settingsRepo != nil {
+		v2deps.DavyFlixCinema = davyflixcinema.NewService(deps.DB, settingsRepo)
+	}
+	// DavyFlix fork: titles recommended between profiles.
+	if deps.DB != nil && deps.Notifications != nil {
+		tips := davyflixtips.NewService(deps.DB, deps.Notifications,
+			func(ctx context.Context) bool {
+				value, err := settingsRepo.Get(ctx, config.DavyFlixTipsBetweenAccountsSettingKey)
+				return err == nil && value == "true"
+			},
+			func(ctx context.Context, userID int, profileID string) string {
+				return handlers.DavyFlixProfileLanguage(ctx, deps.UserStoreProvider, userID, profileID)
+			})
+		v2deps.DavyFlixTips = tips
+		if sectionHandler != nil {
+			sectionHandler.DavyFlixTips = tips
 		}
 	}
 	// Server identity is public discovery data, so it reads through the raw

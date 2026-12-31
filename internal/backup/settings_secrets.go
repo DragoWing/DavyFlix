@@ -49,7 +49,7 @@ var restoredSecretSettings = strings.Fields(`
 	s3.operational_access_key s3.operational_secret_key s3.operational_token_secret
 	backup.s3.secret_key
 	storage.transition.target redis.url redis.sentinel_password
-	tmdb.api_key mdblist.api_key introdb.api_key
+	tmdb.api_key mdblist.api_key introdb.api_key davyflix_cinema.webhook_url
 	ai.providers ai.chatgpt.credentials ai.api_key ai.asr_api_key subtitle_ai.api_key
 	recommendations.embedding_auth_token recommendations.openai_api_key
 	catalog.search.meilisearch.api_key watchsync.simkl.client_id watchsync.simkl.client_secret

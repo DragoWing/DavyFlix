@@ -51,6 +51,7 @@ import type {
 import { notificationKeys } from "./keys";
 import { toast } from "sonner";
 import { codeNumber, t } from "@/i18n";
+import { TIP_NOTIFICATION, tipNotificationText } from "@/davyflix/tips/tipNotification"; // DavyFlix
 
 const NOTIFICATIONS_PAGE_SIZE = 25;
 
@@ -693,6 +694,7 @@ export function applyNotificationsSnapshot(queryClient: QueryClient, rows: AppNo
 export function notificationToast(
   notification: AppNotification,
 ): { title: string; description?: string } | null {
+  if (notification.type === TIP_NOTIFICATION) return tipNotificationText(notification); // DavyFlix
   if (notification.type === "episode.available" && notification.series_title) {
     return {
       title: t("web.notifications.toast.newEpisode", { series: notification.series_title }),

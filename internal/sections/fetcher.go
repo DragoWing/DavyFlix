@@ -1426,6 +1426,8 @@ func (f *Fetcher) fetchSection(ctx context.Context, s ResolvedSection, libraryID
 		return f.fetchProfileActivityFeed(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
 	case SectionWatchlist, SectionFavorites:
 		return f.fetchPersonalListSection(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
+	case SectionDavyFlixTips: // DavyFlix
+		return f.fetchDavyFlixTips(ctx, s, libraryID, libraryIDs, filter)
 	default:
 		return nil, 0, fmt.Errorf("unsupported section type: %s", s.SectionType)
 	}

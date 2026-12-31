@@ -62,6 +62,8 @@ var SensitiveSettingKeys = map[string]bool{
 	"s3.operational_access_key":   true,
 	"s3.operational_secret_key":   true,
 	"s3.operational_token_secret": true,
+	// DavyFlix cinema mode: whoever knows the webhook can trigger it.
+	"davyflix_cinema.webhook_url": true,
 	// The dedicated backup bucket (internal/backup reads it decrypted).
 	"backup.s3.secret_key": true,
 	// A staged storage transition contains a complete target credential bundle.
