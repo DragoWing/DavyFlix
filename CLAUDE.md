@@ -677,6 +677,16 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   profielthema gaat voor op de accentkleur van Admin → Branding. De videospeler blijft zwart.
 - De Android-apps (DragoWing/DavyFlix-Android) lezen en schrijven dezelfde key; houd de kleuren gelijk.
 
+## Genre op de poster (DavyFlix-afwijking)
+
+- Elke poster toont het eerste genre van de titel als label, naast de labels van Silo (1080p, HDR, audio). Badge-id `genre`, standaard
+  aan en rechtsonder. Admin → Settings → Appearance zet hem voor iedereen uit of op een andere plek, Instellingen → Interface per profiel.
+- Web: `web/src/davyflix/overlays/genreBadge.ts`, bedraad in `web/src/lib/overlays/` (`types.ts`, `extractors.ts`, `registry/index.ts`).
+  Server: het id staat in `contracts/settings/v1/schemas/card-overlays.json` en in `cardOverlayIDs` (`internal/settingsmigrate/plan.go`),
+  zonder revisieverhoging; ontbreekt het daar na een sync, dan weigert de server elke wijziging van de labels.
+- De Android-apps tekenen hetzelfde label (`OverlayRegistry.kt` in DragoWing/DavyFlix-Android); wijzig ze samen.
+- `scripts/check-fork-invariants.sh` (check 42) bewaakt dit na een sync.
+
 ## Avatars: iedereen heeft er een (DavyFlix-afwijking)
 
 - Een profiel zonder eigen avatar krijgt vanzelf een van de 48 ingebouwde (`internal/profileavatar/davyflix_presets.go`,

@@ -43,6 +43,7 @@ export type OverlayId =
   | "year"
   | "runtime"
   | "original_language"
+  | "genre" // DavyFlix
   | "studio"
   | "network"
   // ribbons (status / awards)
@@ -77,6 +78,7 @@ export interface OverlayData {
   year?: number | null;
   runtime?: number | null;
   original_language?: string;
+  genre?: string; // DavyFlix
   studio?: string;
   network?: string;
   // ribbons
