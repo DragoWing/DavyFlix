@@ -452,6 +452,11 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   zodat een afgebroken transcode van een minuut niet het label van een hele film bepaalt.
 - De pagina Playback History toont lopende sessies bovenaan, met "Speelt nu" of "Gepauzeerd" (`web/src/davyflix/history/`). Ze staan
   nog niet in de database en tellen niet mee in Completed en Partial; dat gebeurt bij het stoppen.
+- "Logs bekijken" bij een play filtert op `playback_session_id`. Veel afspeelregels noemen de sessie `session` of (component
+  `playback`) `session_id`, en `/api/v2`-verzoeken noemden hem niet, dus een play zonder fouten had geen enkele vindbare regel.
+  `internal/opslog/davyflix_playback_session.go` en `internal/apiv2/davyflix_playback_log.go` vullen dat veld. Geslaagde
+  voortgangsmeldingen, segmenten en manifesten krijgen het bewust niet: die duwen de rest van de eerste pagina. Het filter toont
+  ook de logs van sessies die in de rij zijn samengevoegd (`logstream.DavyFlixPlaySessions`). Bewaakt door check 41.
 - `scripts/check-fork-invariants.sh` (check 12) en `TestAdminHistoryMergesPlaysDB` bewaken dit na een sync.
 
 ## Bekeken bij het einde (DavyFlix-afwijking)

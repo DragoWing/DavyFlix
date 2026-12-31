@@ -1836,6 +1836,9 @@
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
 ./internal/opslog TestInsertNodeBatchReportsRejectedEntriesDB
 
+# DavyFlix: "View logs" of a history row covers every session merged into it.
+./internal/opslog TestDavyFlixListFindsEverySessionOfAPlayDB
+
 # A transcode node's source grant is honored only while the catalog has its
 # exact media file: the row id, at exactly the granted path, not missing.
 ./internal/scanner TestFileRepositoryIsActiveFileDB

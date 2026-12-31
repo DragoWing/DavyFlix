@@ -515,6 +515,7 @@ func registerPlayback(reg *Registry) {
 		if err != nil {
 			return nil, playbackProblem(err)
 		}
+		davyflixNotePlaybackSession(ctx, response.SessionID)
 		return &PlaybackStartOutput{Body: playbackDecision(response)}, nil
 	})
 	Register(reg, op(http.MethodPost, "/{session_id}/progress", opUpdatePlaybackProgress), func(ctx context.Context, in *PlaybackProgressInput) (*PlaybackMutationOutput, error) {
