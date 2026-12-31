@@ -33,7 +33,6 @@ func (p *provider) list(ctx context.Context, path string) error {
 	return nil
 }
 
-//nolint:funlen // one database, one story: empty, confirmed, sampled, found again
 func TestDavyFlixTitlesWithoutStreamsDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {

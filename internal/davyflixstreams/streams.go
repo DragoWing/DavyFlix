@@ -136,7 +136,6 @@ func (t *Tracker) use(pool *pgxpool.Pool) {
 }
 
 func (t *Tracker) reload(ctx context.Context) error {
-	//nolint:rowserrcheck // pgx.CollectRows returns rows.Err
 	rows, err := t.pool.Query(ctx, `SELECT c.content_id FROM davyflix_stream_checks c
 		WHERE c.state = 'none' AND NOT EXISTS (
 			SELECT 1 FROM media_files f WHERE `+realFileSQL+`
@@ -156,7 +155,6 @@ func (t *Tracker) reload(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read unavailable titles: %w", err)
 	}
-	//nolint:rowserrcheck // pgx.CollectRows returns rows.Err
 	rows, err = t.pool.Query(ctx, `SELECT DISTINCT virtual_path FROM davyflix_stream_checks WHERE state <> 'found'`)
 	if err != nil {
 		return fmt.Errorf("query waiting titles: %w", err)
