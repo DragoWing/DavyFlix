@@ -915,6 +915,10 @@ var mutationWithoutLegacyRow = map[string]string{
 	// DavyFlix: live online and browsing status (fork-only).
 	"reportDavyFlixPresence": "DavyFlix-only presence heartbeat (no v1 equivalent): it overwrites the device's latest status, so a replay converges.",
 	"leaveDavyFlixPresence":  "DavyFlix-only presence sign-off (no v1 equivalent): marking a device offline again changes nothing, so a replay converges.",
+	// DavyFlix: tips between profiles and cinema mode (fork-only).
+	"sendDavyFlixTip":         "DavyFlix-only tip (no v1 equivalent): a profile has one tip per sender and title and is notified of it at most once a day, so a replay converges.",
+	"dismissDavyFlixTip":      "DavyFlix-only tip removal (no v1 equivalent): dismissing a dismissed tip changes nothing, so a replay converges.",
+	"testAdminDavyFlixCinema": "DavyFlix-only lamp test (no v1 equivalent): every call signals Home Assistant again, so it is non-retryable.",
 	// DavyFlix Control (upstream #6550; docs/playback-api.md, Remote devices).
 	"syncRemotePlayback":    "V2-only device report and wait; no v1 equivalent. It overwrites the device's state, so a replay converges.",
 	"requestRemotePlayback": "V2-only device control; no v1 equivalent. The operation ID identifies the request, so a replay changes nothing.",

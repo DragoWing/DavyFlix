@@ -557,6 +557,29 @@ else
   reject "web messages without text (web/src/davyflix/locales, catalogParts in web/vite.config.ts)"
 fi
 
+# 39. Tip voor jou: a profile recommends a title to another one.
+if grep -q 'injectDavyFlixTips' internal/api/handlers/sections.go \
+  && grep -q 'DavyFlixTips' internal/api/router.go \
+  && grep -q 'DeliveryTypeDavyFlixTip' internal/notifications/display.go \
+  && grep -q 'TipDialogHost' web/src/App.tsx \
+  && grep -q 'tip' web/src/components/MediaItemMenu.tsx \
+  && grep -q 'ReceivedTips' web/src/pages/ItemDetail/components/ActionBar.tsx; then
+  pass "tips between profiles are wired"
+else
+  reject "tips between profiles must stay wired (internal/davyflixtips, web/src/davyflix/tips)"
+fi
+
+# 40. Bioscoopstand: the server tells Home Assistant when a film starts, pauses
+# and ends. The webhook address works as a password, so it stays encrypted.
+if grep -q 'davyflixcinema' cmd/silo/main.go \
+  && grep -q 'davyflix_cinema.webhook_url' internal/backup/settings_secrets.go \
+  && grep -qi 'cinema' internal/serversettings/encrypted_settings_repo.go \
+  && grep -q 'CinemaAdminCard' web/src/pages/admin-settings/PlaybackSettings.tsx; then
+  pass "cinema mode reaches Home Assistant"
+else
+  reject "cinema mode must stay wired (internal/davyflixcinema, web/src/davyflix/cinema)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

@@ -13,6 +13,8 @@ import { RedisGroup, type RedisUrlEditors } from "./RedisGroup";
 import { REDIS_KEYS } from "./redisDraft";
 import { AppDownloadsAdminFields } from "@/davyflix/apps/AppDownloadsAdminFields"; // DavyFlix
 import { APP_DOWNLOAD_SETTING_KEYS } from "@/davyflix/apps/appDownloads"; // DavyFlix
+import { TipsAdminField } from "@/davyflix/tips/TipsAdminField"; // DavyFlix
+import { TIPS_BETWEEN_ACCOUNTS_SETTING } from "@/davyflix/tips/tipsSetting"; // DavyFlix
 
 // Identity (server name, login subtitle) used to live on the Branding tab; it is
 // a plain server-wide value an admin looks for under General, so it saves with
@@ -47,6 +49,7 @@ const KEYS = [
   ...DATABASE_KEYS,
   ...REDIS_KEYS,
   ...APP_DOWNLOAD_SETTING_KEYS, // DavyFlix: app downloads
+  TIPS_BETWEEN_ACCOUNTS_SETTING, // DavyFlix: tips between profiles
 ];
 
 // The placeholder is the name a server without one shows: the product name.
@@ -158,6 +161,7 @@ export default function GeneralSettings() {
 
         {/* DavyFlix: Downloader code and short link for the TV download card. */}
         <AppDownloadsAdminFields form={form} />
+        <TipsAdminField form={form} />
 
         <FieldGroup
           label={t("web.admin.settings.general.network.group")}

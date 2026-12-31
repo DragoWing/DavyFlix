@@ -3303,6 +3303,9 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  // DavyFlix: davyflix.tip, a title another profile recommended.
+  tip_from?: string;
+  tip_message?: string;
 }
 
 export interface AppNotification {

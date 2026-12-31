@@ -1,0 +1,181 @@
+blueprint:
+  name: DavyFlix Bioscoopstand
+  description: >-
+    De lampen dimmen als een film of aflevering start, gaan zacht aan bij pauze en
+    komen terug zoals ze waren bij de aftiteling of als je stopt. DavyFlix stuurt het
+    signaal: Admin → Afspelen → Bioscoopstand.
+  domain: automation
+  author: DavyFlix
+  source_url: https://github.com/DragoWing/DavyFlix/blob/main/deploy/davyflix/home-assistant/bioscoopstand.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    webhook_id:
+      name: Webhook-ID
+      description: >-
+        Een lange, willekeurige code die je zelf verzint en geheim houdt. In DavyFlix vul je
+        het adres in: http(s)://<jouw Home Assistant>/api/webhook/<deze code>
+      selector:
+        text:
+          type: password
+    lights:
+      name: Lampen
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    settings:
+      name: Instellingen
+      icon: mdi:tune
+      collapsed: true
+      input:
+        dim_brightness:
+          name: Helderheid tijdens het kijken
+          description: Bij 0% gaan de lampen uit. Een lamp die al uit was, blijft uit.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 100
+              unit_of_measurement: "%"
+        pause_brightness:
+          name: Helderheid bij pauze
+          default: 20
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+        transition:
+          name: Overgang
+          default: 3
+          selector:
+            number:
+              min: 0
+              max: 20
+              unit_of_measurement: seconden
+        only_dark:
+          name: Alleen als het donker is
+          description: Overdag doet een nieuwe film niets met de lampen.
+          default: false
+          selector:
+            boolean:
+        credits_for_episodes:
+          name: Ook bij de aftiteling van een aflevering
+          description: >-
+            Standaard blijven de lampen tussen twee afleveringen gedimd en gaan ze pas aan als je stopt.
+          default: false
+          selector:
+            boolean:
+        local_only:
+          name: Alleen vanaf het thuisnetwerk
+          description: >-
+            Zet dit aan als de DavyFlix-server op hetzelfde netwerk staat als Home Assistant. Staat
+            de server ergens anders, laat het dan uit: Home Assistant negeert het signaal anders.
+          default: false
+          selector:
+            boolean:
+
+mode: queued
+max: 10
+max_exceeded: silent
+
+triggers:
+  - trigger: webhook
+    webhook_id: !input webhook_id
+    allowed_methods: [POST]
+    local_only: !input local_only
+
+variables:
+  lights: !input lights
+  dim_brightness: !input dim_brightness
+  pause_brightness: !input pause_brightness
+  transition: !input transition
+  only_dark: !input only_dark
+  credits_for_episodes: !input credits_for_episodes
+  event: "{{ trigger.json.event | default('') }}"
+  type: "{{ trigger.json.type | default('') }}"
+  # A light group is saved lamp by lamp, so each gets its own colour back.
+  lamps: "{{ expand(lights) | map(attribute='entity_id') | list }}"
+  # The lamps as they were before the film. The scene exists while it plays.
+  before: "{{ 'davyflix_' ~ (this.entity_id | slugify) }}"
+
+actions:
+  - choose:
+      - alias: Afspelen
+        conditions:
+          - "{{ event == 'play' }}"
+        sequence:
+          - if:
+              - "{{ states.scene[before] is none }}"
+            then:
+              - condition: template
+                value_template: "{{ not only_dark or is_state('sun.sun', 'below_horizon') }}"
+              - action: scene.create
+                data:
+                  scene_id: "{{ before }}"
+                  snapshot_entities: "{{ lamps }}"
+          - variables:
+              burning: "{{ expand(lamps) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+          - condition: template
+            value_template: "{{ burning | count > 0 }}"
+          - action: light.turn_on
+            target:
+              entity_id: "{{ burning }}"
+            data:
+              brightness_pct: "{{ dim_brightness }}"
+              transition: "{{ transition }}"
+
+      - alias: Pauze
+        conditions:
+          - "{{ event == 'pause' and states.scene[before] is not none }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: "{{ lamps }}"
+            data:
+              brightness_pct: "{{ pause_brightness }}"
+              transition: "{{ transition }}"
+
+      - alias: Aftiteling of gestopt
+        conditions:
+          - >-
+            {{ states.scene[before] is not none and
+               (event == 'stop' or (event == 'credits' and (type != 'episode' or credits_for_episodes))) }}
+        sequence:
+          - &restore
+            action: scene.turn_on
+            target:
+              entity_id: "scene.{{ before }}"
+            data:
+              transition: "{{ transition }}"
+          # A film that starts meanwhile waits, so it does not save half-lit lamps.
+          - delay:
+              seconds: "{{ transition + 1 }}"
+          - &forget
+            action: scene.delete
+            target:
+              entity_id: "scene.{{ before }}"
+
+      - alias: Test vanuit DavyFlix
+        conditions:
+          - "{{ event == 'test' and states.scene[before] is none }}"
+        sequence:
+          - action: scene.create
+            data:
+              scene_id: "{{ before }}"
+              snapshot_entities: "{{ lamps }}"
+          - action: light.turn_on
+            target:
+              entity_id: "{{ lamps }}"
+            data:
+              brightness_pct: >-
+                {{ dim_brightness if expand(lamps) | selectattr('state', 'eq', 'on') | list | count > 0
+                   else pause_brightness }}
+              transition: 1
+          - delay:
+              seconds: 4
+          - *restore
+          - delay:
+              seconds: "{{ transition + 1 }}"
+          - *forget

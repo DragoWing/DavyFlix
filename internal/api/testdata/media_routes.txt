@@ -200,6 +200,8 @@ GET /api/v2/admin/dashboard/capabilities	non-media
 DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
+GET /api/v2/admin/davyflix/cinema/devices	non-media
+POST /api/v2/admin/davyflix/cinema/test	non-media
 GET /api/v2/admin/davyflix/live/channels	non-media
 POST /api/v2/admin/davyflix/live/channels	non-media
 DELETE /api/v2/admin/davyflix/live/channels/{channel_id}	non-media
@@ -728,6 +730,10 @@ GET /api/v2/davyflix/beta	non-media
 GET /api/v2/davyflix/holiday-theme	non-media
 DELETE /api/v2/davyflix/presence	non-media
 PUT /api/v2/davyflix/presence	non-media
+GET /api/v2/davyflix/tips	non-media
+POST /api/v2/davyflix/tips	non-media
+GET /api/v2/davyflix/tips/recipients	non-media
+DELETE /api/v2/davyflix/tips/{item_id}	non-media
 GET /api/v2/devices	non-media
 POST /api/v2/devices/push/apple	non-media
 GET /api/v2/devices/push/apple/capabilities	non-media
@@ -1385,6 +1391,8 @@ GET /api/v2/admin/dashboard/capabilities	non-media
 DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
+GET /api/v2/admin/davyflix/cinema/devices	non-media
+POST /api/v2/admin/davyflix/cinema/test	non-media
 GET /api/v2/admin/davyflix/live/channels	non-media
 POST /api/v2/admin/davyflix/live/channels	non-media
 DELETE /api/v2/admin/davyflix/live/channels/{channel_id}	non-media
@@ -1913,6 +1921,10 @@ GET /api/v2/davyflix/beta	non-media
 GET /api/v2/davyflix/holiday-theme	non-media
 DELETE /api/v2/davyflix/presence	non-media
 PUT /api/v2/davyflix/presence	non-media
+GET /api/v2/davyflix/tips	non-media
+POST /api/v2/davyflix/tips	non-media
+GET /api/v2/davyflix/tips/recipients	non-media
+DELETE /api/v2/davyflix/tips/{item_id}	non-media
 GET /api/v2/devices	non-media
 POST /api/v2/devices/push/apple	non-media
 GET /api/v2/devices/push/apple/capabilities	non-media

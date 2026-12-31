@@ -19,6 +19,7 @@ import {
   EyeOff,
   FileText,
   Heart,
+  Lightbulb,
   LoaderCircle,
   MoreVertical,
   Plus,
@@ -43,6 +44,7 @@ import {
 import { type DismissHomeItemVariables, useDismissHomeItem } from "@/hooks/queries/homeDismissals";
 import { useToggleFavorite } from "@/hooks/queries/favorites";
 import { useToggleWatchlist } from "@/hooks/queries/watchlist";
+import { setTipTarget, tipText } from "@/davyflix/tips/tips"; // DavyFlix
 import { canMarkNotInterested, useToggleNotInterested } from "@/hooks/queries/notInterested";
 import { getWatchedActionLabel } from "@/pages/ItemDetail/watchedState";
 import { useT, type MessageKey, type Translate } from "@/i18n";
@@ -133,6 +135,7 @@ type MediaItemMenuEntry =
         | "toggleFavorite"
         | "toggleWatchlist"
         | "toggleNotInterested"
+        | "tip"
         | "dismissFromHome"
         | "viewDetails"
         | "viewPlayHistory"
@@ -282,6 +285,8 @@ export function buildMediaItemMenuModel({
             : "web.item.menu.notInterested",
         ),
       });
+      // DavyFlix: recommend this title to another profile.
+      entries.push({ kind: "action", key: "tip", label: tipText().action });
     }
   }
 
@@ -394,6 +399,8 @@ function MediaItemMenuActionIcon({
           className={cn("size-4", userState?.not_interested && "fill-current")}
         />
       );
+    case "tip": // DavyFlix
+      return <Lightbulb aria-hidden="true" className="size-4" />;
     case "dismissFromHome":
       return <X aria-hidden="true" className="size-4" />;
     case "viewDetails":
@@ -1181,6 +1188,9 @@ function MediaItemMenuEngine({
         );
         return;
       }
+      case "tip": // DavyFlix
+        setTipTarget({ itemId: contentId, title: itemTitle ?? "" });
+        return;
       case "toggleNotInterested": {
         if (!currentUserState) return;
         const marked = currentUserState.not_interested ?? false;

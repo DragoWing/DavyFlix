@@ -28,6 +28,7 @@ import { SettingField, SettingFieldRow, SettingFieldStatus } from "./SettingFiel
 import { SaveBar } from "@/components/SaveBar";
 import { useT } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
+import { CinemaAdminCard } from "@/davyflix/cinema/CinemaAdminCard"; // DavyFlix
 import { BufferingDefaultAdminField } from "@/davyflix/buffering/BufferingDefaultAdminField";
 import { MarkerTasksCard } from "./MarkerTasksCard";
 import { TrickplayNodeCapacityField } from "./TrickplayNodeCapacityField";
@@ -500,6 +501,7 @@ export default function PlaybackSettings() {
 
         {/* DavyFlix */}
         <BufferingDefaultAdminField form={form} />
+        <CinemaAdminCard />
 
         <FieldGroup
           label={t("web.admin.settings.playback.speedTests.group")}
