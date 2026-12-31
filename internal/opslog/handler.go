@@ -73,7 +73,7 @@ func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 	}
 	requestID, _ := attrs["request_id"].(string)
 	sessionID, _ := attrs["session_id"].(string)
-	playbackSessionID, _ := attrs["playback_session_id"].(string)
+	playbackSessionID := davyflixPlaybackSession(component, attrs)
 	clientIP, _ := attrs["client_ip"].(string)
 	if clientIP == "" {
 		clientIP, _ = attrs["remote_addr"].(string)

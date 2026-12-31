@@ -18,25 +18,20 @@ export function PlaybackSessionSummary({
 }) {
   const t = useT();
   const { appCount, ffmpegCount, auditCount, firstSeen, lastSeen, nodes } = useMemo(() => {
-    const matchingAppRows = appRows.filter((row) => matchesPlaybackSession(row, playbackSessionID));
-    const matchingAuditRows = auditRows.filter((row) =>
-      matchesPlaybackSession(row, playbackSessionID),
-    );
-    const timestamps = [...matchingAppRows, ...matchingAuditRows]
-      .map((row) => row.timestamp)
-      .sort();
+    // DavyFlix: the server filters the rows, and includes the other sessions the
+    // history merged into this play, so every row counts.
+    const rows = [...appRows, ...auditRows];
+    const timestamps = rows.map((row) => row.timestamp).sort();
 
     return {
-      appCount: matchingAppRows.length,
-      ffmpegCount: matchingAppRows.filter((row) => row.component === "ffmpeg").length,
-      auditCount: matchingAuditRows.length,
+      appCount: appRows.length,
+      ffmpegCount: appRows.filter((row) => row.component === "ffmpeg").length,
+      auditCount: auditRows.length,
       firstSeen: timestamps[0],
       lastSeen: timestamps[timestamps.length - 1],
-      nodes: new Set(
-        [...matchingAppRows, ...matchingAuditRows].map((row) => row.node_id).filter(Boolean),
-      ),
+      nodes: new Set(rows.map((row) => row.node_id).filter(Boolean)),
     };
-  }, [appRows, auditRows, playbackSessionID]);
+  }, [appRows, auditRows]);
 
   return (
     <div className="bg-card border-border rounded-lg border p-4 text-sm">
@@ -107,12 +102,4 @@ function SummaryMetric({
       <div className={mono ? "font-mono text-xs break-all" : "text-sm"}>{value}</div>
     </div>
   );
-}
-
-function matchesPlaybackSession(
-  entry: OperationalLogEntry | AuditLogEntry,
-  playbackSessionID: string,
-) {
-  if (!playbackSessionID) return true;
-  return entry.playback_session_id === playbackSessionID;
 }
