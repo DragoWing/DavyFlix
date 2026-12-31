@@ -102,6 +102,7 @@ import AudioTracksPopover from "./AudioTracksPopover";
 import SubtitlesPopover from "./SubtitlesPopover";
 import { ReceivedTips } from "@/davyflix/tips/ReceivedTips"; // DavyFlix
 import { canTip, setTipTarget, useTipText } from "@/davyflix/tips/tips"; // DavyFlix
+import { UnavailableNote } from "@/davyflix/overlays/UnavailableNote"; // DavyFlix
 import { useDutchSubtitlePrefetch } from "../davyflixDutchPrefetch";
 
 // Keep hover feedback on the compositor. Repainting these controls while the detail backdrop is
@@ -297,6 +298,7 @@ export interface ActionBarLink {
 }
 
 export interface ActionBarProps {
+  davyflixUnavailable?: boolean; // DavyFlix: no source has a stream
   compactMobile?: boolean;
   contentId?: string;
   canAddToCollection?: boolean;
@@ -476,6 +478,7 @@ export default function ActionBar({
   preferredSubtitleTrackSignature,
   subtitleMode,
   showForcedSubtitles,
+  davyflixUnavailable = false,
 }: ActionBarProps) {
   const t = useT();
   const navigate = useNavigate();
@@ -1739,6 +1742,7 @@ export default function ActionBar({
         </div>
       )}
 
+      {davyflixUnavailable && <UnavailableNote type={historyType} /> /* DavyFlix */}
       {contentId && canTip(historyType) && <ReceivedTips itemId={contentId} /> /* DavyFlix */}
       {onCatchUp && catchUpLine && (
         <button

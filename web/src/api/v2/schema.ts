@@ -29183,6 +29183,8 @@ export interface components {
       audio_channels?: string;
       /** @example MKV */
       container?: string;
+      /** @description No source offers a stream of this title; set without the other badges */
+      davyflix_unavailable?: boolean;
       /** @example Director's Cut */
       edition?: string;
       /** @example Dolby Vision */

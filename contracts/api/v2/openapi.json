@@ -34332,6 +34332,10 @@
             ],
             "type": "string"
           },
+          "davyflix_unavailable": {
+            "description": "No source offers a stream of this title; set without the other badges",
+            "type": "boolean"
+          },
           "edition": {
             "examples": [
               "Director's Cut"

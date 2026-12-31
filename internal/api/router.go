@@ -4108,14 +4108,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if virtualCandidatesRefresh != nil && settingsRepo != nil {
 		v2deps.VirtualCandidatesDiscovery = virtualCandidatesRefresh
-		v2deps.PreplayDiscoveryEnabled = func(ctx context.Context) bool {
-			enabled, err := settingsRepo.Get(ctx, "virtual_library.discover_before_playback")
-			if err != nil || enabled == "false" { // DavyFlix: on unless turned off
-				return false
-			}
-			streaming, err := settingsRepo.Get(ctx, "virtual_library.enabled")
-			return err == nil && streaming != "false"
-		}
+		v2deps.PreplayDiscoveryEnabled = DavyFlixPreparesTitles(settingsRepo) // DavyFlix: davyflix_prepares_titles.go
 		// The catalog leaf detail read prices its wait on this setting; unset
 		// or unreadable keeps apiv2's built-in default.
 		v2deps.PreplayDiscoveryBudgetMs = func(ctx context.Context) int {

@@ -608,6 +608,23 @@ else
   reject "the genre badge must stay wired (web/src/davyflix/overlays/genreBadge.ts, card-overlays.json)"
 fi
 
+# 43. A title no provider has a stream of gets the "Not available" badge. Only an
+# answered, confirmed empty listing counts, so the resolver has to report each one.
+if grep -q 'davyflixReportListing(' internal/virtuallibrary/resolver/resolver.go \
+  && grep -q 'davyflixUnclear.note(' internal/virtuallibrary/resolver/resolver.go \
+  && grep -q 'davyflixOverlayOf(' internal/apiv2/catalog_types.go \
+  && grep -q 'davyflixOverlayOf(' internal/apiv2/catalog_items.go \
+  && grep -q 'davyflixstreams.Default.Follow(' cmd/silo/main.go \
+  && grep -q 'davyflixstreams.Default.Check(' cmd/silo/main.go \
+  && grep -q '"davyflix_unavailable"' contracts/settings/v1/schemas/card-overlays.json \
+  && grep -q '"davyflix_unavailable"' internal/settingsmigrate/plan.go \
+  && grep -q 'UNAVAILABLE_OVERLAY' web/src/lib/overlays/registry/index.ts \
+  && grep -q 'davyflixUnavailable' web/src/pages/ItemDetail/components/ActionBar.tsx; then
+  pass "titles without streams get the Not available badge"
+else
+  reject "the Not available badge must stay wired (internal/davyflixstreams, web/src/davyflix/overlays/unavailable.ts)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.

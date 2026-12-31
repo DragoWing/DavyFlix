@@ -232,6 +232,8 @@ func DefaultEnricher(c *StreamCandidate) {
 // concurrent resolvers in tests never share wiring; production installs the
 // parent virtuallibrary reader via SetRequestIDReader before first use.
 type Resolver struct {
+	davyflixUnclear davyflixUnclearAnswers // DavyFlix: davyflix_stream_answers.go
+
 	client *http.Client
 	// listings bounds concurrent provider stream listings and keeps a
 	// playback start ahead of discovery/background sweeps.
@@ -1207,6 +1209,7 @@ func (r *Resolver) getCandidatesWithKeepers(ctx context.Context, virtualPath str
 	if err != nil {
 		return nil, nil, mediaType, mediaID, err
 	}
+	r.davyflixReportListing(ctx, virtualPath, mediaType+"|"+mediaID, len(candidates)) // DavyFlix
 	processed, dropped := r.processCandidates(ctx, candidates)
 	return processed, dropped, mediaType, mediaID, nil
 }
@@ -1807,6 +1810,7 @@ func (r *Resolver) fetchProviderCandidates(ctx context.Context, config Config, g
 	// as an ordinary negative entry.
 	now := time.Now()
 	r.storeCandidateCache(cacheKey, validCandidates, now.Add(config.CacheTTL), now, generation)
+	r.davyflixUnclear.note(cacheKey, len(validCandidates), payload.Streams) // DavyFlix: davyflix_stream_answers.go
 	// The provider answered, so any recorded failure for this key is stale.
 	r.clearProviderFailure(cacheKey)
 	r.mu.RLock()
