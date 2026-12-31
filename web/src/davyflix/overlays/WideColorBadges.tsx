@@ -5,8 +5,8 @@ import type { ResolvedBadge } from "@/components/overlays/overlayBadgeGeometry";
 import type { OverlayPreset } from "@/lib/overlays/types";
 
 /**
- * DavyFlix: a wide card (an episode, Continue Watching) is too low to stack the
- * Color style's badges in two corners and on the edges, so each edge lays its
+ * DavyFlix: a wide card (an episode, Continue Watching) is too low to stack a
+ * DavyFlix style's badges in two corners and on the edges, so each edge lays its
  * badges next to each other and wraps what does not fit.
  */
 export function WideColorBadges({

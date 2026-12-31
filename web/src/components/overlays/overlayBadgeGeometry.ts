@@ -1,6 +1,10 @@
 import type { CSSProperties } from "react";
 
-import { colorBadgeFill, colorBadgeIcon } from "@/davyflix/overlays/colorBadges";
+import {
+  davyflixBadgeIcon,
+  davyflixBadgeLook,
+  isDavyflixStyle,
+} from "@/davyflix/overlays/colorBadges";
 import { WORDMARK_TEXT, badgeFontWeight, formatOverlayLines } from "@/lib/overlays";
 import type {
   OverlayData,
@@ -65,7 +69,9 @@ export interface ResolvedBadge {
   // The rating's source mark and bare score, when the badge has both.
   sourceMark: string | null;
   score: string | null;
-  fill?: CSSProperties; // DavyFlix: the Color style
+  // DavyFlix: what a DavyFlix style paints this badge with, and the icon square of Glass.
+  fill?: CSSProperties;
+  chip?: string;
 }
 
 export function valueImageHeight(preset: OverlayPreset): number {
@@ -150,10 +156,10 @@ export function resolveBadge(
   if (!label) return null;
   const dynamicIcon = def.getIcon ? def.getIcon(data) : null;
   const ownIcon = dynamicIcon ?? def.iconId ?? null;
-  const color = preset.id === "color"; // DavyFlix
-  const candidateIcon = color ? colorBadgeIcon(def, ownIcon) : ownIcon;
+  const own = isDavyflixStyle(preset); // DavyFlix
+  const candidateIcon = own ? davyflixBadgeIcon(preset, def, ownIcon) : ownIcon;
   const showIcon =
-    (def.iconCapable || color) && candidateIcon !== null && (config?.showIcon ?? preset.preferIcon);
+    (def.iconCapable || own) && candidateIcon !== null && (config?.showIcon ?? preset.preferIcon);
   const valueKey = def.getValueKey?.(data) ?? null;
   const score = def.getScore?.(data) ?? null;
   return {
@@ -169,12 +175,14 @@ export function resolveBadge(
     valueKey,
     sourceMark: def.sourceMark && score !== null ? def.sourceMark : null,
     score,
-    fill: preset.valueFill
-      ? {
-          ...colorBadgeFill(def, data, config?.accentColor ?? def.getAccent?.(data) ?? undefined),
-          ...(preset.valueFillText ? { color: preset.valueFillText } : {}),
-        }
-      : undefined,
+    ...(preset.valueFill
+      ? davyflixBadgeLook(
+          preset,
+          def,
+          data,
+          config?.accentColor ?? def.getAccent?.(data) ?? undefined,
+        )
+      : {}),
   };
 }
 

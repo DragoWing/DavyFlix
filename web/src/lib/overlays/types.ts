@@ -119,7 +119,9 @@ export type PresetId =
   | "square"
   | "plate"
   | "band"
-  | "color"; // DavyFlix: color
+  | "color" // DavyFlix, like the two below
+  | "glass"
+  | "clean";
 
 export type OverlayShape = "pill" | "rounded" | "square";
 export type OverlayFontWeight = "regular" | "semibold" | "extrabold";

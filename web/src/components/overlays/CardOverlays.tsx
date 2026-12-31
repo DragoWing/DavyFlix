@@ -7,7 +7,8 @@ import {
   resetGenreLine,
 } from "@/davyflix/overlays/genreOwnLine";
 import { WideColorBadges } from "@/davyflix/overlays/WideColorBadges";
-import { COLOR_BADGES_PER_CORNER } from "@/davyflix/overlays/colorBadges";
+import { DAVYFLIX_BADGES_PER_CORNER, isDavyflixStyle } from "@/davyflix/overlays/colorBadges";
+import { CleanBottom, CleanSideScrim } from "@/davyflix/overlays/CleanPoster";
 import { useUnstartedEpisodeCounts } from "@/hooks/useUnstartedEpisodeCounts";
 import { applyOverlayStyle, getPreset, orderedOverlaysForPosition } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
@@ -408,10 +409,10 @@ function CardOverlaysLayer({
       .slice(0, limit);
   };
 
-  // DavyFlix: the Color style stacks its badges, so a poster corner holds one more.
+  // DavyFlix: its own styles stack their badges, so a poster corner holds one more.
   const perCorner =
-    preset?.id === "color" && variant === "poster"
-      ? COLOR_BADGES_PER_CORNER
+    preset && isDavyflixStyle(preset) && variant === "poster"
+      ? DAVYFLIX_BADGES_PER_CORNER
       : MAX_BADGES_PER_CORNER;
   const topLeft = resolve("top-left", perCorner);
   const bottomLeft = resolve("bottom-left", perCorner);
@@ -507,7 +508,9 @@ function CardOverlaysLayer({
   }
 
   const band = preset?.layout === "band";
-  const wideColor = wide && preset?.id === "color"; // DavyFlix
+  const davyflix = preset !== null && isDavyflixStyle(preset); // DavyFlix
+  const wideColor = wide && davyflix;
+  const cleanPoster = !wide && preset?.id === "clean";
   const edgeInset = overlayLength(EDGE_INSET, scalingMode, POSTER_VARS.edgeInset);
   const edgeGap = overlayLength(EDGE_GAP, scalingMode, POSTER_VARS.edgeGap);
   // The progress bar's top edge sits at a fixed 0.5rem + 3px
@@ -519,7 +522,7 @@ function CardOverlaysLayer({
   const wsCss = watchStatusCss(variant, statusScalingMode);
   // A filled badge on a rail sits flush against the edge as a tab; a
   // transparent one (minimal, band) keeps the corner inset.
-  const flushRails = !band && preset?.id !== "minimal" && preset?.id !== "color";
+  const flushRails = !band && preset?.id !== "minimal" && !davyflix;
   const railInset = flushRails ? 0 : edgeInset;
 
   const bandScrim = (edge: "top" | "bottom"): CSSProperties => ({
@@ -538,6 +541,7 @@ function CardOverlaysLayer({
       className="@container/card-overlays pointer-events-none absolute inset-0 z-10"
       style={{ containerType: "size" }}
     >
+      {cleanPoster && topLeft.length + leftRail.length > 0 ? <CleanSideScrim /> : null}
       {topLeft.length === 0 && status ? (
         <div
           data-overlay-edge="top"
@@ -672,6 +676,26 @@ function CardOverlaysLayer({
             inset={bottomInset}
             edgeInset={edgeInset}
           />
+        ) : cleanPoster ? (
+          <CleanBottom
+            left={bottomLeft}
+            right={bottomRight}
+            preset={preset}
+            scalingMode={scalingMode}
+            edgeInset={edgeInset}
+            bottomInset={bottomInset}
+            hasProgressBar={hasProgressBar}
+          >
+            {(left, right) => (
+              <BottomRows
+                left={left}
+                right={right}
+                preset={preset}
+                scalingMode={scalingMode}
+                gap={edgeGap}
+              />
+            )}
+          </CleanBottom>
         ) : (
           /* Bottom badges anchor flush in the corners with the same inset as
              the top row; card actions cover them by design (see above). The
