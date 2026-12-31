@@ -118,6 +118,26 @@ func TestAdminHistoryMergesPlaysDB(t *testing.T) {
 	if len(got) != 3 || got[rewatch].Played != 1800 || got[nextDay].Played != 3600 {
 		t.Fatalf("history = %+v, want the play, a rewatch and the next day's play", got)
 	}
+
+	// Paused in the end credits, so the play is already Completed, then
+	// resumed: the player reports 0:00 before it seeks back to the credits.
+	// That is the same play, not a rewatch from the beginning.
+	film := "film-" + uuid.NewString()
+	paused, resumedAtEnd := uuid.NewString(), uuid.NewString()
+	record(paused, attempt{start: 50 * time.Hour, end: 52 * time.Hour, until: 7500, completed: true, reason: PlaybackEndExpired, mediaItemID: film})
+	started, ended := base.Add(52*time.Hour+30*time.Minute), base.Add(52*time.Hour+50*time.Minute)
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: resumedAtEnd, UserID: account, ProfileID: "p-1", MediaItemID: film, MediaFileID: 7,
+		PlayMethod: "direct", StartedAt: started.Format(time.RFC3339Nano), EndedAt: ended.Format(time.RFC3339Nano),
+		WatchedSeconds: 7920, Completed: true, EndReason: PlaybackEndStopped,
+		Watch: playback.WatchTime{Measured: true, StartPosition: 0, PlayedSeconds: 1170, FurthestPosition: 7920, Since: started, Until: ended},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got = rows()
+	if _, separate := got[resumedAtEnd]; separate || got[paused].Played != 2*3600+1170 || !got[paused].Ended.Equal(ended) {
+		t.Fatalf("film rows = %+v, want the resume merged into the paused play", got)
+	}
 }
 
 // mergedPlayRow is the part of an admin history row the merge test checks.
