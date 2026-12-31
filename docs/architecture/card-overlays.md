@@ -122,6 +122,7 @@ matches the same keys:
 | `resolution_hdr_audio` | the resolution, HDR and audio keys the file has, joined by a space (`2160p DV HDR10 Atmos`, `1080p TrueHD`) |
 | `audio`, `audio_channels`, `video_codec`, `container`, `aspect_ratio`, `release_type`, `edition` | the `overlay_summary` field of the same name |
 | `content_rating`, `original_language`, `studio`, `network` | the item field of the same name |
+| `genre` (DavyFlix) | the first of the item's `genres` |
 | `show_status` | the normalized status: `Returning`, `Ended`, `Cancelled` or `Upcoming` |
 
 Ratings, runtime, year, advisory age, the multi-audio and subtitle flags, and request status take

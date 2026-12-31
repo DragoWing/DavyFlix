@@ -18,6 +18,7 @@ interface OverlaySourceItem {
   year?: number | null;
   runtime?: number;
   original_language?: string;
+  genres?: string[]; // DavyFlix
   studios?: string[];
   networks?: string[];
   show_status?: string;
@@ -56,6 +57,7 @@ function extract(item: OverlaySourceItem): OverlayData {
     year: item.year || null,
     runtime: item.runtime ?? null,
     original_language: item.original_language,
+    genre: firstNonEmpty(item.genres), // DavyFlix
     studio: firstNonEmpty(item.studios),
     network: firstNonEmpty(item.networks),
     show_status: item.show_status || undefined,
