@@ -624,6 +624,7 @@ func registerAll(reg *Registry) {
 	registerDavyFlixHoliday(reg)    // DavyFlix fork: holiday themes
 	registerDavyFlixBeta(reg)       // DavyFlix fork: whether this account gets the beta apps
 	registerDavyFlixApps(reg)       // DavyFlix fork: Android app downloads
+	registerDavyFlixAvatars(reg)    // DavyFlix fork: built-in avatars for the picker
 	registerDavyFlixPresence(reg)   // DavyFlix fork: live online and browsing status
 	registerDavyFlixStartTimes(reg) // DavyFlix fork: start time per step
 	registerHome(reg)

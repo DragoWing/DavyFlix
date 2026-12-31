@@ -96,7 +96,7 @@ func TestAdminAccountDeviceAndProfileLastSeen(t *testing.T) {
 	if len(profiles) != 2 || parent.LastSeenAt == nil || parent.LastSeenAt.UTC().Format(time.RFC3339Nano) != tv.LastSeenAt || guest.LastSeenAt != nil {
 		t.Fatalf("profile last seen: %+v", profiles)
 	}
-	if guest.Avatar != "preset:avatar-3" || guest.AvatarSource != "preset" || guest.AvatarURL != "/profile-avatars/avatar-3.svg" || parent.AvatarSource != "none" || parent.AvatarURL != "" {
+	if guest.Avatar != "preset:avatar-3" || guest.AvatarSource != "preset" || guest.AvatarURL != "/profile-avatars/avatar-3.svg" || parent.AvatarSource != "preset" || parent.AvatarURL != "/profile-avatars/farm-davyflix-fox.png" { // DavyFlix: the default avatar
 		t.Fatalf("profile avatars: %+v", profiles)
 	}
 }

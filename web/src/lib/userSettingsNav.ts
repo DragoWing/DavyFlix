@@ -271,6 +271,12 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "favorite",
           "watched",
           "server defaults",
+          // DavyFlix: the avatar and theme pickers.
+          "avatar",
+          "profile picture",
+          "profielfoto",
+          "thema",
+          "interface",
         ],
         settings: [
           "web.settings.interface.preview.title",

@@ -32,6 +32,7 @@
     }
   ],
   "avatar_upload_enabled": false,
+  "farm_avatars_supported": true,
   "max_advisory_age_supported": true,
   "require_advisory_age_supported": true
 }

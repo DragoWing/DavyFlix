@@ -20,6 +20,7 @@ import { roleLabel } from "./access/policySources";
 import { useCardEditing } from "./cardEditing";
 import { formatAccountDate, formatLastSeen } from "./format";
 import { InitialAvatar } from "./ui";
+import { useAccountAvatarUrl } from "@/davyflix/avatars/AccountAvatar";
 
 export interface UserDetailHeaderProps {
   user: AdminUser;
@@ -84,6 +85,7 @@ export function UserDetailHeader({
   onDelete,
 }: UserDetailHeaderProps) {
   const t = useT();
+  const avatarUrl = useAccountAvatarUrl(user.id); // DavyFlix
   const lastActive = user.last_active_at
     ? t("web.admin.users.detail.header.lastActive", { when: formatLastSeen(user.last_active_at) })
     : t("web.admin.users.detail.header.noActivity");
@@ -158,7 +160,7 @@ export function UserDetailHeader({
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <div className="flex min-w-0 flex-1 items-start gap-4">
-          <InitialAvatar name={user.username} seed={user.id} size="lg" />
+          <InitialAvatar name={user.username} seed={user.id} src={avatarUrl} size="lg" />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="min-w-0 text-[1.75rem] leading-[1.15] font-bold tracking-[-0.035em] text-balance break-words sm:text-[2rem]">

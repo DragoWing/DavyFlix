@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
-import { RefreshCw } from "lucide-react";
 
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { Profile, UserLibrary } from "@/api/types";
 import { ImageUploadField } from "@/components/ImageUploadField";
+import { AvatarStyleBar } from "@/davyflix/avatars/AvatarStyleBar"; // DavyFlix
+import { useAvatarStyle } from "@/davyflix/avatars/useAvatarStyle"; // DavyFlix
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,9 +32,7 @@ import {
   useUploadProfileAvatar,
 } from "@/hooks/queries/profiles";
 import {
-  buildProfileAvatarPresetBatch,
-  parseDiceBearPresetId,
-  PROFILE_AVATAR_STYLES,
+  avatarPresetsHint,
   resolveProfileAvatarImage,
   resolveProfileAvatarPreset,
 } from "@/lib/profile-avatars";
@@ -186,13 +185,6 @@ function ProfileEditorForm({
   });
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [removeUploadedAvatar, setRemoveUploadedAvatar] = useState(false);
-  const [activePresetStyle, setActivePresetStyle] = useState(
-    () =>
-      parseDiceBearPresetId(draft.avatarPreset)?.styleId ??
-      PROFILE_AVATAR_STYLES[0]?.id ??
-      "identicon",
-  );
-  const [presetBatch, setPresetBatch] = useState(0);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [contentRatingTouched, setContentRatingTouched] = useState(false);
   const [libraryAccessTouched, setLibraryAccessTouched] = useState(false);
@@ -223,10 +215,9 @@ function ProfileEditorForm({
     draft.maxContentRating === "" ? ANY_CONTENT_RATING_VALUE : draft.maxContentRating;
 
   const selectedPreset = resolveProfileAvatarPreset(draft.avatarPreset);
-  const visiblePresets = useMemo(
-    () => buildProfileAvatarPresetBatch(activePresetStyle, presetBatch),
-    [activePresetStyle, presetBatch],
-  );
+  // DavyFlix: the built-in set, Bottts Neutral and Fun Emoji. A profile that uses
+  // another upstream style keeps it.
+  const avatarStyle = useAvatarStyle(draft.avatarPreset);
   const filePreviewURL = useMemo(
     () => (avatarFile ? URL.createObjectURL(avatarFile) : ""),
     [avatarFile],
@@ -490,60 +481,11 @@ function ProfileEditorForm({
         <div className="space-y-3">
           <div className="space-y-1">
             <Label>{t("web.profiles.editor.presets")}</Label>
-            <p className="text-muted-foreground text-xs">{t("web.profiles.editor.presetsHint")}</p>
+            <p className="text-muted-foreground text-xs">{avatarPresetsHint()}</p>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {PROFILE_AVATAR_STYLES.map((style) => {
-              const selected = style.id === activePresetStyle;
-
-              return (
-                <button
-                  key={style.id}
-                  type="button"
-                  onClick={() => {
-                    setActivePresetStyle(style.id);
-                    setPresetBatch(0);
-                  }}
-                  className={cn(
-                    "rounded-2xl border px-4 py-3 text-start transition-colors",
-                    selected
-                      ? "border-primary bg-primary/8 text-foreground"
-                      : "border-border hover:border-primary/40",
-                  )}
-                >
-                  <div className="text-sm font-medium">{style.label}</div>
-                  <div className="text-muted-foreground mt-1 text-xs">{style.summary}</div>
-                </button>
-              );
-            })}
-          </div>
-          {/* The hint shrinks first; flex-wrap puts the button under it only when
-              the hint would get narrower than 12rem, instead of past the edge. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-muted-foreground min-w-0 flex-[1_1_12rem] text-xs">
-              {t("web.profiles.editor.presetsShowing", {
-                count: visiblePresets.length,
-                count_text: visiblePresets.length,
-                summary:
-                  PROFILE_AVATAR_STYLES.find((style) => style.id === activePresetStyle)?.summary ??
-                  "",
-              })}
-            </p>
-            {/* max-w-full and whitespace-normal let a long label wrap inside the
-                row once the button has its own line. */}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-auto min-h-8 max-w-full py-1 text-start whitespace-normal"
-              onClick={() => setPresetBatch((current) => current + 1)}
-            >
-              <RefreshCw className="h-4 w-4" />
-              {t("web.profiles.editor.moreOptions")}
-            </Button>
-          </div>
+          <AvatarStyleBar choice={avatarStyle} />
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {visiblePresets.map((preset) => {
+            {avatarStyle.presets.map((preset) => {
               const selected = preset.id === draft.avatarPreset;
 
               return (

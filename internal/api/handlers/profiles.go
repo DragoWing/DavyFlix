@@ -24,6 +24,7 @@ import (
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -1191,6 +1192,7 @@ func (h *ProfileHandler) toProfileResponse(
 	ctx context.Context, store userstore.UserStore, p userstore.Profile,
 ) ProfileView {
 	prefs := resolveProfilePreferences(ctx, store, []string{p.ID})
+	p = withDavyFlixDefaultAvatar(ctx, store, p) // DavyFlix: everyone has an avatar
 	return h.profileResponseWith(ctx, p, prefs[p.ID])
 }
 
@@ -1206,7 +1208,7 @@ func (h *ProfileHandler) toProfileResponses(
 	prefs := resolveProfilePreferences(ctx, store, ids)
 
 	out := make([]ProfileView, 0, len(profiles))
-	for _, p := range profiles {
+	for _, p := range profileavatar.WithDavyFlixDefaults(profiles) { // DavyFlix: everyone has an avatar
 		out = append(out, h.profileResponseWith(ctx, p, prefs[p.ID]))
 	}
 	return out
