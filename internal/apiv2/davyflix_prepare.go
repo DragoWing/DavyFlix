@@ -363,7 +363,8 @@ func (reg *Registry) runPrepareJob(job davyflixPrepareJob) {
 			return
 		}
 	}
-	defer reg.davyflixPreparer.work(job.key, targetKey)()
+	done := reg.davyflixPreparer.work(job.key, targetKey)
+	defer done()
 	if job.opened {
 		ctx = handlers.DavyFlixOpenedTitle(ctx)
 	}

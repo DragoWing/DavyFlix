@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // DavyFlix fork: one admin history row per play, not per playback session.
@@ -49,7 +51,7 @@ func queueHistoryMerge(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 	}
 	var startPosition any
 	if entry.Watch.Measured {
-		startPosition = entry.Watch.StartPosition
+		startPosition = playStartPosition(entry.Watch)
 	}
 	batch.Queue(`
 		INSERT INTO admin_playback_history_merges (session_id, play_session_id)
@@ -78,6 +80,16 @@ func queueHistoryMerge(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 		entry.SessionID, entry.UserID, entry.ProfileID, entry.MediaItemID,
 		entry.StartedAt, startPosition, playMergeWindow.Seconds(),
 	)
+}
+
+// playStartPosition is where a session began watching, for the rewatch
+// check. A resumed player can report 0:00 before it seeks to the resume
+// point; a seek is never credited as played, so the point it watched from is
+// at least its furthest played position minus the time it played. Without
+// this a resume after a pause near the end looked like a rewatch from the
+// beginning and became a row of its own.
+func playStartPosition(w playback.WatchTime) float64 {
+	return math.Max(w.StartPosition, w.FurthestPosition-w.PlayedSeconds)
 }
 
 // isShortPlaybackAttempt reports an unfinished attempt with less than

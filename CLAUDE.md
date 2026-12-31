@@ -439,6 +439,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   de vorige admin-historyrij wordt in die rij samengevoegd (`admin_playback_history_merges`); een
   onafgemaakte poging onder 30 s zonder play om bij aan te sluiten wordt niet vastgelegd. Code:
   `internal/api/handlers/playback_history_merge.go`, aangeroepen vanuit `historyBatch`.
+- Opnieuw kijken (niet samenvoegen) is alleen een sessie na een Completed play die vóór de helft begint. Het beginpunt is
+  het grootste van de eerste gemelde positie en het verste gekeken punt min de kijktijd (`playStartPosition`): een speler
+  die bij hervatten eerst 0:00 meldt en dan pas naar het hervatpunt springt, telt zo niet als opnieuw kijken.
 - Top titles en Most active profiles tellen een voltooiing binnen 3 uur na de vorige van hetzelfde
   profiel en dezelfde titel niet opnieuw (`adminTopActivityPlaysCTE`).
 - Of een play Completed is, volgt uit het verste punt dat door kijken bereikt is (`WatchTime.FurthestPosition`), niet alleen
@@ -687,6 +690,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Naast de ingebouwde set blijven Bottts Neutral en Fun Emoji (DiceBear) te kiezen, op verzoek van Davy: `OFFERED_AVATAR_STYLES` in
   `presets.ts` voor de website, `DavyFlixGeneratedStyles` in `davyflix_presets.go` voor de apps. Ze zijn nooit de automatische avatar.
   Een profiel met een andere oude DiceBear- of genummerde avatar houdt die.
+- Een account heeft zelf geen avatar: Admin (Users, accountpagina, dashboard, apparaten) toont die van het hoofdprofiel, of van het
+  profiel dat kijkt (`web/src/davyflix/avatars/AccountAvatar.tsx`). De letter blijft alleen de terugval.
 - `scripts/check-fork-invariants.sh` (check 37) bewaakt de bedrading na een sync.
 
 ## Feestdag-thema's (DavyFlix-afwijking)

@@ -15,7 +15,7 @@ import { emailDir } from "@/lib/direction";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { SectionError, UserSkeletonRows } from "../feedback";
 import { useT } from "@/i18n";
-import { getInitial } from "@/lib/text";
+import { AccountAvatar } from "@/davyflix/avatars/AccountAvatar";
 // DavyFlix: live online and browsing status per account.
 import {
   PRESENCE_TEXT,
@@ -117,12 +117,8 @@ export function UsersWidget() {
                 >
                   <TableCell className="w-full max-w-0">
                     <div className="flex items-center gap-2.5">
-                      <div
-                        className="text-primary-foreground flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-                        style={{ background: `var(--primary)` }}
-                      >
-                        {getInitial(u.username)}
-                      </div>
+                      {/* DavyFlix: the account's avatar instead of its initial. */}
+                      <AccountAvatar userId={u.id} name={u.username} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           {/* DavyFlix: online dot, also where the status column is hidden. */}
