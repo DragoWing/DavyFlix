@@ -682,6 +682,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - Naast de ingebouwde set blijven Bottts Neutral en Fun Emoji (DiceBear) te kiezen, op verzoek van Davy: `OFFERED_AVATAR_STYLES` in
   `presets.ts` voor de website, `DavyFlixGeneratedStyles` in `davyflix_presets.go` voor de apps. Ze zijn nooit de automatische avatar.
   Een profiel met een andere oude DiceBear- of genummerde avatar houdt die.
+- Een account heeft zelf geen avatar: Admin (Users, accountpagina, dashboard, apparaten) toont die van het hoofdprofiel, of van het
+  profiel dat kijkt (`web/src/davyflix/avatars/AccountAvatar.tsx`). De letter blijft alleen de terugval.
 - `scripts/check-fork-invariants.sh` (check 37) bewaakt de bedrading na een sync.
 
 ## Feestdag-thema's (DavyFlix-afwijking)

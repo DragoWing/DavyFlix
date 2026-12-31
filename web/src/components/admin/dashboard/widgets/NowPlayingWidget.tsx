@@ -24,7 +24,7 @@ import { SectionError } from "../feedback";
 import { useReportCollapsed } from "../widgetChrome";
 import { SessionProfilePill } from "./SessionProfilePill";
 import { useT } from "@/i18n";
-import { getInitial } from "@/lib/text";
+import { AccountAvatar } from "@/davyflix/avatars/AccountAvatar";
 
 /**
  * Most cards the widget mounts at once. The widget shows only what fits, and a
@@ -338,12 +338,13 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
         {/* User. One line at every width, so the card never grows taller:
             the name truncates and the times keep their full width. */}
         <div className="mt-auto flex items-center gap-1.5">
-          <div
-            className="text-primary-foreground flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[9px] font-bold"
-            style={{ background: `var(--primary)` }}
-          >
-            {getInitial(username)}
-          </div>
+          {/* DavyFlix: the avatar of the profile that watches. */}
+          <AccountAvatar
+            userId={session.user_id}
+            profileId={session.profile_id}
+            name={username}
+            className="size-[22px] text-[9px]"
+          />
           <span dir="auto" className="min-w-0 truncate text-xs font-medium">
             {username}
           </span>

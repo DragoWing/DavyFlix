@@ -3608,6 +3608,9 @@ export interface AdminPlaybackHistoryItem {
 export interface AdminUserProfile {
   id: string;
   name: string;
+  // DavyFlix: read for the avatar an account shows in Admin.
+  is_primary?: boolean;
+  avatar_url?: string;
 }
 
 export interface AdminSettingEntry {

@@ -29,7 +29,7 @@ import { formatRelativeTime } from "@/lib/date";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
 import { useT, type Translate } from "@/i18n";
 import type { PlatformKind } from "./devicePlatformLabels";
-import { getInitial } from "@/lib/text";
+import { AccountAvatar } from "@/davyflix/avatars/AccountAvatar";
 
 export { platformKindLabel, platformLabel, type PlatformKind } from "./devicePlatformLabels";
 
@@ -657,7 +657,6 @@ export function DeviceProfileTabs({
         {profiles.map((profile) => {
           const isActive = profile.profileId === active.profileId;
           const tabAccent = profileAccent(profile.profileId);
-          const initial = getInitial(profile.profileName || profile.profileId) || "?";
           return (
             <button
               key={profile.profileId}
@@ -679,13 +678,14 @@ export function DeviceProfileTabs({
                   : undefined
               }
             >
-              <span
-                className="border-border/60 bg-surface-raised/70 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold"
-                style={{ color: tabAccent }}
-                aria-hidden
-              >
-                {initial}
-              </span>
+              {/* DavyFlix: the profile's avatar instead of its initial. */}
+              <AccountAvatar
+                userId={device?.userId}
+                profileId={profile.profileId}
+                name={profile.profileName || profile.profileId}
+                className="size-5"
+                fallbackStyle={{ background: "var(--surface-raised)", color: tabAccent }}
+              />
               <span dir="auto" className="max-w-[120px] truncate text-[12.5px] font-medium">
                 {profile.profileName || t("web.admin.common.deviceOverrides.tabs.unnamed")}
               </span>

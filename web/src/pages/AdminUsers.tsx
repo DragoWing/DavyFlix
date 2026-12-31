@@ -78,6 +78,7 @@ import {
 import { CreateUserDialogContent } from "@/components/admin/users/CreateUserForm";
 import { useAdminUserRows } from "@/components/admin/users/useAdminUserRows";
 import { useT } from "@/i18n";
+import { AccountAvatar } from "@/davyflix/avatars/AccountAvatar";
 // DavyFlix: live online and browsing status per account.
 import { PRESENCE_TEXT, presenceByUser, useAdminPresence } from "@/davyflix/presence/adminPresence";
 import { TesterBadge } from "@/davyflix/testserver/TestServerAccessCard";
@@ -477,7 +478,12 @@ function AdminUsersPage() {
                     return (
                       <TableRow key={u.id}>
                         <TableCell>
-                          <Link to={row.detailPath} className="font-medium hover:underline">
+                          <Link
+                            to={row.detailPath}
+                            className="flex items-center gap-2.5 font-medium hover:underline"
+                          >
+                            {/* DavyFlix */}
+                            <AccountAvatar userId={u.id} name={u.username} />
                             {u.username}
                           </Link>
                         </TableCell>
