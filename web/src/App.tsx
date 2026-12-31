@@ -44,6 +44,8 @@ import { DavyFlixControl } from "@/davyflix/control/DavyFlixControl";
 import { DavyFlixPresenceSync } from "@/davyflix/presence/DavyFlixPresenceSync";
 // DavyFlix: the test server is for beta tester profiles only.
 import { BetaProfileNotice } from "@/davyflix/testserver/BetaProfileNotice";
+// DavyFlix: recommend a title to another profile.
+import { TipDialogHost } from "@/davyflix/tips/TipDialogHost";
 import { DavyFlixThemeSync } from "@/davyflix/theme/DavyFlixThemeProvider";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
@@ -1040,6 +1042,7 @@ function AppShell() {
                         <WatchPlaybackHost />
                         <WatchPlaybackBar />
                         <DavyFlixControl />
+                        <TipDialogHost />
                         <BetaProfileNotice />
                         <Toaster />
                       </RealtimeEventsProvider>

@@ -54,7 +54,7 @@ var serverSpecificSettings = append(strings.Fields(`
 	recommendations.embedding_provider_id recommendations.embedding_lock recommendations.policy_marked_generation
 	media_images. chapter_thumbnails. ui.dashboard.hidden_attention
 	virtual_library.movie_library_id virtual_library.series_library_id virtual_library.monitor_file
-	direct_connections. access.davyflix_test_profiles
+	direct_connections. access.davyflix_test_profiles davyflix_cinema.
 `), plugins.ProvisionRestoreHoldKey)
 
 // restoredSettings are the keys and prefixes restored as the backup has

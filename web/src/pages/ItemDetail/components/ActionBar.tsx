@@ -28,6 +28,7 @@ import {
   Heart,
   Inbox,
   Info,
+  Lightbulb,
   Loader2,
   type LucideIcon,
   MoreVertical,
@@ -99,6 +100,8 @@ import {
 } from "@/player/utils/inventoryProvenance";
 import AudioTracksPopover from "./AudioTracksPopover";
 import SubtitlesPopover from "./SubtitlesPopover";
+import { ReceivedTips } from "@/davyflix/tips/ReceivedTips"; // DavyFlix
+import { canTip, setTipTarget, useTipText } from "@/davyflix/tips/tips"; // DavyFlix
 import { useDutchSubtitlePrefetch } from "../davyflixDutchPrefetch";
 
 // Keep hover feedback on the compositor. Repainting these controls while the detail backdrop is
@@ -657,6 +660,7 @@ export default function ActionBar({
   // unverified until probe evidence for this exact file replaces them.
   const audioRows = selectedVersionWithTracks?.audio_tracks ?? [];
   const subtitleRows = selectedVersionWithTracks?.subtitle_tracks ?? [];
+  const tipText = useTipText(); // DavyFlix
   // DavyFlix: fetch the Dutch subtitle to the server while the page is open.
   useDutchSubtitlePrefetch({
     fileId: selectedVersion?.file_id,
@@ -1103,6 +1107,17 @@ export default function ActionBar({
       >
         <ThumbsDown className={cn("size-4", notInterested && "fill-current")} />
         {notInterested ? "Show in Recommendations" : "Not Interested"}
+      </DetailOverflowMenuItem>
+    ),
+    // DavyFlix: recommend this title to another profile.
+    contentId && canTip(historyType) && (
+      <DetailOverflowMenuItem
+        key="tip"
+        closeMenu={closeOverflowMenu}
+        onAction={() => setTipTarget({ itemId: contentId, title: itemTitle ?? "" })}
+      >
+        <Lightbulb className="size-4" />
+        {tipText.action}
       </DetailOverflowMenuItem>
     ),
     onAllowForProfiles && (
@@ -1724,6 +1739,7 @@ export default function ActionBar({
         </div>
       )}
 
+      {contentId && canTip(historyType) && <ReceivedTips itemId={contentId} /> /* DavyFlix */}
       {onCatchUp && catchUpLine && (
         <button
           type="button"
