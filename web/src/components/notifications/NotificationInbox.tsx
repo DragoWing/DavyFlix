@@ -287,7 +287,13 @@ function InboxEntryRow({
             </span>
           )}
         </div>
-        <div className="text-muted-foreground mt-0.5 truncate text-[13px]">
+        <div
+          className={cn(
+            "text-muted-foreground mt-0.5 text-[13px]",
+            // DavyFlix: a tip's message is worth reading in full.
+            newest.type === TIP_NOTIFICATION ? "break-words" : "truncate",
+          )}
+        >
           {grouped ? episodeRange(t, entry.notifications) : notificationDescription(t, newest)}
         </div>
       </div>
