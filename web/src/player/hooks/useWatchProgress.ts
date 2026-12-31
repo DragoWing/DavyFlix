@@ -9,6 +9,26 @@ import {
 import { isPlaybackSessionEndedError } from "../player-fetch";
 import { toMediaTime } from "../utils/mediaTimeline";
 
+/** A progress report the server accepted. */
+export interface AcceptedProgressReport {
+  sessionId: string;
+  /** The position the report carried, in seconds on the original media timeline. */
+  position: number;
+  /** Whether the report said the video was paused. */
+  isPaused: boolean;
+  /**
+   * The pause the report belongs to: the pauses of this player are numbered from 1
+   * as they begin, before the report of the pause is sent. 0 for a report of play.
+   */
+  pauseId: number;
+}
+
+/**
+ * The video has no position that stands for what the viewer sees: it has none yet, or it has not
+ * caught up with the playhead on screen.
+ */
+export class PlaybackPositionError extends Error {}
+
 /**
  * DavyFlix: progress every 3 s instead of 10 s, and right after play, pause and
  * seek, so the admin session overview shows each play time live.
@@ -36,6 +56,22 @@ const DAVYFLIX_PROGRESS_NUDGE_EVENTS = ["play", "pause", "seeked"] as const;
  *
  * `onSessionEnded` runs when a report learns the server ended the session for
  * good (an administrator stopped it while the player was unreachable).
+ *
+ * `onReportAccepted` runs, with the report's session, position, pause state
+ * and pause number, once the server has accepted a report: never while the
+ * report is still in flight, and not for a report the server refused.
+ *
+ * `onPauseBegan` runs, with the pause's number, when the video pauses: before
+ * the pause's own report is sent, so a pause is numbered before any report can
+ * carry its number, however late the server accepts it.
+ *
+ * Returns `flushProgress`, which a leave calls: it reports the position as
+ * paused and, once accepted, replaces the cleanup report. It also returns
+ * `reportCurrentProgress`, which reports at once with the video's own pause
+ * state, leaves the cleanup report alone, and resolves with that report once
+ * the server has accepted it. It rejects when the server refuses the report,
+ * and with a `PlaybackPositionError` when there is nothing to report: no
+ * session, or a video without metadata.
  */
 export function useWatchProgress(
   sessionId: string | null,
@@ -44,7 +80,18 @@ export function useWatchProgress(
   onSessionLost?: () => void,
   recoveryRevision = 0,
   onSessionEnded?: () => void,
+  onReportAccepted?: (report: AcceptedProgressReport) => void,
+  onPauseBegan?: (pauseId: number) => void,
 ) {
+  const onReportAcceptedRef = useRef(onReportAccepted);
+  useEffect(() => {
+    onReportAcceptedRef.current = onReportAccepted;
+  }, [onReportAccepted]);
+  const onPauseBeganRef = useRef(onPauseBegan);
+  useEffect(() => {
+    onPauseBeganRef.current = onPauseBegan;
+  }, [onPauseBegan]);
+  const pauseCountRef = useRef(0);
   const onSessionEndedRef = useRef(onSessionEnded);
   useEffect(() => {
     onSessionEndedRef.current = onSessionEnded;
@@ -99,24 +146,32 @@ export function useWatchProgress(
 
   const reportProgress = useCallback(
     async (options?: { keepalive?: boolean; isPaused?: boolean }) => {
-      if (!sessionId) return;
+      if (!sessionId) return null;
 
       const snapshot = getProgressSnapshot();
-      if (!snapshot) return;
+      if (!snapshot) return null;
 
+      const isPaused = options?.isPaused ?? snapshot.isPaused;
+      // Read now, not after the server answers: a later pause must not lend its number to this report.
+      const pauseId = isPaused ? pauseCountRef.current : 0;
       await sendSessionProgress(
         configRef.current,
         sessionId,
-        {
-          position: snapshot.position,
-          is_paused: options?.isPaused ?? snapshot.isPaused,
-        },
+        { position: snapshot.position, is_paused: isPaused },
         options?.keepalive,
         // A forced pause (flush before stop, final keepalive) is the caller's
         // answer, not the element's current one; the queue must not replace it
         // with the live sample when its turn arrives.
         { pinned: options?.isPaused !== undefined },
       );
+      const report: AcceptedProgressReport = {
+        sessionId,
+        position: snapshot.position,
+        isPaused,
+        pauseId,
+      };
+      onReportAcceptedRef.current?.(report);
+      return report;
     },
     [getProgressSnapshot, sessionId],
   );
@@ -127,6 +182,12 @@ export function useWatchProgress(
     await reportProgress({ isPaused: true });
     skipCleanupReportRef.current = true;
   }, [reportProgress, sessionId]);
+
+  const reportCurrentProgress = useCallback(async () => {
+    const report = await reportProgress();
+    if (!report) throw new PlaybackPositionError("There is no playback position to report.");
+    return report;
+  }, [reportProgress]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -185,11 +246,18 @@ export function useWatchProgress(
         if (!disposed) tick();
       }, DAVYFLIX_PROGRESS_NUDGE_MS);
     };
+    // Numbered before the nudge below sends the pause's own report.
+    const numberPause = () => {
+      pauseCountRef.current += 1;
+      onPauseBeganRef.current?.(pauseCountRef.current);
+    };
+    video?.addEventListener("pause", numberPause);
     DAVYFLIX_PROGRESS_NUDGE_EVENTS.forEach((event) => video?.addEventListener(event, nudge));
 
     return () => {
       disposed = true;
       startPollingRef.current = () => {};
+      video?.removeEventListener("pause", numberPause);
       DAVYFLIX_PROGRESS_NUDGE_EVENTS.forEach((event) => video?.removeEventListener(event, nudge));
       if (nudgeTimer) clearTimeout(nudgeTimer);
       stopPolling();
@@ -212,5 +280,5 @@ export function useWatchProgress(
     startPollingRef.current();
   }, [recoveryRevision, sessionId]);
 
-  return flushProgress;
+  return { flushProgress, reportCurrentProgress };
 }

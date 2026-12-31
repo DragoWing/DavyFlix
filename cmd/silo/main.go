@@ -75,6 +75,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/davyflixapps"
+	"github.com/Silo-Server/silo-server/internal/davyflixcinema"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/davyflixpresence"
@@ -2893,6 +2894,16 @@ func main() {
 		}
 	}
 
+	// DavyFlix: cinema mode, lamps in Home Assistant follow chosen screens.
+	if needsWorkers && !testServer && deps.DB != nil {
+		cinemaDone := make(chan struct{})
+		registerShutdownWork(cinemaDone)
+		go func() {
+			defer close(cinemaDone)
+			davyflixcinema.NewService(deps.DB, settingsRepo).Run(appCtx)
+		}()
+	}
+
 	// Start the scan queue only now that the availability detector (when
 	// notifications are enabled) is attached to the ingest executor, so scans
 	// resumed at startup cannot complete before the detector exists.
@@ -4396,6 +4407,8 @@ func main() {
 			slog.Default(),
 		)
 	}
+	// The index reader needs no kept-track store, so every API server gets one.
+	deps.DialogueIndex = keptsub.NewIndexReader(func() string { return deps.CurrentConfig().Playback.FFmpegPath })
 
 	router := api.NewRouter(deps)
 

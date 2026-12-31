@@ -48,12 +48,13 @@ var serverSpecificSettings = append(strings.Fields(`
 	download.artifact_dir
 	ai.providers ai.chatgpt. ai.text_provider_id ai.speech_provider_id
 	ai.auth_mode ai.chat_model ai.reasoning_effort subtitle_ai.chat_model
+	understory.chat_model understory.reasoning_effort understory.service_tier
 	notifications.push_relay_ notifications.web_push.vapid_keypair
 	jellyfin_compat.public_url jellyfin_compat.web_install_dir
 	recommendations.embedding_provider_id recommendations.embedding_lock recommendations.policy_marked_generation
 	media_images. chapter_thumbnails. ui.dashboard.hidden_attention
 	virtual_library.movie_library_id virtual_library.series_library_id virtual_library.monitor_file
-	direct_connections. access.davyflix_test_profiles
+	direct_connections. access.davyflix_test_profiles davyflix_cinema.
 `), plugins.ProvisionRestoreHoldKey)
 
 // restoredSettings are the keys and prefixes restored as the backup has

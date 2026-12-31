@@ -420,6 +420,12 @@ type Dependencies struct {
 	// signs the artwork of what is on (*catalog.DetailService).
 	DavyFlixLive       DavyFlixLiveService
 	DavyFlixLiveImages AdminImagePresigner
+	// DavyFlixTips is DavyFlix's titles recommended between profiles
+	// (fork-only; nil answers unavailable).
+	DavyFlixTips DavyFlixTipsService
+	// DavyFlixCinema lets Home Assistant's lamps follow a screen
+	// (fork-only; nil answers unavailable).
+	DavyFlixCinema DavyFlixCinemaService
 	// AudioPreferences reads and writes per-series audio preferences
 	// (*handlers.AudioPrefHandler).
 	AudioPreferences AudioPreferenceService
@@ -550,6 +556,15 @@ type Dependencies struct {
 	// (*handlers.VirtualIdentityRepairer). Nil leaves the detail read free of
 	// it, which is the default mode=off wiring.
 	VirtualIdentityRepair VirtualIdentityRepairService
+	// WatchCompanion answers the Watch Companion's reads
+	// (*handlers.CatalogResourceHandler); nil when the server cannot serve it.
+	WatchCompanion WatchCompanionService
+	// WatchRecaps answers the Watch Companion's recaps
+	// (*handlers.WatchCompanionHandler); nil while recaps are not wired.
+	WatchRecaps WatchRecapService
+	// UnderstoryEnabled reads the live understory.enabled setting;
+	// nil reads as off.
+	UnderstoryEnabled func() bool
 	// CatalogTrailers answers the trailer capability and refresh action
 	// (*handlers.ItemsHandler).
 	CatalogTrailers CatalogTrailerService

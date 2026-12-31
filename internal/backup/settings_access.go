@@ -68,11 +68,13 @@ var accessSettings = func() map[string]widerFunc {
 		},
 		// Where this server's traffic and trust reach.
 		"notifications.webhooks.allow_private_destinations": on,
-		"media_servers.allow_private_destinations":          on,
-		settingVirtualLibraryAllowPrivateStreams:            on,
-		settingVirtualLibraryAllowInsecureHTTP:              on,
-		settingTrustedProxies:                               moreNetworks,
-		settingSMTPSecurity:                                 byRank(map[string]int64{smtpStartTLS: 0, smtpTLS: 0, smtpNone: 1}),
+		// DavyFlix: shows the names of other accounts' profiles.
+		config.DavyFlixTipsBetweenAccountsSettingKey: on,
+		"media_servers.allow_private_destinations":   on,
+		settingVirtualLibraryAllowPrivateStreams:     on,
+		settingVirtualLibraryAllowInsecureHTTP:       on,
+		settingTrustedProxies:                        moreNetworks,
+		settingSMTPSecurity:                          byRank(map[string]int64{smtpStartTLS: 0, smtpTLS: 0, smtpNone: 1}),
 		// What delivers notifications and mail to destinations without a
 		// session: a channel an admin turned off stays off.
 		settingEmailEnabled:                           on,
@@ -87,9 +89,10 @@ var accessSettings = func() map[string]widerFunc {
 		// What leaves the server: downloads, library data sent to outside AI
 		// and embedding providers, markers shared online, and the server's
 		// advertisement on the local network.
-		"download.enabled":           on,
-		"download.transcode_enabled": on,
-		"metadata_ai.enabled":        on,
+		"download.enabled":                 on,
+		"download.transcode_enabled":       on,
+		"metadata_ai.enabled":              on,
+		config.UnderstoryEnabledSettingKey: on,
 		// What spends on an outside AI provider: translating metadata when
 		// a viewer opens a title (off, on request, or on its own), the
 		// pricier service tiers, and how many transcription jobs a user may

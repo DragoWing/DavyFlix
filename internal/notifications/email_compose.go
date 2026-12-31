@@ -187,6 +187,9 @@ func otherLine(row DeliveryRow) string {
 			return row.SeriesTitle + " is now available"
 		}
 		return watchlistTitleAvailable
+	case DeliveryTypeDavyFlixTip: // DavyFlix
+		display := davyFlixTipDisplay(row, NotificationDisplay{})
+		return display.Title + ": " + display.Body
 	}
 	if row.Type == DeliveryTypePluginDestinationAutoDisabled {
 		return "A notification destination stopped working — open notification settings to fix it"

@@ -536,12 +536,48 @@ else
   reject "virtual next-up episodes must rank by air date (internal/catalog/davyflix_nextup_release.go)"
 fi
 
-# 36. vio's catalogs lack the text of pages only DavyFlix has (Insights); it is
+# 36. Watch Companion reads virtual streams through the relay and identifies
+# them by release. Upstream opens a local path and compares the hash, size and
+# duration the playback probe rewrites, so every AIOStreams title would fail.
+if grep -q 'Virtual:    virtual,' internal/api/router.go \
+  && grep -q 'return virtualIdentity(file)' internal/dialogue/source.go \
+  && [ "$(grep -c 'b.input(ctx, file)' internal/dialogue/build.go)" -eq 2 ] \
+  && grep -q 'playback.IndexedSubtitleTrack(idx, ref)' internal/keptsub/readonly.go \
+  && grep -q 'tesseract-ocr-eng' Dockerfile; then
+  pass "Watch Companion reads virtual streams"
+else
+  reject "Watch Companion must read virtual streams (internal/dialogue/davyflix_virtual.go)"
+fi
+
+# 38. vio's catalogs lack the text of pages only DavyFlix has (Insights); it is
 # kept in web/src/davyflix/locales and joined in vite.config.ts.
 if grep -q 'davyflixCatalog(file)' web/vite.config.ts && python3 scripts/check-web-messages.py; then
   pass "every web message has English text"
 else
   reject "web messages without text (web/src/davyflix/locales, catalogParts in web/vite.config.ts)"
+fi
+
+# 39. Tip voor jou: a profile recommends a title to another one.
+if grep -q 'injectDavyFlixTips' internal/api/handlers/sections.go \
+  && grep -q 'DavyFlixTips' internal/api/router.go \
+  && grep -q 'DeliveryTypeDavyFlixTip' internal/notifications/display.go \
+  && grep -q 'TipDialogHost' web/src/App.tsx \
+  && grep -q 'tip' web/src/components/MediaItemMenu.tsx \
+  && grep -q 'ReceivedTips' web/src/pages/ItemDetail/components/ActionBar.tsx; then
+  pass "tips between profiles are wired"
+else
+  reject "tips between profiles must stay wired (internal/davyflixtips, web/src/davyflix/tips)"
+fi
+
+# 40. Bioscoopstand: the server tells Home Assistant when a film starts, pauses
+# and ends. The webhook address works as a password, so it stays encrypted.
+if grep -q 'davyflixcinema' cmd/silo/main.go \
+  && grep -q 'davyflix_cinema.webhook_url' internal/backup/settings_secrets.go \
+  && grep -qi 'cinema' internal/serversettings/encrypted_settings_repo.go \
+  && grep -q 'CinemaAdminCard' web/src/pages/admin-settings/PlaybackSettings.tsx; then
+  pass "cinema mode reaches Home Assistant"
+else
+  reject "cinema mode must stay wired (internal/davyflixcinema, web/src/davyflix/cinema)"
 fi
 
 # The merge driver itself is per-clone setup (see `make install-hooks`), not

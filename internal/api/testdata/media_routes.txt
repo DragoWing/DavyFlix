@@ -200,6 +200,8 @@ GET /api/v2/admin/dashboard/capabilities	non-media
 DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
+GET /api/v2/admin/davyflix/cinema/devices	non-media
+POST /api/v2/admin/davyflix/cinema/test	non-media
 GET /api/v2/admin/davyflix/live/channels	non-media
 POST /api/v2/admin/davyflix/live/channels	non-media
 DELETE /api/v2/admin/davyflix/live/channels/{channel_id}	non-media
@@ -658,6 +660,7 @@ GET /api/v2/capabilities/ratings	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
 GET /api/v2/capabilities/virtual-library	non-media
+GET /api/v2/capabilities/watch-companion	non-media
 GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
@@ -727,6 +730,10 @@ GET /api/v2/davyflix/beta	non-media
 GET /api/v2/davyflix/holiday-theme	non-media
 DELETE /api/v2/davyflix/presence	non-media
 PUT /api/v2/davyflix/presence	non-media
+GET /api/v2/davyflix/tips	non-media
+POST /api/v2/davyflix/tips	non-media
+GET /api/v2/davyflix/tips/recipients	non-media
+DELETE /api/v2/davyflix/tips/{item_id}	non-media
 GET /api/v2/devices	non-media
 POST /api/v2/devices/push/apple	non-media
 GET /api/v2/devices/push/apple/capabilities	non-media
@@ -1154,6 +1161,11 @@ POST /api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}/vote	non
 GET /api/v2/watch-together/rooms/{room_id}/ws	non-media
 POST /api/v2/watch-together/rooms/{room_id}/ws-ticket	non-media
 GET /api/v2/watch/{id}	non-media
+GET /api/v2/watch/{id}/companion	non-media
+POST /api/v2/watch/{id}/companion/ask	non-media
+GET /api/v2/watch/{id}/companion/earlier	non-media
+POST /api/v2/watch/{id}/companion/recaps	non-media
+GET /api/v2/watch/{id}/dialogue/lines	non-media
 GET /api/v2/watch/{id}/trickplay	non-media
 DELETE /api/v2/watched/{id}	non-media
 POST /api/v2/watched/{id}	non-media
@@ -1379,6 +1391,8 @@ GET /api/v2/admin/dashboard/capabilities	non-media
 DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
+GET /api/v2/admin/davyflix/cinema/devices	non-media
+POST /api/v2/admin/davyflix/cinema/test	non-media
 GET /api/v2/admin/davyflix/live/channels	non-media
 POST /api/v2/admin/davyflix/live/channels	non-media
 DELETE /api/v2/admin/davyflix/live/channels/{channel_id}	non-media
@@ -1837,6 +1851,7 @@ GET /api/v2/capabilities/ratings	non-media
 GET /api/v2/capabilities/title-allowances	non-media
 GET /api/v2/capabilities/trailers	non-media
 GET /api/v2/capabilities/virtual-library	non-media
+GET /api/v2/capabilities/watch-companion	non-media
 GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
@@ -1906,6 +1921,10 @@ GET /api/v2/davyflix/beta	non-media
 GET /api/v2/davyflix/holiday-theme	non-media
 DELETE /api/v2/davyflix/presence	non-media
 PUT /api/v2/davyflix/presence	non-media
+GET /api/v2/davyflix/tips	non-media
+POST /api/v2/davyflix/tips	non-media
+GET /api/v2/davyflix/tips/recipients	non-media
+DELETE /api/v2/davyflix/tips/{item_id}	non-media
 GET /api/v2/devices	non-media
 POST /api/v2/devices/push/apple	non-media
 GET /api/v2/devices/push/apple/capabilities	non-media
@@ -2333,6 +2352,11 @@ POST /api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}/vote	non
 GET /api/v2/watch-together/rooms/{room_id}/ws	non-media
 POST /api/v2/watch-together/rooms/{room_id}/ws-ticket	non-media
 GET /api/v2/watch/{id}	non-media
+GET /api/v2/watch/{id}/companion	non-media
+POST /api/v2/watch/{id}/companion/ask	non-media
+GET /api/v2/watch/{id}/companion/earlier	non-media
+POST /api/v2/watch/{id}/companion/recaps	non-media
+GET /api/v2/watch/{id}/dialogue/lines	non-media
 GET /api/v2/watch/{id}/trickplay	non-media
 DELETE /api/v2/watched/{id}	non-media
 POST /api/v2/watched/{id}	non-media

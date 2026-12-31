@@ -161,7 +161,16 @@ interface PlayerControlsProps {
   /** Absent when fullscreen cannot work, such as engine playback on iPhone. */
   onFullscreenToggle?: () => void;
   onSurfaceTap?: (event: MouseEvent<HTMLElement>) => void;
+  /** The Watch Companion button; absent when the companion is not available. */
+  companionButton?: ReactNode;
 }
+
+/**
+ * Below this width (in rem) a bottom row holding the Companion button has no
+ * room for the transport, which then moves over the picture. Without the button
+ * player-hud.css makes that move below 48rem.
+ */
+const COMPANION_ROW_MIN_REM = 56;
 
 /** Skip amount for the ±seconds buttons, matching keyboard shortcuts. */
 export function PlayerControls({
@@ -244,10 +253,13 @@ export function PlayerControls({
   onMutedChange,
   onFullscreenToggle,
   onSurfaceTap,
+  companionButton,
 }: PlayerControlsProps) {
   const isCoarsePointer = useCoarsePointer();
   const controlsRef = useRef<HTMLDivElement>(null);
   const [narrowPlayer, setNarrowPlayer] = useState(false);
+  const [companionTight, setCompanionTight] = useState(false);
+  const companionCrowded = Boolean(companionButton) && companionTight;
   const compactControls = isCoarsePointer || narrowPlayer;
   // Defensive normalization for callers that still carry the -1 marker: the
   // menu's contract is "a row, or null", and -1 is not a row.
@@ -257,7 +269,13 @@ export function PlayerControls({
   useLayoutEffect(() => {
     const element = controlsRef.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const measure = () => setNarrowPlayer(element.clientWidth < 1536);
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setNarrowPlayer(element.clientWidth < 1536);
+      setCompanionTight(
+        element.clientWidth > 0 && element.clientWidth < COMPANION_ROW_MIN_REM * rem,
+      );
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -285,6 +303,7 @@ export function PlayerControls({
       ref={controlsRef}
       data-compact={compactControls}
       data-touch={isCoarsePointer}
+      data-companion-crowded={companionCrowded}
       className={`player-controls absolute inset-0 z-10 transition-opacity duration-300 ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
@@ -422,6 +441,7 @@ export function PlayerControls({
               audioTracks={audioTracks}
               locked={trackMenusLocked}
             />
+            {companionButton}
             {onAudioSelect &&
               (audioTracks.length > 0 ||
                 audioInventoryProvisional ||
@@ -652,6 +672,7 @@ export function PlayerControls({
                 audioTracks={audioTracks}
                 locked={trackMenusLocked}
               />
+              {companionButton}
 
               <QualityMenu
                 options={qualityOptions}

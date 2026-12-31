@@ -80,6 +80,7 @@ var outboundBundles = func() []outboundBundle {
 			secrets: []string{catalog.SearchSettingMeilisearchAPIKey}},
 		outboundBundle{name: "the Discord application", keys: []string{"discord.client_id", "discord.client_secret", "discord.bot_token"},
 			secrets: []string{"discord.client_secret", "discord.bot_token"}},
+		whole("davyflix_cinema.webhook_url"), // DavyFlix: cinema mode
 		whole("tmdb.api_key"), whole("mdblist.api_key"), whole("introdb.api_key"),
 		whole("requests.radarr.api_key"), whole("requests.sonarr.api_key"),
 		whole("watchsync.trakt.client_secret"), outboundBundle{name: settingSimklSecret, keys: []string{settingSimklID, settingSimklSecret}, secrets: []string{settingSimklID, settingSimklSecret}},

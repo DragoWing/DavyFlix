@@ -892,6 +892,9 @@ func TestRetrySafetyMismatchesFire(t *testing.T) {
 // mutation that is not listed here, the same rule guardedWithoutLegacyRow
 // applies to concurrency.
 var mutationWithoutLegacyRow = map[string]string{
+	// Watch Companion (Understory), ported from Silo.
+	"askWatchCompanion":          "v2-only question about the playing title: nothing is stored, so a replay only answers (and counts against the allowance) again.",
+	"requestWatchCompanionRecap": "v2-only recap request: one run holds the recap's claim and its result is stored, so a replay converges on the same recap.",
 	// DavyFlix: per-profile Live TV / IPTV (fork-only, see docs/architecture/live-tv.md).
 	"updateIPTVSource":   "DavyFlix-only IPTV source save (no v1 equivalent): it replaces the profile's one source row, so a replay converges on the same source.",
 	"deleteIPTVSource":   "DavyFlix-only IPTV source removal (no v1 equivalent): deleting an absent source deletes nothing, so a replay converges.",
@@ -912,6 +915,10 @@ var mutationWithoutLegacyRow = map[string]string{
 	// DavyFlix: live online and browsing status (fork-only).
 	"reportDavyFlixPresence": "DavyFlix-only presence heartbeat (no v1 equivalent): it overwrites the device's latest status, so a replay converges.",
 	"leaveDavyFlixPresence":  "DavyFlix-only presence sign-off (no v1 equivalent): marking a device offline again changes nothing, so a replay converges.",
+	// DavyFlix: tips between profiles and cinema mode (fork-only).
+	"sendDavyFlixTip":         "DavyFlix-only tip (no v1 equivalent): a profile has one tip per sender and title and is notified of it at most once a day, so a replay converges.",
+	"dismissDavyFlixTip":      "DavyFlix-only tip removal (no v1 equivalent): dismissing a dismissed tip changes nothing, so a replay converges.",
+	"testAdminDavyFlixCinema": "DavyFlix-only lamp test (no v1 equivalent): every call signals Home Assistant again, so it is non-retryable.",
 	// DavyFlix Control (upstream #6550; docs/playback-api.md, Remote devices).
 	"syncRemotePlayback":    "V2-only device report and wait; no v1 equivalent. It overwrites the device's state, so a replay converges.",
 	"requestRemotePlayback": "V2-only device control; no v1 equivalent. The operation ID identifies the request, so a replay changes nothing.",

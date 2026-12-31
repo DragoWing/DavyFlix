@@ -53,6 +53,7 @@ type SectionHandler struct {
 	CollectionRepo        *catalog.LibraryCollectionRepository
 	SortPreferenceCleaner *userstore.CollectionSortPreferenceCleaner
 	EbookProgress         EbookReaderProgressLister
+	DavyFlixTips          DavyFlixTipsRow // DavyFlix: titles other profiles recommended
 	TrendingRefresher     interface {
 		RefreshConfig(context.Context, json.RawMessage)
 	}
@@ -2086,6 +2087,7 @@ func (h *SectionHandler) sectionPresignURL(r *http.Request, path string, variant
 // maybeInjectNextUp injects a SectionNextUp entry after SectionContinueWatching
 // if the profile's ui.next_up_mode setting resolves to "separate".
 func (h *SectionHandler) maybeInjectNextUp(ctx context.Context, resolved []sections.ResolvedSection, userID int) []sections.ResolvedSection {
+	resolved = h.injectDavyFlixTips(ctx, resolved, userID) // DavyFlix
 	if h.StoreProvider == nil || userID <= 0 {
 		return resolved
 	}

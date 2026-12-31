@@ -18,31 +18,33 @@ import { createPortal } from "react-dom";
 import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 import { useLocation, useNavigate } from "react-router";
 import {
-  type LucideIcon,
-  Heart,
-  Plus,
   Check,
   ChevronRight,
   Download,
   ExternalLink,
   FolderPlus,
   GalleryHorizontal,
+  Hand,
+  Heart,
   Inbox,
   Info,
+  Lightbulb,
   Loader2,
+  type LucideIcon,
   MoreVertical,
   Play,
+  Plus,
   RefreshCw,
-  Scissors,
   RotateCcw,
-  Shuffle,
+  Scissors,
   ShieldCheck,
+  Shuffle,
+  Sparkles,
   Tags,
   Trash2,
   TimerReset,
   ThumbsDown,
   UsersRound,
-  Hand,
   Wrench,
   Zap,
 } from "lucide-react";
@@ -61,6 +63,7 @@ import {
   mergePlaybackInventory,
   usePlaybackInventoryMirror,
 } from "@/player/playbackInventoryMirror";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import AddToCollectionDialog from "@/components/AddToCollectionDialog";
 import { Button } from "@/components/ui/button";
@@ -79,6 +82,7 @@ import type {
   PrePlaySubtitleSelection,
   SubtitleMode,
 } from "@/player/types";
+import { buildPrePlayStartInput as buildPrePlayInput, type PrePlayBase } from "./prePlayStart";
 import RefreshMetadataDialog from "@/components/RefreshMetadataDialog";
 import { MarkerEditor } from "@/components/markers/MarkerEditor";
 import RedetectMarkersDialog from "@/components/markers/RedetectMarkersDialog";
@@ -96,6 +100,8 @@ import {
 } from "@/player/utils/inventoryProvenance";
 import AudioTracksPopover from "./AudioTracksPopover";
 import SubtitlesPopover from "./SubtitlesPopover";
+import { ReceivedTips } from "@/davyflix/tips/ReceivedTips"; // DavyFlix
+import { canTip, setTipTarget, useTipText } from "@/davyflix/tips/tips"; // DavyFlix
 import { useDutchSubtitlePrefetch } from "../davyflixDutchPrefetch";
 
 // Keep hover feedback on the compositor. Repainting these controls while the detail backdrop is
@@ -300,6 +306,10 @@ export interface ActionBarProps {
   /** Replaces the Play action. */
   primaryAction?: ActionBarPrimaryAction;
   secondaryActions?: ActionBarSecondaryAction[];
+  /** Opens the recap dialog, from the More menu and from the catch-up line. */
+  onCatchUp?: () => void;
+  /** The text of the quiet line under the buttons and track pickers that offers the recap; no line without it. */
+  catchUpLine?: string;
   links?: ActionBarLink[];
   playHref?: string;
   playLabel?: string;
@@ -403,6 +413,8 @@ export default function ActionBar({
   watchTogether,
   primaryAction,
   secondaryActions,
+  onCatchUp,
+  catchUpLine,
   links,
   playHref,
   playLabel = "Play",
@@ -465,6 +477,7 @@ export default function ActionBar({
   subtitleMode,
   showForcedSubtitles,
 }: ActionBarProps) {
+  const t = useT();
   const navigate = useNavigate();
   const location = useLocation();
   const playbackController = useWatchPlaybackController();
@@ -647,6 +660,7 @@ export default function ActionBar({
   // unverified until probe evidence for this exact file replaces them.
   const audioRows = selectedVersionWithTracks?.audio_tracks ?? [];
   const subtitleRows = selectedVersionWithTracks?.subtitle_tracks ?? [];
+  const tipText = useTipText(); // DavyFlix
   // DavyFlix: fetch the Dutch subtitle to the server while the page is open.
   useDutchSubtitlePrefetch({
     fileId: selectedVersion?.file_id,
@@ -718,26 +732,18 @@ export default function ActionBar({
   // Resume and the overflow "Play from Beginning" must not disagree about it.
   const forceRelinkForSelectedVersion = selectedVersion?.available === false ? true : undefined;
   const buildPrePlayStartInput = useCallback(
-    (base: {
-      contentId: string;
-      fileId?: number;
-      libraryId?: number;
-      restart?: boolean;
-      returnHref?: string;
-      forceRelink?: boolean;
-    }) => ({
-      ...base,
-      audioTrackIndex:
-        audioSelectionMode === "explicit" &&
-        explicitAudioTrackIndex != null &&
-        explicitAudioTrackIndex >= 0
-          ? explicitAudioTrackIndex
-          : undefined,
-      prePlaySubtitleMode,
-      prePlaySubtitleSelection:
-        prePlaySubtitleMode === "explicit" ? explicitSubtitleSelection : null,
+    (base: PrePlayBase) => ({
+      ...buildPrePlayInput(
+        {
+          audioSelectionMode,
+          explicitAudioTrackIndex,
+          prePlaySubtitleMode,
+          explicitSubtitleSelection,
+          versionPicked,
+        },
+        base,
+      ),
       explicitFileSelection,
-      versionPicked,
     }),
     [
       audioSelectionMode,
@@ -1043,6 +1049,12 @@ export default function ActionBar({
         Play from Beginning
       </DetailOverflowMenuItem>
     ),
+    onCatchUp && (
+      <DetailOverflowMenuItem key="catch-up" closeMenu={closeOverflowMenu} onAction={onCatchUp}>
+        <Sparkles className="size-4" />
+        {t("web.detail.actions.catchMeUp")}
+      </DetailOverflowMenuItem>
+    ),
     onResetProgress && (
       <DetailOverflowMenuItem key="reset" closeMenu={closeOverflowMenu} onAction={onResetProgress}>
         <TimerReset className="size-4" />
@@ -1095,6 +1107,17 @@ export default function ActionBar({
       >
         <ThumbsDown className={cn("size-4", notInterested && "fill-current")} />
         {notInterested ? "Show in Recommendations" : "Not Interested"}
+      </DetailOverflowMenuItem>
+    ),
+    // DavyFlix: recommend this title to another profile.
+    contentId && canTip(historyType) && (
+      <DetailOverflowMenuItem
+        key="tip"
+        closeMenu={closeOverflowMenu}
+        onAction={() => setTipTarget({ itemId: contentId, title: itemTitle ?? "" })}
+      >
+        <Lightbulb className="size-4" />
+        {tipText.action}
       </DetailOverflowMenuItem>
     ),
     onAllowForProfiles && (
@@ -1714,6 +1737,19 @@ export default function ActionBar({
             />
           )}
         </div>
+      )}
+
+      {contentId && canTip(historyType) && <ReceivedTips itemId={contentId} /> /* DavyFlix */}
+      {onCatchUp && catchUpLine && (
+        <button
+          type="button"
+          onClick={onCatchUp}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-md px-1 text-start text-sm font-medium transition-colors outline-none focus-visible:ring-2 max-sm:min-h-11"
+        >
+          <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0">{catchUpLine}</span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 opacity-60 rtl:rotate-180" />
+        </button>
       )}
     </div>
   );

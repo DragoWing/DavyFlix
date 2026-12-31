@@ -3301,6 +3301,9 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  // DavyFlix: davyflix.tip, a title another profile recommended.
+  tip_from?: string;
+  tip_message?: string;
 }
 
 export interface AppNotification {
@@ -3706,6 +3709,8 @@ export interface Library {
   trickplay_enabled?: boolean;
   /** The server can generate seek-bar previews (public asset storage is configured). Absent from servers without seek previews. */
   trickplay_supported?: boolean;
+  /** Send the library's subtitle text to the server's AI text provider for Understory. Absent from servers without recaps. */
+  dialogue_processing_enabled?: boolean;
   /** Gather movies of one TMDB collection into a box set for movie pages and search. Absent from servers without box sets. */
   box_sets_enabled?: boolean;
   /** The fewest of a collection's movies that form a box set. */
@@ -3863,6 +3868,8 @@ export interface CreateLibraryRequest {
   intro_detection_enabled?: boolean;
   /** Sent only when it changes, so a server without seek previews never sees it. */
   trickplay_enabled?: boolean;
+  /** Sent only when it changes, so a server without recaps never sees it. */
+  dialogue_processing_enabled?: boolean;
   /** The box set settings are sent only when they change, like trickplay_enabled. */
   box_sets_enabled?: boolean;
   box_set_min_movies?: number;

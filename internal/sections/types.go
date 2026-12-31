@@ -52,6 +52,10 @@ const (
 	SectionGenreRoulette  SectionType = "genre_roulette"
 	SectionAnniversaries  SectionType = "anniversaries"
 	SectionShortWatches   SectionType = "short_watches"
+
+	// SectionDavyFlixTips is DavyFlix's row of titles other profiles
+	// recommended (davyflix_tips.go). Home injects it; it cannot be configured.
+	SectionDavyFlixTips SectionType = "davyflix_tips"
 )
 
 // ValidSectionTypes is the set of all valid section type values.

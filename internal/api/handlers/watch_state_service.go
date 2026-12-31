@@ -30,26 +30,16 @@ type WatchedStateView = watchedStateResponse
 // playable (400 invalid_watch_target); an unknown or inaccessible target is
 // 404. The v1 handler and the v2 operation share it.
 func (h *ItemsHandler) WatchDetail(ctx context.Context, userID int, profileID, contentID string, filter catalog.AccessFilter) (*catalog.WatchDetail, error) {
-	detail, err := h.detailSvc.GetWatchDetail(ctx, contentID, filter)
+	detail, err := h.watchDetailRead(ctx, contentID, filter)
 	if err != nil {
-		switch {
-		case catalog.IsWatchTargetNotPlayable(err):
-			return nil, apiError(http.StatusBadRequest, "invalid_watch_target", "Content is not directly playable")
-		case isNotFound(err):
-			return nil, apiError(http.StatusNotFound, "not_found", "Watch target not found")
-		default:
-			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get watch detail")
-		}
+		return nil, err
 	}
 
 	if detail.Type == itemTypeMovie || detail.Type == itemTypeEpisode {
 		h.populateWatchMarkers(ctx, detail, filter.SelectedFileID)
 	}
 	if detail.Type == itemTypeMovie || detail.Type == itemTypeEpisode || detail.Type == itemTypeEbook || detail.Type == itemTypeAudiobook {
-		detail.UserData = h.leafUserData(ctx, userID, profileID, detail.ContentID, detail.Type)
-		applyEffectiveEditionPreference(detail.UserData, &detail.EffectiveVersionEditionKey)
-		// DavyFlix: the profile's audio language beats the last-played version.
-		catalog.PreferAudioLanguageOverLastFile(detail.UserData, detail.Versions)
+		h.foldWatchProgress(ctx, userID, profileID, detail)
 	}
 	h.scheduleSelectedVirtualProbe(detail.ContentID, detail.Type, detail.Versions, filter)
 	return detail, nil
@@ -96,6 +86,46 @@ func (h *ItemsHandler) scheduleSelectedVirtualProbe(contentID, itemType string, 
 		h.virtualSelectionProber.ScheduleSelectedFileWarm(contentID, version.FileID, filter)
 		return
 	}
+}
+
+// PlayDetail is WatchDetail for a read that only needs which version Play
+// starts and where it resumes, of a movie or episode: the profile's progress
+// folded in. It prepares no file, queues no
+// work and resolves no marker, which a play does and a read of a title page, on
+// every view, must not.
+func (h *ItemsHandler) PlayDetail(ctx context.Context, userID int, profileID, contentID string, filter catalog.AccessFilter) (*catalog.WatchDetail, error) {
+	filter.OmitWatchPreparation = true
+	detail, err := h.watchDetailRead(ctx, contentID, filter)
+	if err != nil {
+		return nil, err
+	}
+	h.foldWatchProgress(ctx, userID, profileID, detail)
+	return detail, nil
+}
+
+// watchDetailRead reads the watch detail of contentID, answering the errors
+// WatchDetail does.
+func (h *ItemsHandler) watchDetailRead(ctx context.Context, contentID string, filter catalog.AccessFilter) (*catalog.WatchDetail, error) {
+	detail, err := h.detailSvc.GetWatchDetail(ctx, contentID, filter)
+	switch {
+	case err == nil:
+		return detail, nil
+	case catalog.IsWatchTargetNotPlayable(err):
+		return nil, apiError(http.StatusBadRequest, "invalid_watch_target", "Content is not directly playable")
+	case isNotFound(err):
+		return nil, apiError(http.StatusNotFound, "not_found", "Watch target not found")
+	default:
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get watch detail").WithCause(err)
+	}
+}
+
+// foldWatchProgress folds the profile's progress on a leaf item into detail,
+// with the version preferences that choose what Play starts.
+func (h *ItemsHandler) foldWatchProgress(ctx context.Context, userID int, profileID string, detail *catalog.WatchDetail) {
+	detail.UserData = h.leafUserData(ctx, userID, profileID, detail.ContentID, detail.Type)
+	applyEffectiveEditionPreference(detail.UserData, &detail.EffectiveVersionEditionKey)
+	// DavyFlix: the profile's audio language beats the last-played version.
+	catalog.PreferAudioLanguageOverLastFile(detail.UserData, detail.Versions)
 }
 
 func (h *ItemsHandler) populateWatchMarkers(ctx context.Context, detail *catalog.WatchDetail, selectedFileID int) {

@@ -483,7 +483,12 @@ func TestGeneratedDocumentStatuses(t *testing.T) {
 	// DavyFlix fork: live online and browsing status.
 	for _, id := range []string{"getDavyFlixBeta", "getProfileAvatarCatalog", "reportDavyFlixPresence", "leaveDavyFlixPresence", "listAdminDavyFlixPresence", "listAdminDavyFlixStarts",
 		// DavyFlix Control.
+		"listDavyFlixTipRecipients", "listDavyFlixTips", "sendDavyFlixTip", "dismissDavyFlixTip",
+		"listAdminDavyFlixCinemaDevices", "testAdminDavyFlixCinema",
 		"syncRemotePlayback", "requestRemotePlayback", "respondRemotePlayback"} {
+		profileToken[id] = true
+	}
+	for _, id := range []string{"getWatchCompanionCapability", "getWatchCompanion", "listWatchCompanionEarlier", "getWatchDialogueLines", "requestWatchCompanionRecap", "askWatchCompanion"} {
 		profileToken[id] = true
 	}
 	for _, id := range []string{"getWrapped", "getWrappedCapabilities", "updateWrappedInvitation", opAdminWrappedInvitation} {

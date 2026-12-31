@@ -43,10 +43,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database/workpoll"
+	"github.com/Silo-Server/silo-server/internal/davyflixcinema"
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/davyflixstarts"
+	"github.com/Silo-Server/silo-server/internal/davyflixtips"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
+	"github.com/Silo-Server/silo-server/internal/dialogue"
+	"github.com/Silo-Server/silo-server/internal/dialogue/companion"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -80,6 +84,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 	"github.com/Silo-Server/silo-server/internal/passwordreset"
+	"github.com/Silo-Server/silo-server/internal/pgstext"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
@@ -343,6 +348,7 @@ type Dependencies struct {
 	TrickplayAdmin            *trickplay.Admin             // seek preview status and regeneration for administrators (nil when not configured)
 	KeptSubtitles             *keptsub.Store
 	SubtitlePrefetch          *keptsub.Prefetcher
+	DialogueIndex             *keptsub.IndexReader           // reads embedded subtitle tracks for dialogue transcripts
 	LibraryMonitoring         apiv2.LibraryMonitoringService // real-time monitoring status for the v2 admin read (may be nil)
 	ActivityLogWriter         activitylog.Writer
 	ActivityLogRepo           *activitylog.Repo
@@ -501,6 +507,36 @@ type absHandler interface {
 	Mount(r chi.Router)
 }
 
+// newDialogueService builds this node's dialogue transcripts: the builder that
+// reads subtitle sources into transcripts, its queue of at most 512 files and
+// the service that reads them. The queue's workers live as long as the server.
+// A source the server has no reader for (no kept-track store, no subtitle
+// manager) is left out and counts as a failed source when a file needs it.
+func newDialogueService(deps *Dependencies, repo *subtitles.PgRepository, manager *subtitles.Manager, virtual dialogue.VirtualInputResolver, online dialogue.OnlineTexts) (*dialogue.Service, *dialogue.Store, *dialogue.Lister) {
+	store := dialogue.NewStore(deps.DB)
+	pictures := pgstext.NewReader()
+	lister := &dialogue.Lister{Reads: repo, Pictures: pictures, Rows: store, Online: online}
+	cfg := dialogue.BuilderConfig{
+		Node:       deps.NodeID,
+		Store:      store,
+		Lister:     lister,
+		Virtual:    virtual, // DavyFlix: AIOStreams rows are read through the relay
+		FFmpegPath: func() string { return deps.CurrentConfig().Playback.FFmpegPath },
+	}
+	if deps.KeptSubtitles != nil {
+		cfg.Kept = deps.KeptSubtitles
+	}
+	if deps.DialogueIndex != nil {
+		cfg.Index = deps.DialogueIndex
+		cfg.Pictures, cfg.PictureText = deps.DialogueIndex, pictures
+	}
+	if manager != nil {
+		cfg.Downloads = manager
+	}
+	queue := dialogue.NewNodeQueue(deps.AppContext, dialogue.NewBuilder(cfg))
+	return dialogue.NewService(store, lister, queue), store, lister
+}
+
 // CurrentConfig returns the live config when hot reload is wired, falling
 // back to the startup snapshot otherwise.
 func (d *Dependencies) CurrentConfig() *config.Config {
@@ -510,6 +546,28 @@ func (d *Dependencies) CurrentConfig() *config.Config {
 		}
 	}
 	return d.Config
+}
+
+// understoryEnabled reads the live understory.enabled setting.
+func (d *Dependencies) understoryEnabled() bool {
+	cfg := d.CurrentConfig()
+	return cfg != nil && cfg.Understory.Enabled
+}
+
+// storedUnderstoryEnabled reads understory.enabled from the database.
+// The live config trails a save until it reloads, up to a minute on a node that
+// missed the event, and nothing may be sent once the admin has turned it off.
+// No environment variable sets the key, so the row alone decides.
+func storedUnderstoryEnabled(settings interface {
+	Get(ctx context.Context, key string) (string, error)
+}) func(ctx context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		value, err := settings.Get(ctx, config.UnderstoryEnabledSettingKey)
+		if err != nil || value == "" {
+			return false, err
+		}
+		return strconv.ParseBool(value)
+	}
 }
 
 // themeRouter routes theme audio with the same planner, token secret, recipe
@@ -3024,6 +3082,30 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 	}
 
+	// Dialogue transcripts are built, stored and read only when a viewer asks,
+	// and the v2 operations answer 409 while understory.enabled is off. The
+	// services exist either way, so the setting takes effect without a restart.
+	dialogueWired := false
+	var (
+		dialogueService *dialogue.Service
+		dialogueStore   *dialogue.Store
+		dialogueLister  *dialogue.Lister
+	)
+	if catalogResourceHandler != nil && subtitleRepo != nil && deps.DB != nil && deps.AppContext != nil {
+		var virtual dialogue.VirtualInputResolver
+		if playbackHandler != nil {
+			virtual = playbackHandler
+		}
+		// DavyFlix: earlier episodes without known subtitles are read from a provider.
+		var online dialogue.OnlineTexts
+		if subtitleSearchHandler != nil {
+			online = subtitleSearchHandler
+		}
+		dialogueService, dialogueStore, dialogueLister = newDialogueService(&deps, subtitleRepo, subtitleManager, virtual, online)
+		catalogResourceHandler.SetWatchCompanion(companion.NewLines(dialogueService, dialogueLister))
+		dialogueWired = true
+	}
+
 	// Build the AI subtitle handler (on-demand translation). Generated tracks are
 	// stored as ordinary downloaded subtitles, so they reach every client through
 	// the existing subtitle pipeline with no client changes.
@@ -3064,6 +3146,38 @@ func newChiRouter(deps Dependencies) chi.Router {
 			deps.OnConfigChange(func(_, updated *config.Config) {
 				clientForReload.UpdateConfig(aiConfig(updated))
 			})
+		}
+	}
+
+	// The Watch Companion's recaps write through the shared AI client and
+	// semaphore, so they are wired once both exist, and only where there is a
+	// playback attempt store to bind a request to.
+	var watchCompanionHandler *handlers.WatchCompanionHandler
+	if dialogueWired && aiClient != nil && aiSem != nil && playbackHandler != nil && playbackHandler.PlanStoreV3 != nil &&
+		deps.FolderRepo != nil && deps.FileRepo != nil {
+		var recapLimiter ratelimit.RateLimiter = ratelimit.NewMemoryLimiter()
+		if deps.RedisClient != nil {
+			recapLimiter = ratelimit.NewRedisLimiter(deps.RedisClient)
+		}
+		recaps := companion.NewService(companion.Config{
+			Node:        deps.NodeID,
+			Stop:        deps.AppContext.Done(),
+			Store:       companion.NewStore(deps.DB),
+			Status:      dialogueStore,
+			Sources:     dialogueLister,
+			Transcripts: dialogueService,
+			Chat:        newCompanionChat(aiClient, chatGPT),
+			Consent:     companion.Consent{Enabled: storedUnderstoryEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
+			Slots:       companion.NewSlots(deps.AppContext, aiSem),
+			Payloads:    dialogueStore,
+			Freshness:   dialogueLister,
+		})
+		watchCompanionHandler = &handlers.WatchCompanionHandler{
+			CatalogResourceHandler: catalogResourceHandler,
+			Recaps:                 recaps,
+			Lister:                 dialogueLister,
+			Attempts:               playbackHandler.PlanStoreV3,
+			Limiter:                recapLimiter,
 		}
 	}
 
@@ -3735,6 +3849,25 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.DavyFlixLiveImages = detailSvc
 		}
 	}
+	// DavyFlix fork: cinema mode. cmd/silo runs the loop that follows screens.
+	if deps.DB != nil && settingsRepo != nil {
+		v2deps.DavyFlixCinema = davyflixcinema.NewService(deps.DB, settingsRepo)
+	}
+	// DavyFlix fork: titles recommended between profiles.
+	if deps.DB != nil && deps.Notifications != nil {
+		tips := davyflixtips.NewService(deps.DB, deps.Notifications,
+			func(ctx context.Context) bool {
+				value, err := settingsRepo.Get(ctx, config.DavyFlixTipsBetweenAccountsSettingKey)
+				return err == nil && value == "true"
+			},
+			func(ctx context.Context, userID int, profileID string) string {
+				return handlers.DavyFlixProfileLanguage(ctx, deps.UserStoreProvider, userID, profileID)
+			})
+		v2deps.DavyFlixTips = tips
+		if sectionHandler != nil {
+			sectionHandler.DavyFlixTips = tips
+		}
+	}
 	// Server identity is public discovery data, so it reads through the raw
 	// settings repo: a SECRET_KEY rotation must not change who the server is.
 	if deps.DB != nil {
@@ -4391,6 +4524,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if deps.VirtualIdentityRepair != nil {
 		v2deps.VirtualIdentityRepair = deps.VirtualIdentityRepair
 	}
+	v2deps.UnderstoryEnabled = deps.understoryEnabled
+	if dialogueWired {
+		v2deps.WatchCompanion = catalogResourceHandler
+		if watchCompanionHandler != nil {
+			v2deps.WatchCompanion = watchCompanionHandler
+			v2deps.WatchRecaps = watchCompanionHandler
+		}
+	}
 	if shuffleService != nil {
 		v2deps.Shuffles = shuffleService
 	}
@@ -4972,6 +5113,28 @@ func llmConfigFromServer(cfg *config.Config) llm.Config {
 		ASRAPIKey:       cfg.AI.ASRAPIKey,
 		ASRModel:        cfg.AI.ASRModel,
 	}
+}
+
+// companionChat is the shared AI client asked with Understory's own
+// text model, when an administrator has set one. A call pinned with
+// llm.WithTextConfig keeps the settings it was pinned to.
+type companionChat struct {
+	*llm.Client
+	textConfig func(context.Context) (llm.Config, error)
+}
+
+func newCompanionChat(client *llm.Client, settings *chatgpt.Service) companion.Chat {
+	if settings == nil {
+		return client
+	}
+	return companionChat{Client: client, textConfig: settings.UnderstoryTextConfig}
+}
+
+// TextConfig bounds the settings read as the shared client does.
+func (c companionChat) TextConfig(ctx context.Context) (llm.Config, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return c.textConfig(ctx)
 }
 
 // effectiveSubtitleAIConfig derives the subtitle AI service config from the server config.

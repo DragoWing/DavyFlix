@@ -100,6 +100,9 @@ var settingRulesByPage = []struct {
 		"branding.davyflix_tv_short_url":    SettingPortable,
 		// DavyFlix: account ids of this server, for its test server.
 		"access.davyflix_test_profiles": SettingServerSpecific,
+		// DavyFlix: tips to other accounts, and the lamps of this household.
+		"access.davyflix_tips_between_accounts": SettingPortable,
+		"davyflix_cinema.":                      SettingServerSpecific,
 	}},
 	{pageAppearance, map[string]SettingClass{
 		"theme.catalog_url":               SettingExternalService,
@@ -194,6 +197,11 @@ var settingRulesByPage = []struct {
 		"ai.":                    SettingPortable,
 		"subtitle_ai.":           SettingPortable,
 		"metadata_ai.":           SettingPortable,
+		// Understory's own model is this server's choice, as ai.chat_model is.
+		"understory.chat_model":       SettingServerSpecific,
+		"understory.reasoning_effort": SettingServerSpecific,
+		"understory.service_tier":     SettingServerSpecific,
+		"understory.":                 SettingPortable,
 	}},
 	{pageEmail, map[string]SettingClass{
 		"email.": SettingExternalService,

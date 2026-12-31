@@ -619,6 +619,8 @@ func registerAll(reg *Registry) {
 	registerPreferences(reg)
 	registerIPTV(reg)               // DavyFlix fork: Live TV / IPTV
 	registerDavyFlixLive(reg)       // DavyFlix fork: 24/7 channels built from the library
+	registerDavyFlixTips(reg)       // DavyFlix fork: titles recommended between profiles
+	registerDavyFlixCinema(reg)     // DavyFlix fork: lamps in Home Assistant follow a screen
 	registerDavyFlixHoliday(reg)    // DavyFlix fork: holiday themes
 	registerDavyFlixBeta(reg)       // DavyFlix fork: whether this account gets the beta apps
 	registerDavyFlixApps(reg)       // DavyFlix fork: Android app downloads
@@ -808,6 +810,7 @@ func registerAll(reg *Registry) {
 	registerWatch(reg)
 	registerMediaCandidates(reg)
 	registerVirtualLibraryCapabilities(reg)
+	registerWatchCompanion(reg)
 	registerWatchTrickplay(reg)
 	registerAdminTrickplay(reg)
 	registerOpenAPIDocument(reg)
