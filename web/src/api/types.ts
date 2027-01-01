@@ -810,6 +810,7 @@ export interface OverlaySummary {
   edition?: string;
   multi_audio?: boolean;
   multi_sub?: boolean;
+  davyflix_unavailable?: boolean; // DavyFlix: no source has a stream
 }
 
 // Browse
@@ -1381,6 +1382,7 @@ export interface ItemDetail {
   content_id: string;
   /** The item has a virtual source even when discovery has not produced a playable version. */
   has_virtual_source?: boolean;
+  davyflix_unavailable?: boolean; // DavyFlix: no source has a stream
   play_content_id?: string;
   /** The season of `play_content_id` when it is an episode. */
   play_season_number?: number;

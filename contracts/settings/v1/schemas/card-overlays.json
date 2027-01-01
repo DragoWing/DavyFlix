@@ -89,6 +89,7 @@
         "runtime",
         "original_language",
         "genre",
+        "davyflix_unavailable",
         "studio",
         "network",
         "show_status",

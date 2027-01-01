@@ -99,6 +99,8 @@ type CatalogItemOverlay struct {
 	Edition       string `json:"edition,omitempty" example:"Director's Cut"`
 	MultiAudio    bool   `json:"multi_audio,omitempty" doc:"Two or more audio languages"`
 	MultiSub      bool   `json:"multi_sub,omitempty" doc:"At least one subtitle track"`
+	// DavyFlix: davyflix_streams.go
+	DavyFlixUnavailable bool `json:"davyflix_unavailable,omitempty" doc:"No source offers a stream of this title; set without the other badges"`
 }
 
 // CatalogItemUserState is the viewer's flags on an item.
@@ -211,7 +213,7 @@ func catalogItemOfSection(v handlers.SectionItemView, sel ratingsources.Selectio
 		SeriesPosterURL: v.ParentArtwork.SeriesPosterURL, SeriesPosterThumbhash: v.ParentArtwork.SeriesPosterThumbhash,
 		SeriesBackdropURL: v.ParentArtwork.SeriesBackdropURL, SeriesBackdropThumbhash: v.ParentArtwork.SeriesBackdropThumbhash,
 		SeasonPosterURL: v.ParentArtwork.SeasonPosterURL, SeasonPosterThumbhash: v.ParentArtwork.SeasonPosterThumbhash,
-		OverlaySummary: catalogOverlayOf(v.OverlaySummary), Badges: v.Badges, ItemSource: v.ItemSource, UserState: catalogUserStateOf(v.UserState),
+		OverlaySummary: davyflixOverlayOf(v.ContentID, v.OverlaySummary), Badges: v.Badges, ItemSource: v.ItemSource, UserState: catalogUserStateOf(v.UserState),
 		PendingTranslationLanguage: v.PendingTranslationLanguage, MachineTranslatedFields: v.MachineTranslatedFields,
 	}
 	if e := v.UpcomingEvent; e != nil {
@@ -265,7 +267,7 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 		SeriesBackdropURL: v.ParentArtwork.SeriesBackdropURL, SeriesBackdropThumbhash: v.ParentArtwork.SeriesBackdropThumbhash,
 		SeasonPosterURL: v.ParentArtwork.SeasonPosterURL, SeasonPosterThumbhash: v.ParentArtwork.SeasonPosterThumbhash,
 		MangaChapterCount: v.MangaChapterCount, MangaVolumeCount: v.MangaVolumeCount,
-		OverlaySummary: catalogOverlayOf(v.OverlaySummary), UserState: catalogUserStateOf(v.UserState),
+		OverlaySummary: davyflixOverlayOf(v.ContentID, v.OverlaySummary), UserState: catalogUserStateOf(v.UserState),
 		WorkID: v.WorkID, WorkTitle: v.WorkTitle,
 		ProgressUpdatedAt: instantOfRFC3339(v.ProgressUpdatedAt), ItemSource: v.ItemSource,
 	}

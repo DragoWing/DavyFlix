@@ -145,6 +145,8 @@ function badgeColors(def: OverlayDef, data: OverlayData): readonly string[] {
       return ["#ff8a3c", "#cf4a00"];
     case "genre":
       return genreStyle(data.genre).colors;
+    case "davyflix_unavailable":
+      return STATUS_COLORS.Cancelled ?? PLAIN;
     case "show_status":
       return STATUS_COLORS[def.getValueKey?.(data) ?? ""] ?? PLAIN;
     case "request_status":
