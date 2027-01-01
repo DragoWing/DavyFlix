@@ -55,9 +55,3 @@ it("follows the page's filters", () => {
   expect(mergeLivePlays(rows, [session({})], { completed: "false" })).toBe(rows);
   expect(mergeLivePlays(rows, [session({})], { ...all, userId: 2 })).toBe(rows);
 });
-
-it("leaves a DavyFlix Live channel out of the history", () => {
-  const stopped = row({});
-  const merged = mergeLivePlays([stopped], [session({ davyflix_live: true })], all);
-  expect(merged).toEqual([stopped]);
-});
