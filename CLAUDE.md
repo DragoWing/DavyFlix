@@ -81,7 +81,9 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   verbergen). De programmering noemt titels, nooit bestanden; de stream (ook AIOStreams) kiest de server bij het inschakelen
   (`GET /api/v2/iptv/channels/{id}/on-air`). Ongeveer 30 s voor het einde vraagt de speler `?upcoming=true` en start hij het
   volgende programma alvast. Kijken op zo'n zender telt nooit als bekeken en
-  komt ook niet in de admin-geschiedenis, Insights of Wrapped (`internal/api/handlers/davyflix_live_history.go`).
+  komt ook niet in de admin-geschiedenis, Insights of Wrapped (`internal/api/handlers/davyflix_live_history.go`). Vergeet de
+  sessie in het geheugen dat hij van een zender kwam, dan kijkt de server het na in de startaanvraag en de lifecycle-rij
+  (`davyflixIsLibraryChannelPlay`); zo bleef op 1 januari 2027 toch een Live-film staan.
 - Terugspoelen (30 minuten): `internal/iptv/timeshift.go` leest de provider één keer per profiel en zender en bewaart de
   MPEG-TS-stream tijdelijk op schijf. Terugspoelen mag nooit een tweede verbinding bij de provider openen.
 - `scripts/check-fork-invariants.sh` (check 27) bewaakt de bedrading na een sync.
