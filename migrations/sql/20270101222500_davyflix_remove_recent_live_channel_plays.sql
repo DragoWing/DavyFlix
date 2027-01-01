@@ -23,6 +23,17 @@ WHERE h.session_id = lc.session_id::text
             WHERE folded.session_id::text = m.session_id
               AND folded.progress_persistence_disabled));
 
+-- The viewer confirmed that Jurassic Park, which ended on the evening of
+-- 1 January 2027, was watched on a channel; remove that play by name too, in
+-- case its lifecycle row is already gone when this runs.
+DELETE FROM public.admin_playback_history h
+USING public.media_items mi
+WHERE mi.content_id = h.media_item_id
+  AND mi.type = 'movie'
+  AND mi.title = 'Jurassic Park'
+  AND h.ended_at >= TIMESTAMPTZ '2027-01-01 17:00:00+00'
+  AND h.ended_at <  TIMESTAMPTZ '2027-01-01 23:00:00+00';
+
 -- +goose Down
 -- Intentionally a no-op: the removed plays are not kept anywhere.
 SELECT 1;
