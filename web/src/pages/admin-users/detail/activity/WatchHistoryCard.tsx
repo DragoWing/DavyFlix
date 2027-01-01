@@ -126,6 +126,8 @@ export function WatchHistoryCard({
 
   const rows = useMemo(() => {
     const liveRows = (live.data ?? [])
+      // DavyFlix: watching a Live channel is not a play, so it never shows in the history.
+      .filter((session) => !session.davyflix_live)
       .filter((session) => !profileFilter || session.profile_id === profileFilter)
       .map((session) => liveRow(t, session));
     return [...liveRows, ...(history.data ?? []).map((play) => playRow(t, play))];
