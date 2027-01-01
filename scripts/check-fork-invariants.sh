@@ -625,6 +625,15 @@ else
   reject "the Not available badge must stay wired (internal/davyflixstreams, web/src/davyflix/overlays/unavailable.ts)"
 fi
 
+# 44. A viewer's own rating runs from 1 to 10 (five stars with half stars). A Vio merge put the API
+# back on 1 to 5 while the web UI and the apps already sent 1 to 10, so every rating above two and a
+# half stars was refused.
+if grep -q 'Rating int `json:"rating" minimum:"1" maximum:"10"' internal/apiv2/ratings.go; then
+  pass "personal ratings accept 1 to 10"
+else
+  reject "setRating must accept 1 to 10, the scale the clients send and the database stores (internal/apiv2/ratings.go)"
+fi
+
 # The merge driver itself is per-clone setup (see `make install-hooks`), not
 # committed content: fresh CI checkouts never have it. Report, don't fail —
 # verification must stay read-only and green on a clean clone.
