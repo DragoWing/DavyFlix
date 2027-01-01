@@ -32,6 +32,7 @@ export default function WatchedActionBar({ item, ...props }: WatchedActionBarPro
       <ActionBar
         {...props}
         historyType={item.type}
+        davyflixUnavailable={item.davyflix_unavailable} // DavyFlix
         itemTitle={item.title}
         watchedLabel={getWatchedActionLabel(item)}
         isWatched={item.user_data?.played ?? false}

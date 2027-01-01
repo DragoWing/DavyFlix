@@ -2300,3 +2300,5 @@
 ./internal/davyflixcinema TestDavyFlixCinemaReadsScreensDB
 # DavyFlix tips: who may send to whom across accounts, a title the recipient cannot open is not sent, one notification per title, and a watched or dismissed tip is gone.
 ./internal/davyflixtips TestDavyFlixTipsDB
+# DavyFlix marks a title "not available" only after a second, confirmed empty listing by a working provider, never one with a stored stream, and clears it as soon as a stream turns up.
+./internal/davyflixstreams TestDavyFlixTitlesWithoutStreamsDB

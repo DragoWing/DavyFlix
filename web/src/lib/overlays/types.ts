@@ -47,6 +47,7 @@ export type OverlayId =
   | "studio"
   | "network"
   // ribbons (status / awards)
+  | "davyflix_unavailable" // DavyFlix
   | "show_status"
   | "request_status"
   | "availability"
@@ -81,6 +82,7 @@ export interface OverlayData {
   genre?: string; // DavyFlix
   studio?: string;
   network?: string;
+  davyflix_unavailable?: boolean; // DavyFlix
   // ribbons
   show_status?: string;
   // Series: complete released seasons / released seasons.

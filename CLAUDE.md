@@ -696,6 +696,24 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De Android-apps tekenen hetzelfde label (`OverlayRegistry.kt` in DragoWing/DavyFlix-Android); wijzig ze samen.
 - `scripts/check-fork-invariants.sh` (check 42) bewaakt dit na een sync.
 
+## Label "Niet beschikbaar" (DavyFlix-afwijking)
+
+- Een titel waarvan geen enkele bron een stream heeft, krijgt op website, telefoon en TV het label "Niet beschikbaar" op de poster en een
+  regel op de titelpagina. De andere kwaliteitslabels vallen dan weg. Badge-id `davyflix_unavailable`, standaard linksboven, uit te zetten in
+  Appearance. Server: `overlay_summary.davyflix_unavailable` (`davyflixOverlayOf`, `internal/apiv2/davyflix_streams.go`).
+- Streams zijn pas bekend na een zoekopdracht, en de hele bibliotheek doorzoeken mag niet. Een titel komt daarom pas aan de beurt als iemand
+  hem opende (of de server hem klaarzette) en de zoekopdracht niets gaf. Nooit geopend = geen label.
+- Een mislukte of onduidelijke zoekopdracht (time-out, foutregel van AIOStreams) telt nooit als "geen streams"
+  (`internal/virtuallibrary/resolver/davyflix_stream_answers.go`). De hoofdserver zoekt minstens 10 minuten later nog eens, en controleert
+  zo nodig eerst met een andere titel of de provider werkt. Pas dan komt het label. Een serie krijgt het na 3 lege uitgezonden afleveringen
+  (of alle, als er minder zijn) zonder dat er ergens een stream is.
+- Daarna zoekt de server opnieuw: eerst elke 6 uur, na 2 dagen dagelijks, na 2 weken wekelijks, hooguit één zoekopdracht per minuut. Elke
+  zoekopdracht met streams, ook die van een kijker, haalt het label meteen weg. Een titel met een opgeslagen stream of bestand krijgt het nooit.
+- Code: `internal/davyflixstreams/` (tabel `davyflix_stream_checks`), web `web/src/davyflix/overlays/unavailable.ts` en `UnavailableNote.tsx`.
+  Android: `DavyFlixUnavailable.kt` in DragoWing/DavyFlix-Android; wijzig de teksten samen. Staat "Prepare titles before playback" uit, dan
+  zoekt de server niet zelf en komt er geen nieuw label bij.
+- `scripts/check-fork-invariants.sh` (check 43) en `TestDavyFlixTitlesWithoutStreamsDB` bewaken dit na een sync.
+
 ## Avatars: iedereen heeft er een (DavyFlix-afwijking)
 
 - Een profiel zonder eigen avatar krijgt vanzelf een van de 48 ingebouwde (`internal/profileavatar/davyflix_presets.go`,

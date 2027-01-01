@@ -4,6 +4,7 @@ import { RATINGS_OVERLAYS } from "./ratings";
 import { METADATA_OVERLAYS } from "./metadata";
 import { RIBBON_OVERLAYS } from "./ribbons";
 import { GENRE_OVERLAY } from "@/davyflix/overlays/genreBadge";
+import { UNAVAILABLE_OVERLAY } from "@/davyflix/overlays/unavailable";
 
 // Single source of truth for which overlays exist. Order within this array
 // determines the default render order within each corner; users can override
@@ -13,6 +14,7 @@ export const OVERLAY_REGISTRY: readonly OverlayDef[] = [
   ...RATINGS_OVERLAYS,
   ...METADATA_OVERLAYS,
   GENRE_OVERLAY, // DavyFlix
+  UNAVAILABLE_OVERLAY, // DavyFlix
   ...RIBBON_OVERLAYS,
 ];
 

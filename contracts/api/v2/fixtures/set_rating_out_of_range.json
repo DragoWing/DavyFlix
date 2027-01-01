@@ -8,7 +8,7 @@
     {
       "location": "body.rating",
       "code": "out_of_range",
-      "detail": "expected number <= 5"
+      "detail": "expected number <= 10"
     }
   ]
 }

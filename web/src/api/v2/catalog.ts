@@ -288,6 +288,7 @@ export function catalogItemDetailFromV2(item: CatalogItemDetailV2): ItemDetail {
     themes: item.themes,
     content_id: item.content_id,
     has_virtual_source: item.has_virtual_source,
+    davyflix_unavailable: item.overlay_summary?.davyflix_unavailable, // DavyFlix
     play_content_id: item.play_content_id,
     play_season_number: item.play_season_number,
     type: item.type as ItemDetail["type"],
