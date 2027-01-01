@@ -2095,6 +2095,9 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 	if err != nil {
 		return // file not found or not yet matched to a media item
 	}
+	if h.davyflixIsLibraryChannelPlay(ctx, session, file) { // DavyFlix: a Live channel keeps no resume point.
+		return
+	}
 	targetID, err := h.playbackProgressTarget(ctx, file)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to resolve canonical episode for progress", "component", "api",
@@ -2202,6 +2205,9 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		// write did not run. Report it so the v2 finalization leaves the stop
 		// replayable instead of marking a missing history row complete.
 		return watchstate.PlaybackStopResult{}, err
+	}
+	if h.davyflixIsLibraryChannelPlay(ctx, session, file) { // DavyFlix: a Live channel is not a play.
+		return watchstate.PlaybackStopResult{}, nil
 	}
 	targetID, targetErr := h.playbackProgressTarget(ctx, file)
 	if targetErr != nil {
@@ -2446,7 +2452,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		ClientName:           session.ClientName,
 		ClientVersion:        session.ClientVersion,
 		// DavyFlix: watching a Live channel is not a play.
-		LibraryChannel: isLibraryChannelPlay(session, file),
+		LibraryChannel: h.davyflixIsLibraryChannelPlay(ctx, session, file),
 	}
 	// The decisions the live admin row showed for the transport the play
 	// ended on.

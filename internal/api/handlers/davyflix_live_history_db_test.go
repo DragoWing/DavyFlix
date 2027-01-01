@@ -14,7 +14,8 @@ import (
 // TestDavyFlixLiveChannelLeavesNoHistoryDB guards that watching a DavyFlix
 // Live channel ends its session without an admin history row, also when no
 // server holds the session and its end is read back from the row it recorded
-// at its start. A picked title and an audiobook keep their row.
+// at its start, or when the session in hand lost the policy its start asked
+// for. A picked title and an audiobook keep their row.
 func TestDavyFlixLiveChannelLeavesNoHistoryDB(t *testing.T) {
 	ctx, pool, account := lifecycleTestDB(t)
 	t.Cleanup(func() {
@@ -32,7 +33,7 @@ func TestDavyFlixLiveChannelLeavesNoHistoryDB(t *testing.T) {
 		"picked title": {baseType: "series", wantRows: 1},
 		"audiobook":    {clientOwned: true, baseType: "audiobook", wantRows: 1},
 	} {
-		for _, detached := range []bool{false, true} {
+		for _, mode := range []string{"held", "detached", "lost"} {
 			session := &playback.Session{
 				ID: uuid.NewString(), UserID: account, ProfileID: "p-1", MediaFileID: 42, RequestedMediaFileID: 42,
 				Position: 1500, StartedAt: started, PlayMethod: playback.PlayDirect, DisableProgressPersistence: tc.clientOwned,
@@ -44,7 +45,10 @@ func TestDavyFlixLiveChannelLeavesNoHistoryDB(t *testing.T) {
 			}); err != nil || !ok {
 				t.Fatalf("%s: start ok=%v err=%v", name, ok, err)
 			}
-			if detached {
+			if mode == "lost" {
+				session.DisableProgressPersistence = false
+			}
+			if mode == "detached" {
 				facts, err := store.LiveSession(ctx, session.ID)
 				if err != nil {
 					t.Fatal(err)
@@ -65,7 +69,7 @@ func TestDavyFlixLiveChannelLeavesNoHistoryDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			if rows != tc.wantRows || state != LifecycleStopped {
-				t.Errorf("%s (detached %v): %d rows, state %s; want %d rows, stopped", name, detached, rows, state, tc.wantRows)
+				t.Errorf("%s (%s): %d rows, state %s; want %d rows, stopped", name, mode, rows, state, tc.wantRows)
 			}
 		}
 	}

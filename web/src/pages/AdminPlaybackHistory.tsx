@@ -33,6 +33,7 @@ import { episodeCode } from "./admin-users/detail/format";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { mergeLivePlays } from "@/davyflix/history/livePlays";
 import { useHistoryText } from "@/davyflix/history/messages";
+import { LiveChannelPill } from "@/davyflix/history/LiveChannelPill";
 import { SilentPlayerNote } from "@/davyflix/history/SilentPlayerNote";
 import { activityMethodMeta, classifyActivityMethod } from "./adminActivityPresentation";
 import { useLiveAdminSessions } from "./davyflixLiveSessions";
@@ -413,6 +414,7 @@ export default function AdminPlaybackHistory() {
                                 <Badge variant="secondary">
                                   {liveText(live.is_paused ? "paused" : "playing")}
                                 </Badge>
+                                <LiveChannelPill session={live} />
                                 <SilentPlayerNote session={live} className="text-xs" />
                               </div>
                             ) : (
