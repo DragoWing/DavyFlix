@@ -451,7 +451,8 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
 - De afspeelmethode van een samengevoegde rij is die van de langste kijksessie (`longerStretch` in `playback_admin_store.go`),
   zodat een afgebroken transcode van een minuut niet het label van een hele film bepaalt.
 - De pagina Playback History toont lopende sessies bovenaan, met "Speelt nu" of "Gepauzeerd" (`web/src/davyflix/history/`). Ze staan
-  nog niet in de database en tellen niet mee in Completed en Partial; dat gebeurt bij het stoppen.
+  nog niet in de database en tellen niet mee in Completed en Partial; dat gebeurt bij het stoppen. Een DavyFlix Live-zender
+  (`davyflix_live`) staat er nooit tussen, ook niet terwijl hij speelt (`mergeLivePlays`); Now Playing en Live Activity tonen hem wel.
 - "Logs bekijken" bij een play filtert op `playback_session_id`. Veel afspeelregels noemen de sessie `session` of (component
   `playback`) `session_id`, en `/api/v2`-verzoeken noemden hem niet, dus een play zonder fouten had geen enkele vindbare regel.
   `internal/opslog/davyflix_playback_session.go` en `internal/apiv2/davyflix_playback_log.go` vullen dat veld. Geslaagde
@@ -569,7 +570,7 @@ en `docs/non-goals.md`. DavyFlix wordt nooit upstream ge-PR'd.
   (`internal/api/handlers/davyflix_live_progress.go`) synchroniseren direct.
 - Clients sturen voortgang elke 3 s en direct bij play/pauze/seek: web `useWatchProgress.ts`, Android en TV in
   DragoWing/DavyFlix-Android (`PlaybackSessionLifecycle`).
-- Een titel op een DavyFlix Live-zender krijgt het label Live (`davyflix_live` op `/admin/sessions`, `LiveChannelPill`), ook in
+- Een titel op een DavyFlix Live-zender krijgt het label Live (`davyflix_live` op `/admin/sessions`, `LiveChannelPill`) in Now Playing en Live Activity, ook in
   "Starttijd per titel". Die lijst toont bij een geweigerde start ook de reden ("Niet gestart: ...").
 - Meldt een speler zich een minuut of langer niet, dan toont zijn kaart "Al N min geen signaal" (`SilentPlayerNote`). Een speler
   meldt zich ook tijdens pauze elke paar seconden, dus Paused zonder die melding is een echte pauze.

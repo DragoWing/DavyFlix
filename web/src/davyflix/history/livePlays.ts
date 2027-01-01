@@ -55,6 +55,8 @@ function rowOf(session: AdminSession): HistoryPlay {
  * or stood there as an earlier, stopped attempt. A session that continues such
  * a row takes its place, as the server will when it ends. With a status filter
  * only recorded plays are listed: a play still going has no outcome yet.
+ * Watching a DavyFlix Live channel is not a play, so it never shows here; the
+ * live overviews still list it.
  */
 export function mergeLivePlays(
   rows: AdminPlaybackHistoryItem[],
@@ -65,6 +67,7 @@ export function mergeLivePlays(
   const taken = new Set<AdminPlaybackHistoryItem>();
   const live: HistoryPlay[] = [];
   for (const session of sessions) {
+    if (session.davyflix_live) continue;
     if (filter.userId !== undefined && session.user_id !== filter.userId) continue;
     if (filter.profileId && session.profile_id !== filter.profileId) continue;
     if (filter.mediaItemId && session.media_item_id !== filter.mediaItemId) continue;
