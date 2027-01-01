@@ -101,6 +101,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
       <ActionBar
         {...props}
         historyType={item.type}
+        davyflixUnavailable={item.davyflix_unavailable} // DavyFlix
         itemTitle={item.title}
         watchedLabel={getWatchedActionLabel(item)}
         isWatched={item.user_data?.played ?? false}

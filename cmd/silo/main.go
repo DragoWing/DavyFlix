@@ -79,6 +79,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/davyflixlive"
 	"github.com/Silo-Server/silo-server/internal/davyflixpaths"
 	"github.com/Silo-Server/silo-server/internal/davyflixpresence"
+	"github.com/Silo-Server/silo-server/internal/davyflixstreams"
 	"github.com/Silo-Server/silo-server/internal/debugserver"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/directconn"
@@ -2904,6 +2905,11 @@ func main() {
 		}()
 	}
 
+	// DavyFlix: the "Not available" label for titles without streams.
+	if needsWorkers && deps.DB != nil {
+		go davyflixstreams.Default.Follow(appCtx, deps.DB)
+	}
+
 	// Start the scan queue only now that the availability detector (when
 	// notifications are enabled) is attached to the ingest executor, so scans
 	// resumed at startup cannot complete before the detector exists.
@@ -3575,6 +3581,13 @@ func main() {
 		}.start(ctx)
 		if vlSvc != nil {
 			vlActive = true
+			// DavyFlix: confirm which titles have no streams, one search a minute.
+			if !testServer {
+				go davyflixstreams.Default.Check(appCtx, deps.DB, func(ctx context.Context, virtualPath string) error {
+					_, err := vlSvc.ListStreams(ctx, virtualPath)
+					return err
+				}, api.DavyFlixPreparesTitles(settingsRepo))
+			}
 			go func(svc *virtuallibrary.Service) {
 				probeCtx, cancel := context.WithTimeout(appCtx, 5*time.Second)
 				defer cancel()
