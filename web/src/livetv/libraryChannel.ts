@@ -41,7 +41,7 @@ export interface LibraryTuning {
 export interface LibraryChannelCallbacks {
   onStatus: (status: "loading" | "reconnecting" | "playing" | "error") => void;
   onTuned: (tuning: LibraryTuning | null) => void;
-  /** The title ended before its slot: the next programme starts later. */
+  /** Nothing playable is on now: the next programme starts later. */
   onWaiting: (next: IptvProgramme | "soon" | null) => void;
   /** Seconds behind the channel's own clock, and how far back it can go. */
   onClock: (behind: number, max: number) => void;
@@ -403,8 +403,8 @@ export function playLibraryChannel({
 
   /**
    * Asks what is on and plays it. `after` is the programme that just ended:
-   * the next one then starts at its beginning, and when the same one is still
-   * on (its file is shorter than its slot) the channel waits for the next.
+   * the next one then starts at its beginning, also when the same one is still
+   * on (its file is shorter than its slot).
    */
   const tune = async (back: number, after: IptvProgramme | null) => {
     generation += 1;
@@ -418,10 +418,21 @@ export function playLibraryChannel({
           new Promise((resolve) => setTimeout(resolve, PREPARE_WAIT_MS)),
         ]);
       }
-      const info = await fetchLiveOnAir(channelId);
+      let info = await fetchLiveOnAir(channelId);
       if (destroyed || mine !== generation) return;
+      const stillOn = (p: IptvProgramme | null | undefined) =>
+        !!after && !!p && Date.parse(p.start) <= Date.parse(after.start);
+      if (info.status === "on_air" && stillOn(info.programme)) {
+        // DavyFlix: the title ended before its slot. The next programme starts
+        // now rather than at its slot, so the viewer does not wait; the viewer
+        // is then a little ahead of the channel. More than a slot ahead, the
+        // channel waits as before.
+        const next = await fetchLiveOnAir(channelId, true);
+        if (destroyed || mine !== generation) return;
+        if (next.status === "on_air" && next.programme && !stillOn(next.programme)) info = next;
+      }
       airing = { info, askedAt: performance.now() };
-      const ended = !!after && info.programme?.start === after.start;
+      const ended = stillOn(info.programme);
       if (info.status !== "on_air" || !info.programme || ended) {
         stopSession();
         unload();
